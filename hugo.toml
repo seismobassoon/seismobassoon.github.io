@@ -105,7 +105,8 @@ disablePathToLower = false
     [[languages.en.menu.main]]
         name = "🛝"
         pre = "Playground"
-        url = "/playground/?lang=en"
+        url = "/playground/"
+        params = { href = "/playground/?lang=en" }
         weight = 6
     [[languages.en.menu.main]]
         name = "🏫"
@@ -159,7 +160,8 @@ disablePathToLower = false
     [[languages.fr.menu.main]]
         name = "🛝"
         pre = "bac à sable"
-        url = "/playground/?lang=fr"
+        url = "/playground/"
+        params = { href = "/playground/?lang=fr" }
         weight = 6
     [[languages.fr.menu.main]]
         name = "🏫"
@@ -215,7 +217,8 @@ disablePathToLower = false
     [[languages.jp.menu.main]]
         name = "🛝"
         pre = "遊び場"
-        url = "/playground/?lang=ja"
+        url = "/playground/"
+        params = { href = "/playground/?lang=ja" }
         weight = 6
     [[languages.jp.menu.main]]
         name = "🏫"
@@ -275,7 +278,8 @@ disablePathToLower = false
   [[languages.de.menu.main]]
       name = "🛝"
       pre = "Spielplatz"
-      url = "/playground/?lang=de"
+      url = "/playground/"
+      params = { href = "/playground/?lang=de" }
       weight = 6
   [[languages.de.menu.main]]
       name = "🏫"
@@ -331,7 +335,8 @@ disablePathToLower = false
     [[languages.no.menu.main]]
         name = "🛝"
         pre = "Lekeplass"
-        url = "/playground/?lang=no"
+        url = "/playground/"
+        params = { href = "/playground/?lang=no" }
         weight = 6
     [[languages.no.menu.main]]
         name = "🏫"
@@ -386,7 +391,8 @@ disablePathToLower = false
     [[languages.cn.menu.main]]
         name = "🛝"
         pre = "游乐场"
-        url = "/playground/?lang=zh"
+        url = "/playground/"
+        params = { href = "/playground/?lang=zh" }
         weight = 6
     [[languages.cn.menu.main]]
         name = "🏫"
@@ -447,7 +453,8 @@ disablePathToLower = false
         [[languages.pt.menu.main]]
             name = "🛝"
             pre = "Playground"
-            url = "/playground/?lang=pt"
+            url = "/playground/"
+            params = { href = "/playground/?lang=pt" }
             weight = 6
         [[languages.pt.menu.main]]
             name = "🏫"
@@ -509,7 +516,8 @@ disablePathToLower = false
         [[languages.ru.menu.main]]
             name = "🛝"
             pre = "Песочница"
-            url = "/playground/?lang=ru"
+            url = "/playground/"
+            params = { href = "/playground/?lang=ru" }
             weight = 6
         [[languages.ru.menu.main]]
             name = "🏫"
@@ -573,7 +581,8 @@ disablePathToLower = false
         [[languages.it.menu.main]]
             name = "🛝"
             pre = "Playground"
-            url = "/playground/?lang=it"
+            url = "/playground/"
+            params = { href = "/playground/?lang=it" }
             weight = 6
         [[languages.it.menu.main]]
             name = "🏫"
@@ -635,7 +644,8 @@ disablePathToLower = false
         [[languages.es.menu.main]]
             name = "🛝"
             pre = "Playground"
-            url = "/playground/?lang=es"
+            url = "/playground/"
+            params = { href = "/playground/?lang=es" }
             weight = 6
         [[languages.es.menu.main]]
             name = "🏫"

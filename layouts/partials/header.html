@@ -97,7 +97,9 @@
     {{- $is_search := eq (site.GetPage .KeyName).Layout `search` -}}
 
     <li>
-      <a href="{{ .URL | absLangURL }}"
+      {{- $href := .URL | absLangURL -}}
+      {{- with .Params.href }}{{ $href = . }}{{ end }}
+      <a href="{{ $href | safeURL }}"
          title="{{ .Pre | default (.Title | default .Name) }}{{- cond $is_search (" (Alt + /)" | safeHTMLAttr) ("" | safeHTMLAttr ) }}"
          aria-label="{{ .Pre | default (.Title | default .Name) }}"
          {{- cond $is_search (" accesskey=/" | safeHTMLAttr) ("" | safeHTMLAttr ) }}>
