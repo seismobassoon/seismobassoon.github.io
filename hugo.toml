@@ -105,7 +105,7 @@ disablePathToLower = false
     [[languages.en.menu.main]]
         name = "🛝"
         pre = "Playground"
-        url = "/playground/"
+        url = "/playground/?lang=en"
         weight = 6
     [[languages.en.menu.main]]
         name = "🏫"
@@ -159,7 +159,7 @@ disablePathToLower = false
     [[languages.fr.menu.main]]
         name = "🛝"
         pre = "bac à sable"
-        url = "/playground/"
+        url = "/playground/?lang=fr"
         weight = 6
     [[languages.fr.menu.main]]
         name = "🏫"
@@ -215,7 +215,7 @@ disablePathToLower = false
     [[languages.jp.menu.main]]
         name = "🛝"
         pre = "遊び場"
-        url = "/playground/"
+        url = "/playground/?lang=ja"
         weight = 6
     [[languages.jp.menu.main]]
         name = "🏫"
@@ -275,7 +275,7 @@ disablePathToLower = false
   [[languages.de.menu.main]]
       name = "🛝"
       pre = "Spielplatz"
-      url = "/playground/"
+      url = "/playground/?lang=de"
       weight = 6
   [[languages.de.menu.main]]
       name = "🏫"
@@ -331,7 +331,7 @@ disablePathToLower = false
     [[languages.no.menu.main]]
         name = "🛝"
         pre = "Lekeplass"
-        url = "/playground/"
+        url = "/playground/?lang=no"
         weight = 6
     [[languages.no.menu.main]]
         name = "🏫"
@@ -386,7 +386,7 @@ disablePathToLower = false
     [[languages.cn.menu.main]]
         name = "🛝"
         pre = "游乐场"
-        url = "/playground/"
+        url = "/playground/?lang=zh"
         weight = 6
     [[languages.cn.menu.main]]
         name = "🏫"
@@ -447,7 +447,7 @@ disablePathToLower = false
         [[languages.pt.menu.main]]
             name = "🛝"
             pre = "Playground"
-            url = "/playground/"
+            url = "/playground/?lang=pt"
             weight = 6
         [[languages.pt.menu.main]]
             name = "🏫"
@@ -509,7 +509,7 @@ disablePathToLower = false
         [[languages.ru.menu.main]]
             name = "🛝"
             pre = "Песочница"
-            url = "/playground/"
+            url = "/playground/?lang=ru"
             weight = 6
         [[languages.ru.menu.main]]
             name = "🏫"
@@ -573,7 +573,7 @@ disablePathToLower = false
         [[languages.it.menu.main]]
             name = "🛝"
             pre = "Playground"
-            url = "/playground/"
+            url = "/playground/?lang=it"
             weight = 6
         [[languages.it.menu.main]]
             name = "🏫"
@@ -635,7 +635,7 @@ disablePathToLower = false
         [[languages.es.menu.main]]
             name = "🛝"
             pre = "Playground"
-            url = "/playground/"
+            url = "/playground/?lang=es"
             weight = 6
         [[languages.es.menu.main]]
             name = "🏫"
