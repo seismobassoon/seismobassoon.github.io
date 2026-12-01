@@ -103,21 +103,26 @@ disablePathToLower = false
         pageRef = "publications/"
         weight = 5
     [[languages.en.menu.main]]
+        name = "🛝"
+        pre = "Playground"
+        url = "/playground/"
+        weight = 6
+    [[languages.en.menu.main]]
         name = "🏫"
         pre = "Education"
         url = "education/"
-        weight = 6
+        weight = 7
     
     [[languages.en.menu.main]]
         name = "🎹"
         pre = "PhiloGaïa"
         url = "geomusic/"
-        weight = 7
+        weight = 8
     [[languages.en.menu.main]]
         name = "✏️"
         pre = "Compositions"
         url = "compositions/"
-        weight = 8
+        weight = 9
         
   [languages.fr]
     weight = 2
@@ -152,20 +157,25 @@ disablePathToLower = false
         weight = 5
         
     [[languages.fr.menu.main]]
+        name = "🛝"
+        pre = "bac à sable"
+        url = "/playground/"
+        weight = 6
+    [[languages.fr.menu.main]]
         name = "🏫"
         pre = "enseignement"
         url = "education/"
-        weight = 6
+        weight = 7
     [[languages.fr.menu.main]]
         name = "🎹"
         pre = "philogaïa"
         url = "geomusic/"
-        weight = 7
+        weight = 8
     [[languages.fr.menu.main]]
         name = "✏️"
         pre = "Compositions"
         url = "compositions/"
-        weight = 8
+        weight = 9
 
 
 
@@ -203,20 +213,25 @@ disablePathToLower = false
         pageRef = "publications/"
         weight = 5
     [[languages.jp.menu.main]]
+        name = "🛝"
+        pre = "遊び場"
+        url = "/playground/"
+        weight = 6
+    [[languages.jp.menu.main]]
         name = "🏫"
         pre = "教育"
         url = "education/"
-        weight = 6
+        weight = 7
     [[languages.jp.menu.main]]
         name = "🎹"
         pre = "フィロガイア"
         url = "geomusic/"
-        weight = 7
+        weight = 8
     [[languages.jp.menu.main]]
         name = "✏️"
         pre = "作品"
         url = "compositions/"
-        weight = 8
+        weight = 9
 
 
 
@@ -258,21 +273,26 @@ disablePathToLower = false
         weight = 5
 
   [[languages.de.menu.main]]
+      name = "🛝"
+      pre = "Spielplatz"
+      url = "/playground/"
+      weight = 6
+  [[languages.de.menu.main]]
       name = "🏫"
       pre = "Lehre"
       url = "education/"
-      weight = 6
+      weight = 7
 
   [[languages.de.menu.main]]
       name = "🎹"
       pre = "Philogaia"
       url = "geomusic/"
-      weight = 7
+      weight = 8
 [[languages.de.menu.main]]
         name = "✏️"
         pre = "Kompositionen"
         url = "compositions/"
-        weight = 8
+        weight = 9
    
     
   [languages.no]
@@ -309,20 +329,25 @@ disablePathToLower = false
         weight = 5
 
     [[languages.no.menu.main]]
+        name = "🛝"
+        pre = "Lekeplass"
+        url = "/playground/"
+        weight = 6
+    [[languages.no.menu.main]]
         name = "🏫"
         pre = "Undervisning"
         url = "education/"
-        weight = 6
+        weight = 7
     [[languages.no.menu.main]]
         name = "🎹"
         pre = "PhiloGaïa"
         url = "geomusic/"
-        weight = 7
+        weight = 8
 [[languages.no.menu.main]]
         name = "✏️"
         pre = "Komposisjoner"
         url = "compositions/"
-        weight = 8
+        weight = 9
         
 
  [languages.cn]
@@ -359,20 +384,25 @@ disablePathToLower = false
         weight = 5
 
     [[languages.cn.menu.main]]
+        name = "🛝"
+        pre = "游乐场"
+        url = "/playground/"
+        weight = 6
+    [[languages.cn.menu.main]]
         name = "🏫"
         pre = "教育"
         url = "education/"
-        weight = 6
+        weight = 7
     [[languages.cn.menu.main]]
         name = "🎹"
         pre = "地球音樂"
         url = "geomusic/"
-        weight = 7
+        weight = 8
     [[languages.cn.menu.main]]
         name = "✏️"
         pre = "作品"
         url = "compositions/"
-        weight = 8
+        weight = 9
 
 
 
@@ -415,21 +445,26 @@ disablePathToLower = false
             weight = 5
 
         [[languages.pt.menu.main]]
+            name = "🛝"
+            pre = "Playground"
+            url = "/playground/"
+            weight = 6
+        [[languages.pt.menu.main]]
             name = "🏫"
             pre = "Ensino"
             url = "education/"
-            weight = 6
+            weight = 7
 
         [[languages.pt.menu.main]]
             name = "🎹"
             pre = "Geomúsica"
             url = "geomusic/"
-            weight = 7
+            weight = 8
         [[languages.pt.menu.main]]
             name = "✏️"
             pre = "Composições"
             url = "compositions/"
-            weight = 8
+            weight = 9
 
 
 
@@ -472,21 +507,26 @@ disablePathToLower = false
             weight = 5
 
         [[languages.ru.menu.main]]
+            name = "🛝"
+            pre = "Песочница"
+            url = "/playground/"
+            weight = 6
+        [[languages.ru.menu.main]]
             name = "🏫"
             pre = "Преподавание"
             url = "education/"
-            weight = 6
+            weight = 7
 
         [[languages.ru.menu.main]]
             name = "🎹"
             pre = "Геомузыка"
             url = "geomusic/"
-            weight = 7
+            weight = 8
         [[languages.ru.menu.main]]
             name = "✏️"
             pre = "Сочинения"
             url = "compositions/"
-            weight = 8
+            weight = 9
 
 
 
@@ -531,21 +571,26 @@ disablePathToLower = false
             weight = 5
 
         [[languages.it.menu.main]]
+            name = "🛝"
+            pre = "Playground"
+            url = "/playground/"
+            weight = 6
+        [[languages.it.menu.main]]
             name = "🏫"
             pre = "Didattica"
             url = "education/"
-            weight = 6
+            weight = 7
 
         [[languages.it.menu.main]]
             name = "🎹"
             pre = "Geomusica"
             url = "geomusic/"
-            weight = 7
+            weight = 8
         [[languages.it.menu.main]]
             name = "✏️"
             pre = "Composizioni"
             url = "compositions/"
-            weight = 8
+            weight = 9
 
 
 
@@ -588,19 +633,24 @@ disablePathToLower = false
             weight = 5
 
         [[languages.es.menu.main]]
+            name = "🛝"
+            pre = "Playground"
+            url = "/playground/"
+            weight = 6
+        [[languages.es.menu.main]]
             name = "🏫"
             pre = "Docencia"
             url = "education/"
-            weight = 6
+            weight = 7
 
         [[languages.es.menu.main]]
             name = "🎹"
             pre = "Geomúsica"
             url = "geomusic/"
-            weight = 7
+            weight = 8
         [[languages.es.menu.main]]
             name = "✏️"
             pre = "Composiciones"
             url = "compositions/"
-            weight = 8
+            weight = 9
 
