@@ -1289,7 +1289,8 @@ function sizeCanvases() {
 }
 function draw() {
   const s = sim, m = st.model, nx = s.nx, nz = s.nz;
-  if (!off) { off = { OPT: new ImageData(nx, nz), CONV: new ImageData(nx, nz), cv: document.createElement('canvas') }; off.cv.width = nx; off.cv.height = nz; }
+  // one offscreen canvas per panel: Safari (iOS) may copy a canvas lazily, so a shared one could show CONV on the OPT screen
+  if (!off) { off = { OPT: new ImageData(nx, nz), CONV: new ImageData(nx, nz), cv: { OPT: document.createElement('canvas'), CONV: document.createElement('canvas') } }; for (const q of ['OPT', 'CONV']) { off.cv[q].width = nx; off.cv[q].height = nz; } }
   let mx = 1e-30;
   for (const k of ['OPT', 'CONV']) { const u = s.F[k].u; for (let j = 0; j < nz; j++) { const b = (j + PAD) * s.NX + PAD; for (let i = 0; i < nx; i++) { const a = Math.abs(u[b + i]); if (a > mx) mx = a; } } }
   if (!Number.isFinite(mx) || mx > 1e30) { st.playing = false; $('play').textContent = T('play'); restart(sim); seed(); st.gain = 1e-12; st.peak = 0;
@@ -1309,8 +1310,8 @@ function draw() {
         d[p] = R + (r2 - R) * al; d[p + 1] = Gc + (g2 - Gc) * al; d[p + 2] = B + (b2 - B) * al; d[p + 3] = 255;
       } }
     const c = cvs[k], g = c.getContext('2d');
-    off.cv.getContext('2d').putImageData(off[k], 0, 0);
-    g.imageSmoothingEnabled = false; g.drawImage(off.cv, 0, 0, c.width, c.height);
+    off.cv[k].getContext('2d').putImageData(off[k], 0, 0);
+    g.imageSmoothingEnabled = false; g.drawImage(off.cv[k], 0, 0, c.width, c.height);
     marks(g, c.width / m.W);
   }
   $('time').textContent = `t = ${Number(s.t.toPrecision(3))} s`;
@@ -1416,6 +1417,7 @@ function tomoReset() {
   const s = new Float64Array(n), mask = new Uint8Array(n);
   for (let k = 0; k < n; k++) { const v = smp.v[k]; const ok = Number.isFinite(v) && v > 0; mask[k] = ok ? 1 : 0; s[k] = ok ? 1 / v : 1e30; }
   TS.g = { nx: smp.nx, nz: smp.nz, h: smp.h, s, mask, W: m.W, D: m.D };
+  TS.reveal = false; $('tReveal').textContent = T('t_reveal');   // a new hidden model starts hidden
   tomoLayout(); tomoChanged(true);
 }
 const surfaceAt = x => { const g = TS.g, i = Math.min(g.nx - 1, Math.max(0, Math.floor(x / g.h)));   // ground or sea floor:
@@ -1558,8 +1560,10 @@ function tomoColor(t) { const x = t * (TCOL.length - 1), i = Math.min(TCOL.lengt
 function tomoDraw() {
   const g = TS.g; if (!g || st.eq !== 'tomo') return;
   const m = st.model, span = (m.vhi - m.vlo) || 1, gray = v => tomoColor(Math.min(1, Math.max(0, (v - m.vlo) / span)));
-  const img = new ImageData(g.nx, g.nz), cv = document.createElement('canvas'); cv.width = g.nx; cv.height = g.nz;
-  const put = (canvas, fill) => { for (let k = 0; k < g.nx * g.nz; k++) { const [r, gg, b] = fill(k); img.data.set([r, gg, b, 255], 4 * k); }
+  // one ImageData + offscreen canvas per panel: Safari (iOS) may copy a canvas lazily, so a shared buffer
+  // reused for the second panel could show up in the first one too (truth looking like the image)
+  const put = (canvas, fill) => { const img = new ImageData(g.nx, g.nz), cv = document.createElement('canvas'); cv.width = g.nx; cv.height = g.nz;
+    for (let k = 0; k < g.nx * g.nz; k++) { const [r, gg, b] = fill(k); img.data.set([r, gg, b, 255], 4 * k); }
     cv.getContext('2d').putImageData(img, 0, 0); const x = canvas.getContext('2d'); x.imageSmoothingEnabled = false; x.clearRect(0, 0, canvas.width, canvas.height); x.drawImage(cv, 0, 0, canvas.width, canvas.height); return x; };
   const sky = [221, 232, 255];
   // left: truth (or a curtain), right: image
