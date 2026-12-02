@@ -1,0 +1,28 @@
++++
+title = "1.2.3 L₂ ノルム逆問題の線形化"
+weight = 9
+level = 3
++++
+<h3 id="section:linearization">1.2.3 L<span class="math inline">\(_2\)</span> ノルム逆問題の線形化</h3>
+<p>理想的には、ありうるすべてのモデル <span class="math inline">\(\mathbf{p}\)</span> を試してコスト関数（式 1.33）の大域的最小を探したいところです。このいわゆるモンテカルロ法による大域探索は、パラメータ数（<span class="math inline">\(\dim \mathbf{p}\)</span>）が少なければ可能ですが <span class="citation" data-cites="Lai_2021 Franken_2020 Fuji_2010">(e.g. Lai et al. 2021; Franken et al. 2020; Nobuaki Fuji, Kawai, and Geller 2010)</span>、パラメータ数が増えると不可能になり、こちらが最も一般的な状況です。もし <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> が現実 <span class="math inline">\(\mathbf{p}_{\textrm{true}}\)</span> に<em>十分近く</em>、条件 1.34 が満たされているなら（L<span class="math inline">\(_2\)</span> ノルム）、問題は <span class="math inline">\(s=r=2\)</span> としたコスト関数（式 1.33）の局所最小を与える <span class="math inline">\(\tilde{\mathbf{p}}\)</span> を <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> のまわりで探すことに帰着します。そこでコスト関数を <span class="math inline">\(\tilde{\mathbf{p}}\)</span> で微分します：</p>
+<p><span class="math display">\begin{align}
+&amp;  \left [\dfrac{\partial}{\partial \tilde{\mathbf{p}}} E (\tilde{\mathbf{p}}) \right ]^\ast \notag \\
+&amp;=  - \left [ \dfrac{\partial}{\partial \tilde{\mathbf{p}}} \mathcal{F} \circ \tilde{\mathcal{S}} (\tilde{\mathbf{p}}) \right ]^\ast
+    \mathbf{C}_d^{-1}
+    \left [ \mathcal{F}(\mathbf{d}_{\textrm{true}}) - \mathcal{F} \circ \tilde{\mathcal{S}} (\tilde{\mathbf{p}}) \right ]
+     + \mathbf{C}_p^{-1} \left [ \tilde{\mathbf{p}}- \mathbf{p}_{\textrm{prior}} \right ] \notag \\
+&amp;=  -\left [ \mathbf{A} +  \dfrac{\partial}{\partial \tilde{\mathbf{p}}}  \mathbf{A} \delta \tilde{\mathbf{p}}
+    +\mathcal{O}(|\delta \tilde{\mathbf{p}}|^2) \right ]^\ast \mathbf{C}_d^{-1} \left [ \delta \mathbf{e}  - \mathbf{A}\delta \tilde{\mathbf{p}}
+    +\mathcal{O}(|\delta \tilde{\mathbf{p}}|^2)\right ]
+    + \mathbf{C}_p^{-1}  \delta \tilde{\mathbf{p}} \notag \\
+&amp; \simeq   -\mathbf{A}^\ast \mathbf{C}_d^{-1} \delta \mathbf{e} + \mathbf{A}^\ast \mathbf{C}_d^{-1} \mathbf{A} \delta \tilde{\mathbf{p}}+ \mathbf{C}_p^{-1}  \delta \tilde{\mathbf{p}} \tag{1.35}
+\end{align}</span></p>
+<p>ただし</p>
+<p><span class="math display">\begin{align}
+\textrm{Partial derivatives}  &amp;:  \mathbf{A}= \left .\dfrac{\partial}{\partial \tilde{\mathbf{p}}} \mathcal{F} \circ \tilde{\mathcal{S}} (\tilde{\mathbf{p}}) \right |_{\tilde{\mathbf{p}}=\mathbf{p}_{\textrm{prior}}} \tag{1.36} \\
+\textrm{Residual}  &amp;: \delta \mathbf{e} = \mathcal{F}(\mathbf{d}_{\textrm{true}}) -  \mathcal{F} \circ \tilde{\mathcal{S}} (\mathbf{p}_{\textrm{prior}}) \tag{1.37} \\
+\textrm{Model perturbation}  &amp;:  \delta \tilde{\mathbf{p}}=\tilde{\mathbf{p}}- \mathbf{p}_{\textrm{prior}}. \tag{1.38}
+\end{align}</span></p>
+<p>この微分をゼロにする（式 1.35）<span class="math inline">\(\tilde{\mathbf{p}}_{\textrm{ideal}}\)</span>、すなわち局所最小を探します：</p>
+<p><span class="math display">\[\tilde{\mathbf{p}}_{\textrm{ideal}} = \mathbf{p}_{\textrm{prior}}+ \left ( \mathbf{A}^\ast \mathbf{C}_d^{-1} \mathbf{A} + \mathbf{C}_p^{-1} \right )^{-1} \mathbf{A}^\ast \mathbf{C}_d^{-1} \delta \mathbf{e}. \tag{1.39}\]</span></p>
+<p>これはガウス–ニュートン法です（ヘッセ行列を <span class="math inline">\(\mathbf{A}^\ast \mathbf{C}_d^{-1} \mathbf{A} + \mathbf{C}_p^{-1}\)</span> で近似し、二階微分の項を無視しています）。地震学でこれをどう実行するか、あるいは近似するかを見ていきます。式 1.35 を展開するときに非線形項を無視したこと、そして実際には出発モデルを更新しながら（正則化項の <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> はそのままにして）反復しなければならないことに注意してください。</p>

@@ -1,0 +1,30 @@
++++
+title = "1.1.2 物理的な震源と受振点"
+weight = 3
+level = 3
++++
+<h3 id="physical-sources-and-receivers">1.1.2 物理的な震源と受振点</h3>
+<p>もし <span class="math inline">\(\mathcal{L}\)</span> が<em>現実</em>をよく反映し（含まれる物理と <span class="math inline">\(\rho\)</span> および <span class="math inline">\(C_{ijkl}\)</span> の分布）、<span class="math inline">\(\mathcal{L}\)</span> が可逆であれば（<span class="math inline">\(\mathcal{L}\)</span> の逆を <span class="math inline">\(\mathcal{L}^\dagger\)</span> と書きます）、<span class="math inline">\(\alpha\)</span> 番目の地震 <span class="math inline">\(\mathbf{f}_\alpha\)</span> による波動場 <span class="math inline">\(\{\mathbf{u}_\alpha \}_{i=1,2,3; \mathbf{x}\in V; t \in \left]-\infty, +\infty \right[}\)</span> を次のように想像できます：</p>
+<p><span class="math display">\[\mathbf{u}_\alpha=\mathcal{L}^\dagger\mathbf{f}_\alpha. \tag{1.12}\]</span></p>
+<p>私たちは自然地震を震源として使うことがよくあります（パッシブ震源）。地震は主にプレート境界で起こるため、地球上の震源分布は不均一です（図 1.1）。地震が大きいほど破壊は複雑になり、震源はもはや空間的にも時間的にも点とはみなせません。さらに自然地震は断層のすべりによるもので（その詳細はここでは論じません）、震源を一方向の力（シングルフォース）よりも偶力の組（ダブルカップル：発震機構）で表すほうが現実的です。断層上のせん断すべりでは震源で体積変化がなく、等方成分（地震モーメントテンソルのトレース）はゼロになります。一部の深発地震、火山性地震、誘発地震、そして爆発ではこれが成り立ちません。世界の地震の震央、発震機構、継続時間、マグニチュードは、いくつかの機関が波形インバージョンで求めています：<a href="https://www.globalcmt.org">Global CMT</a>、<a href="http://scardec.projects.sismo.ipgp.fr/">SCARDEC-IPGP</a>。これらのカタログは<em>先験的な</em>構造に依存しているので、<em>トモグラファー</em>は構造インバージョンの反復の途中でこれらの地震を再決定しなければならないこともあります。科学にはいつもデータとモデル（理論）の間の行き来が必要なのです。</p>
+<p>自然の震源と違って、能動的な地震探査の震源は人間が制御します。海上や陸上の探査では爆薬やエアガンが使われます。この場合、震源はよく分かっており、モーメントテンソルのトレースはゼロではありません。ハンマーで地面をたたく野外実験では、震源はシングルフォースとみなされます。</p>
+<p>ここでは、空間的に（<span class="math inline">\(\mathbf{x}_\alpha\)</span> で）も時間的に（<span class="math inline">\(t=t_0\)</span> で）も点である震源を考えます：</p>
+<p><span class="math display">\[\mathbf{f}_\alpha = \mathcal{E}_\alpha \mathbf{1} \quad  \textrm{where}\quad  \mathcal{E}_\alpha \propto\delta(\mathbf{x}-\mathbf{x}_\alpha)\delta(t-t_0) \tag{1.13}\]</span></p>
+<p><span class="math inline">\(\mathcal{E}_\alpha\)</span> はシングルフォース、ダブルカップル、その他の震源タイプ（ダイポール、クアドルポールなど）を表す局所的な演算子、<span class="math inline">\(\delta\)</span> はディラックのデルタ関数（文脈によってはクロネッカーのデルタ）、<span class="math inline">\(\{\mathbf{1}\}_{i=1,2,3;\mathbf{x} \in V; t \in \left]-\infty, +\infty \right[ }\)</span> はすべての成分が 1 のベクトルです。</p>
+<figure>
+<div class="center">
+<img src="/ebook/figures/stationsAndEarthquakesWithDepthAndMagnitude.png"  />
+</div>
+<figcaption>図 1.1. 2010年から2020年に全球地震観測網（IRIS）で記録された、利用可能な 46,357 観測点（赤い点）と Mw 5.5 より大きい 5095 個の地震（青い点）の分布。地震は深さで色分けしてある（深いほど茶色）。地図はフォワ（フランス、アリエージュ県）を中心とする正距方位図法。</figcaption>
+</figure>
+<p>残念ながら、伝播 <span class="math inline">\(\mathbf{u}_\alpha\)</span> のすべてを時間と空間で観測することはできません。点 <span class="math inline">\(\mathbf{x}_\beta\)</span> に地震計が必要です。点 <span class="math inline">\(\mathbf{x}_\beta\)</span> で波動場に関係する観測量（変位、速度、加速度、ひずみ、応力、さらにはそれらを電気信号に変換したものなど）の <span class="math inline">\(m\)</span> 番目の成分を測る演算子 <span class="math inline">\(\mathcal{E}^{m}_\beta\)</span> を想像しましょう：</p>
+<p><span class="math display">\[\mathcal{E}^m_\beta \propto\delta(\mathbf{x}-\mathbf{x}_\beta),\]</span></p>
+<p>すると、<span class="math inline">\(\mathbf{x}_\alpha\)</span> の地震による <span class="math inline">\(\mathbf{x}_\beta\)</span> での <span class="math inline">\(m\)</span> 番目のタイプの波形は：</p>
+<p><span class="math display">\[\mathbf{u}_{\beta,\alpha} = \mathcal{E}^m_\beta \mathbf{u}_\alpha. \tag{1.14}\]</span></p>
+<p>さらに、<span class="math inline">\(n\in[0,N]\)</span> についてサンプリング時刻 <span class="math inline">\(t_n\)</span> のデータを取り出す演算子 <span class="math inline">\(\mathcal{T}_n\)</span> を想像できます：</p>
+<p><span class="math display">\[\mathcal{T}_{n} \propto \delta(t-t_n),\]</span></p>
+<p>こうして <span class="math inline">\(\mathbf{x}_\beta\)</span> の地震計の記録は：</p>
+<p><span class="math display">\[\{\mathbf{d}^m_{\beta,\alpha}\}_{n \in [0,N]}=
+ \mathcal{T}_n\mathcal{E}^{m}_\beta \mathbf{u}_\alpha
+=\mathcal{T}_n\mathcal{E}^{m}_\beta \mathcal{L}^\dagger \mathcal{E}_\alpha \mathbf{1} \tag{1.15}\]</span></p>
+<p>覚えておいてください。今日、地球上には地震観測点が<em>たった</em> <span class="math inline">\(&lt;10^5\)</span> 点しかなく、それも地表に<em>だけ</em>（図 1.1）、しかも非常に不均一に分布しています。月にはアポロ計画のときに<em>たった</em> <span class="math inline">\(\sim10^1\)</span> 点、火星には 2019–2022 年にたった1点（<span class="math inline">\(10^0\)</span>）しかありませんでした。このような震源と受振点の不均一な分布は、全球地震学を難しくしている要因のひとつです。海底地震計を展開する国際的な努力 <span class="citation" data-cites="Kawakatsu_2014">(e.g. H. Kawakatsu et al. 2014)</span> にもかかわらず、地球内部の照射は明らかに一様ではないからです。能動的な地震探査では状況はもっと制御しやすいのですが、もちろん惑星の中心に震源や受振点を置くことはできません。</p>

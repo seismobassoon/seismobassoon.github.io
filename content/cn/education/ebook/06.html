@@ -1,0 +1,27 @@
++++
+title = "1.2.1 尺度與參數化"
+weight = 7
+level = 3
+part = "1.2 逆問題"
++++
+<h2 id="section:PI">1.2 逆問題</h2>
+<p>讓我們回顧第 <span class="math inline">\(\alpha\)</span> 個地震、第 <span class="math inline">\(\beta\)</span> 個接收點、第 <span class="math inline">\(n\)</span> 個時間取樣的地震波形資料方程（方程 1.30）：</p>
+<p><span class="math display">\[\mathbf{d}_{\textrm{true}} = \mathcal{S}_{\textrm{true}} (\mathbf{p}_{\textrm{true}})
+\quad 
+\textrm{with}
+\quad 
+\{\mathbf{d}^m_{\beta,\alpha}\}_n = \mathcal{T}_n\mathcal{E}^{m}_\beta \mathcal{L}^{\mathbf{p} \textrm{true} \dagger} \mathcal{E}_\alpha \mathbf{1}. \tag{1.32}\]</span></p>
+<p>地震成像的目的是找到一個 <span class="math inline">\(\mathbf{p}\)</span>，使 <span class="math inline">\(\mathcal{S}(\mathbf{p})\)</span> 接近 <span class="math inline">\(\mathbf{d}\)</span>。如 1.1.5 小節所討論的，我們應該擬合的也許不是 <span class="math inline">\(\mathbf{d}\)</span> 本身，而是經過某個濾波器 <span class="math inline">\(\mathcal{F}\)</span> 的 <span class="math inline">\(\mathcal{F}(\mathbf{d})\)</span>。由於這個逆問題一般是不適定的，我們尋找使下列泛函最小化的 <span class="math inline">\(\tilde{\mathbf{p}}\)</span>：</p>
+<p><span class="math display">\[E (\tilde{\mathbf{p}}) =\dfrac{1}{s} \left \| \mathbf{C}_d^{-1/2} \left [ \mathcal{F}(\mathbf{d}_{\textrm{true}}) - \mathcal{F}\circ \tilde{\mathcal{S}}(\tilde{\mathbf{p}})  \right ] \right \|_s^s
++
+\dfrac{1}{r}  \left \| \mathbf{C}_p^{-1/2} \left [ \tilde{\mathbf{p}} - \mathbf{p}_{\textrm{prior}}  \right ] \right \|_r^r. \tag{1.33}\]</span></p>
+<p><span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> 是<em>先驗</em>模型：分析資料之前我們的知識／想像。這個先驗模型可能是錯的，但因為 <span class="math inline">\(\mathcal{S}\)</span> 是非線性的，我們需要它；它可能影響最終模型 <span class="math inline">\(\tilde{\mathbf{p}}\)</span>，這正是一般逆問題的危險之處：因此最好測試好幾個 <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span>（它們會改變 <span class="math inline">\(\mathcal{L}^\mathbf{p}\)</span>）。<span class="math inline">\(s\)</span> 和 <span class="math inline">\(r\)</span> 是定義範數的指數（<span class="math inline">\(\|\cdot\|_s\)</span>：L<span class="math inline">\(_s\)</span> 範數），<span class="math inline">\(\mathbf{C}_d\)</span> 和 <span class="math inline">\(\mathbf{C}_p\)</span> 分別是資料誤差與先驗誤差的共變異數矩陣。最小化方程 1.33 的代價函數，等價於最大化<em>後驗</em>機率密度（取對數、差一個正負號）<span class="citation" data-cites="Tarantola_2005">(Tarantola 2005)</span>。如果採用 L<span class="math inline">\(_2\)</span> 範數（<span class="math inline">\(s=r=2\)</span>，最常見的選擇），我們便<em>強加</em>了：</p>
+<p><span class="math display">\begin{align}
+\textrm{the error distributions of}\
+    \mathcal{F}(\mathbf{d}), \mathbf{p} \ \textrm{and}\ \mathcal{F}\circ \mathcal{S}  \
+    \textrm{are Gaussian.} \tag{1.34}
+\end{align}</span></p>
+<p>這是一個非常強的假設，我們必須問它是否合理。（若 <span class="math inline">\(s=r=1\)</span>，則假設拉普拉斯分布，對離群值較不敏感。）</p>
+<h3 id="scales-and-parameterisation">1.2.1 尺度與參數化</h3>
+<p>雖然地震波到處傳播，並取決於所有的物理參數（參見方程 1.32），我們仍有感興趣的區域和參數。分析波形（<span class="math inline">\(\mathbf{d}\)</span>）及其屬性（<span class="math inline">\(\mathcal{F}(\mathbf{d})\)</span>）時，把興趣 <span class="math inline">\(\mathbf{p}\)</span> 限定在某個尺度，是我們的選擇。我們可能想在實驗室裡為公分大小的岩石樣本成像 <span class="citation" data-cites="Lai_2021">(e.g. Lai et al. 2021)</span>，也可能想為整個地函成像 <span class="citation" data-cites="French_2015">(e.g. French and Romanowicz 2015)</span>。有時我們只對卡羅林板塊下方地函底部的非彈性構造（品質因子）感興趣 <span class="citation" data-cites="Deschamps_2019 Konishi_2020">(e.g. Deschamps et al. 2019; Konishi, Fuji, and Deschamps 2020)</span>，它與淺部構造充分脫鉤；有時則對地殼的細部構造感興趣 <span class="citation" data-cites="Marjanovic_2016">(e.g. Marjanović et al. 2016)</span>。不論資料是主動的、被動的或噪訊互相關，我們都必須選擇尺度和參數：其他參數則固定或在別處參數化，這需要加以說明。我們也必須決定如何參數化 <span class="math inline">\(\mathbf{p}\)</span>，才能有效地為介質成像。例如為火星成像時，目前仍以把 <span class="math inline">\(\mathbf{p}\)</span> 參數化為只隨半徑變化的函數為宜 <span class="citation" data-cites="Stahler_2021">(e.g. Stähler et al. 2021)</span>。相反地，全地球成像通常以球諧函數參數化 <span class="math inline">\(\mathbf{p}\)</span>，而區域層析成像和探勘型成像則偏好二維或三維的直角座標參數化 <span class="citation" data-cites="Yuan_2017 Fuji_2021">(e.g. Yuan et al. 2017; Nobuaki Fuji et al. 2021)</span>。</p>
+<p>另一個重要方面是<em>遵守</em>條件 1.34。例如，全球一維地震速度模型 <span class="citation" data-cites="Dziewonski_1981 Kennett_1991">(e.g. Dziewonski and Anderson 1981; Kennett and Engdahl 1991)</span>（<span class="math inline">\(V_P\)</span>、<span class="math inline">\(V_S\)</span>）足以描述長週期（數十秒）的波傳，而地函的三維構造只偏離它們幾個百分點（最多 <span class="math inline">\(\sim \pm 10 \%\)</span>）。在這種情況下，速度的線性和對數參數化是合理的（<span class="math inline">\(\mathbf{p}-\mathbf{p}_{\mathrm{global}}\)</span> 的分布接近高斯分布）。但如果我們對地殼感興趣，就必須小心使用線性參數化，因為地殼非常不均勻。依照我們的興趣，可以設計 <span class="math inline">\(\mathbf{p}\)</span> 的參數化、濾波器的選擇以及幾何 <span class="math inline">\(\mathcal{F}(\mathbf{d})\)</span> <span class="citation" data-cites="strutz_2023_arxiv">(e.g. Strutz and Curtis 2023)</span>。</p>

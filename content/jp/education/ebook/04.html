@@ -1,0 +1,12 @@
++++
+title = "1.1.4 震源がない場合：自由振動"
+weight = 5
+level = 3
++++
+<h3 id="section:modepropre">1.1.4 震源がない場合：自由振動</h3>
+<p>これまでの節では、地震の震源と、物理的あるいは仮想的な受振点について論じてきました。地震の震源がないと何が起こるでしょう？ 次の方程式（周波数領域）を考えます：</p>
+<p><span class="math display">\[\mathcal{L}\mathbf{u}= 0. \tag{1.28}\]</span></p>
+<p>自転していない弾性媒質では <span class="math inline">\(\mathcal{L}=\mathcal{H}-\omega^2\mathcal{M}\)</span> と書けます。<span class="math inline">\(\mathcal{H}\)</span> は剛性演算子（弾性項と重力項）、<span class="math inline">\(\mathcal{M}\)</span> は質量演算子（<span class="math inline">\(\rho\)</span> をかける演算）です。自明でない解、すなわち「固有モード（自由振動）」は、ある特定の周波数 <span class="math inline">\(\omega_k\)</span> でのみ存在します：</p>
+<p><span class="math display">\[\mathcal{H}\mathbf{u}_k = \omega_k^2 \mathcal{M}\mathbf{u}_k \quad  \textrm{with} \quad  \mathbf{u}_k^\ast \mathcal{M}\mathbf{u}_l = \delta_{kl}
+\quad  \textrm{and} \quad  \mathbf{u}_k^\ast \mathcal{H}\mathbf{u}_l = \omega^2_{k} \delta_{kl}, \tag{1.29}\]</span></p>
+<p>ここで <span class="math inline">\(\mathbf{u}_k\)</span> と <span class="math inline">\(\omega_k\)</span> はそれぞれ <span class="math inline">\(k\)</span> 番目の固有関数と固有周波数、<span class="math inline">\(^\ast\)</span> は共役転置を表します。自転があると（<span class="math inline">\(\mathcal{L}_c\)</span>、<span class="math inline">\(i\omega\)</span> に比例）問題は <span class="math inline">\(\omega\)</span> について二次になり、非弾性があると固有周波数は複素数になります。少し逆説的ですが、これらの自由振動は地球全体を振動させる巨大地震によって励起されます。震源の影響を抑えるため、地震の数時間後から始まる長い時間窓で変位スペクトルを計算し、それを解析して構造の情報を得ます。非常に低い周波数では <span class="math inline">\(\mathcal{L}_g\)</span> と <span class="math inline">\(\mathcal{L}_c\)</span> の寄与が観測でき、密度の制約に役立ちます。</p>

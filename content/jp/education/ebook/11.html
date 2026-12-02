@@ -1,0 +1,7 @@
++++
+title = "1.2.6 マイグレーションとレシーバー関数：反射地震学"
+weight = 12
+level = 3
++++
+<h3 id="migration-and-receiver-functions-reflection-seismology">1.2.6 マイグレーションとレシーバー関数：反射地震学</h3>
+<p>1.2.5 節で論じたように、波形インバージョンは、特に高周波で多数のデータを使うときには非常に高くつきます。しかし高周波の波動場には、反射や P–S 変換などを引き起こす細かい不連続面の情報が含まれています。震源と受振点のカバレッジがよい探査地球物理学では、これらのデータについて計算した最初の勾配方向（式 1.45）によって、完全な波形インバージョンを行わずに細かい不連続面を画像化できます。ほとんどの場合に使われる演算子 <span class="math inline">\(\mathcal{F}\circ \mathcal{L}^{\mathbf{p}_{\textrm{prior}}\dagger}\)</span> は物理を簡略化した演算子で、音波の演算子、あるいは滑らかな媒質でのその高周波近似（グリーン関数を時間遅れのディラックパルスに簡略化したもの）です。マイグレーションと波形インバージョンの最初の勾配方向が同等であることは、<span class="citation" data-cites="Plessix_2006 Kawakatsu_2008">(Plessix 2006; Hitoshi Kawakatsu and Montagner 2008)</span> によって形式的に示されました。受動的な地震イメージングではこのような幾何はなかなか得られませんが、高周波波形の成分間のデコンボリューション（ときには相関）<span class="citation" data-cites="Bostock_1999 Levander_2012">(receiver functions: e.g. Bostock and Rondenay 1999; Levander and Miller 2012)</span> によって、マントル遷移層 <span class="citation" data-cites="Tauzin_2017">(e.g. B. Tauzin, Kim, and Kennett 2017)</span> やモホ面のような不連続面での P–S 変換を、たった 2 台の海底地震計で明らかにできます <span class="citation" data-cites="Kawakatsu_2009">(Hitoshi Kawakatsu et al. 2009)</span>。レシーバー関数は、<span class="math inline">\(\mathcal{F}\circ \mathcal{L}^{\mathbf{p}_{\textrm{prior}}\dagger}\)</span> をデータ自身の成分（震源関数の役割を果たす直達 P 波）で近似した式 1.45 とみなせます。ノイズ相関を使ってレシーバー関数を計算することもできます <span class="citation" data-cites="Tauzin_2019">(Benoit Tauzin, Pham, and Tkalčić 2019)</span>。</p>

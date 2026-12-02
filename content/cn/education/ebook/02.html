@@ -1,0 +1,30 @@
++++
+title = "1.1.2 實體震源與接收點"
+weight = 3
+level = 3
++++
+<h3 id="physical-sources-and-receivers">1.1.2 實體震源與接收點</h3>
+<p>如果 <span class="math inline">\(\mathcal{L}\)</span> 很好地反映了<em>現實</em>（所納入的物理以及 <span class="math inline">\(\rho\)</span> 和 <span class="math inline">\(C_{ijkl}\)</span> 的分布），而且 <span class="math inline">\(\mathcal{L}\)</span> 可逆（我們把 <span class="math inline">\(\mathcal{L}\)</span> 的逆記為 <span class="math inline">\(\mathcal{L}^\dagger\)</span>），我們就可以把第 <span class="math inline">\(\alpha\)</span> 個地震 <span class="math inline">\(\mathbf{f}_\alpha\)</span> 的波場 <span class="math inline">\(\{\mathbf{u}_\alpha \}_{i=1,2,3; \mathbf{x}\in V; t \in \left]-\infty, +\infty \right[}\)</span> 想像成：</p>
+<p><span class="math display">\[\mathbf{u}_\alpha=\mathcal{L}^\dagger\mathbf{f}_\alpha. \tag{1.12}\]</span></p>
+<p>我們常用天然地震作為震源（被動震源）。地震主要發生在板塊邊界，因此地球上的震源分布並不均勻（圖 1.1）。地震越大，破裂就越複雜，震源便不能再被視為空間和時間上的一個點。此外，天然地震是由斷層錯動引起的（細節在此不討論），用力偶（雙力偶：震源機制）而不是單一方向的力（單力）來表示震源更符合現實。斷層上的剪切錯動在震源處沒有體積變化：各向同性部分（地震矩張量的跡）為零。對某些深源、火山或誘發地震，以及爆炸，這就不再成立。全球地震的震央、震源機制、持續時間和規模由數個機構以波形反演求得：<a href="https://www.globalcmt.org">Global CMT</a>；<a href="http://scardec.projects.sismo.ipgp.fr/">SCARDEC-IPGP</a>。由於這些目錄依賴<em>先驗</em>構造，<em>層析成像者</em>有時必須在構造反演的迭代過程中重新定位這些地震：科學總是需要在資料和模型（理論）之間來回往返。</p>
+<p>與天然震源不同，主動地震探勘的震源由人類控制。海上或陸上探勘使用炸藥或空氣槍：此時震源是清楚已知的，而且矩張量的跡不為零。在以鐵鎚敲擊的野外實驗中，震源被視為單力。</p>
+<p>這裡我們考慮一個在空間上（位於 <span class="math inline">\(\mathbf{x}_\alpha\)</span>）和時間上（<span class="math inline">\(t=t_0\)</span>）都是一個點的震源：</p>
+<p><span class="math display">\[\mathbf{f}_\alpha = \mathcal{E}_\alpha \mathbf{1} \quad  \textrm{where}\quad  \mathcal{E}_\alpha \propto\delta(\mathbf{x}-\mathbf{x}_\alpha)\delta(t-t_0) \tag{1.13}\]</span></p>
+<p>其中 <span class="math inline">\(\mathcal{E}_\alpha\)</span> 是表示單力、雙力偶或其他震源類型（偶極、四極等）的局部算子，<span class="math inline">\(\delta\)</span> 是狄拉克 δ 函數（或依上下文為克羅內克符號），<span class="math inline">\(\{\mathbf{1}\}_{i=1,2,3;\mathbf{x} \in V; t \in \left]-\infty, +\infty \right[ }\)</span> 是所有分量都等於 1 的向量。</p>
+<figure>
+<div class="center">
+<img src="/ebook/figures/stationsAndEarthquakesWithDepthAndMagnitude.png"  />
+</div>
+<figcaption>圖 1.1. 2010 年至 2020 年間全球地震觀測網（IRIS）記錄到的 46,357 個可用測站（紅點）與 5095 個規模大於 Mw 5.5 的地震（藍點）的分布。地震依深度著色（越深越偏褐色）。地圖採用以富瓦（法國阿列日省）為中心的方位等距投影。</figcaption>
+</figure>
+<p>可惜我們無法在時間和空間上觀測整個傳播過程 <span class="math inline">\(\mathbf{u}_\alpha\)</span>：我們需要在點 <span class="math inline">\(\mathbf{x}_\beta\)</span> 放置地震儀。讓我們想像一個算子 <span class="math inline">\(\mathcal{E}^{m}_\beta\)</span>，它在點 <span class="math inline">\(\mathbf{x}_\beta\)</span> 測量與波場相關的某個可觀測量（例如位移、速度、加速度、應變、應力，甚至它們轉換成的電訊號）的第 <span class="math inline">\(m\)</span> 個分量：</p>
+<p><span class="math display">\[\mathcal{E}^m_\beta \propto\delta(\mathbf{x}-\mathbf{x}_\beta),\]</span></p>
+<p>於是由位於 <span class="math inline">\(\mathbf{x}_\alpha\)</span> 的地震在 <span class="math inline">\(\mathbf{x}_\beta\)</span> 產生的第 <span class="math inline">\(m\)</span> 類波形為：</p>
+<p><span class="math display">\[\mathbf{u}_{\beta,\alpha} = \mathcal{E}^m_\beta \mathbf{u}_\alpha. \tag{1.14}\]</span></p>
+<p>接著我們可以想像一個算子 <span class="math inline">\(\mathcal{T}_n\)</span>，對 <span class="math inline">\(n\in[0,N]\)</span> 擷取取樣時刻 <span class="math inline">\(t_n\)</span> 的資料：</p>
+<p><span class="math display">\[\mathcal{T}_{n} \propto \delta(t-t_n),\]</span></p>
+<p>於是位於 <span class="math inline">\(\mathbf{x}_\beta\)</span> 的地震儀紀錄為：</p>
+<p><span class="math display">\[\{\mathbf{d}^m_{\beta,\alpha}\}_{n \in [0,N]}=
+ \mathcal{T}_n\mathcal{E}^{m}_\beta \mathbf{u}_\alpha
+=\mathcal{T}_n\mathcal{E}^{m}_\beta \mathcal{L}^\dagger \mathcal{E}_\alpha \mathbf{1} \tag{1.15}\]</span></p>
+<p>請記住，今天地球上<em>只有</em> <span class="math inline">\(&lt;10^5\)</span> 個地震測站，而且<em>只</em>在地表（圖 1.1），分布極不均勻；阿波羅任務期間月球上<em>只有</em> <span class="math inline">\(\sim10^1\)</span> 個測站，而 2019–2022 年火星上只有一個（<span class="math inline">\(10^0\)</span>）測站。這種震源與接收點的不均勻分布，是讓全球地震學變得困難的因素之一，因為儘管國際上努力布放海底地震儀 <span class="citation" data-cites="Kawakatsu_2014">(e.g. H. Kawakatsu et al. 2014)</span>，地球內部的照射顯然並不均勻。主動地震探勘的情況比較容易控制；但我們顯然無法把震源或接收點放到行星的中心。</p>

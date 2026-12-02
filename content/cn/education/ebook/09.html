@@ -1,0 +1,30 @@
++++
+title = "1.2.4 玻恩近似與 Fréchet 導數"
+weight = 10
+level = 3
++++
+<h3 id="section:born">1.2.4 玻恩近似與 Fréchet 導數</h3>
+<p>為了計算偏導數 <span class="math inline">\(\mathbf{A}\)</span>，我們回到模型 <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> 中位於 <span class="math inline">\(\mathbf{x}_\alpha\)</span> 的地震的地震波動方程，並考慮某種類型（密度、速度、衰減、各向異性等）的小模型擾動 <span class="math inline">\(\delta \mathbf{p}\)</span>，它小到線性化成立，且局限在空間點（或另一個空間）<span class="math inline">\(\mathbf{x}_\gamma\)</span>：</p>
+<p><span class="math display">\[\left [ \mathcal{L}^{\mathbf{p}_{\textrm{prior}}}+ \mathcal{E}_\gamma\right ]
+    \left [ \mathbf{u}_\alpha^{\mathbf{p}_{\textrm{prior}}}  + \delta \mathbf{u}_\alpha + \delta^2 \mathbf{u}_\alpha + \cdots \right ] = \mathcal{E}_\alpha \mathbf{1} \tag{1.40}\]</span></p>
+<p>其中 <span class="math display">\[\mathcal{E}_\alpha \propto \delta (\mathbf{x}-\mathbf{x}_\alpha)  \quad  \textrm{and} \quad \mathcal{E}_\gamma \propto \delta (\mathbf{x}-\mathbf{x}_\gamma),\]</span>，這裡 <span class="math inline">\(\mathcal{E}_\gamma\)</span> 表示算子的擾動 <span class="math inline">\(\mathcal{E}_\gamma=\mathcal{L}^{\mathbf{p}_{\textrm{prior}}+\delta\mathbf{p}}-\mathcal{L}^{\mathbf{p}_{\textrm{prior}}}\)</span>；<span class="math inline">\(\mathbf{u}_\alpha^{\mathbf{p}_{\textrm{prior}}}=\mathcal{L}^{\mathbf{p}_{\textrm{prior}} \dagger} \mathcal{E}_\alpha \mathbf{1}\)</span> 是模型 <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> 中的波場；<span class="math inline">\(\delta \mathbf{u}_\alpha, \delta^2 \mathbf{u}_\alpha, \cdots\)</span> 是波場的一階、二階……擾動：這就是玻恩級數。忽略高於 <span class="math inline">\(\delta \mathbf{u}_\alpha\)</span> 階的項，可得：</p>
+<p><span class="math display">\[\delta \mathbf{u}_\alpha
+= -\mathcal{L}^{\mathbf{p}_{\textrm{prior}} \dagger} \mathcal{E}_\gamma \mathbf{u}_\alpha^{\mathbf{p}_{\textrm{prior}}}
+= -\mathcal{L}^{\mathbf{p}_{\textrm{prior}} \dagger} \left [ \mathcal{E}_\gamma \mathcal{L}^{\mathbf{p}_{\textrm{prior}} \dagger} \mathcal{E}_\alpha \mathbf{1} \right ]. \tag{1.41}\]</span></p>
+<p>這表示受擾動的波場可以解釋為：在模型 <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> 中，位於 <span class="math inline">\(\mathbf{x}_\gamma\)</span> 的二次震源（震源函數為 <span class="math inline">\(\mathcal{E}_\gamma \mathcal{L}^{\mathbf{p}_{\textrm{prior}} \dagger} \mathcal{E}_\alpha \mathbf{1}\)</span>）所產生的波場。如果我們能（任意地）分解局部算子 <span class="math inline">\(\mathcal{E}_\gamma =\mathcal{E}^R_{\gamma} \mathcal{E}^S_{\gamma}\)</span>（例如應力中的二階導數可拆成兩個一階導數），並在位於 <span class="math inline">\(\mathbf{x}_\beta\)</span> 的測站觀測到第 <span class="math inline">\(m\)</span> 類的波形擾動，就得到：</p>
+<p><span class="math display">\begin{align}
+&amp; \{ \mathbf{A}\}_{\beta, \alpha; \gamma} =
+    \mathcal{F}\left ( \delta \mathbf{u}_{\beta,\alpha}^\gamma \right )  = \mathcal{F} \left ( \mathcal{E}_\beta^m \delta \mathbf{u}_\alpha
+    \right ) \notag \\
+&amp;:= 
+    -\mathcal{F}\left (
+     \mathcal{E}_\beta^m \mathcal{L}^{\mathbf{p}_{\textrm{prior}}\dagger} \mathcal{E}^R_\gamma \mathcal{E}^S_\gamma
+    \mathcal{L}^{\mathbf{p}_{\textrm{prior}} \dagger} \mathcal{E}_\alpha \mathbf{1} \right ) \tag{1.42} \\
+&amp;= 
+    -\left [ \mathcal{E}^R_\gamma \tilde{\mathcal{F}} \circ \mathcal{L}^{\mathbf{p}_{\textrm{prior}}\dagger} \mathcal{E}_\beta^m  \mathbf{1}
+    \right ]^T
+    \left [ \mathcal{E}^S_\gamma \tilde{\mathcal{F}} \circ
+    \mathcal{L}^{\mathbf{p}_{\textrm{prior}} \dagger} \mathcal{E}_\alpha \mathbf{1} \right ] \tag{1.43}
+\end{align}</span></p>
+<p>其中 <span class="math inline">\(\mathcal{F}\)</span> 是在 <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> 附近線性化的，而由互易性得到的最後一行是在頻率域中寫的：它是每個頻率上的簡單乘積（不取共軛的轉置），也就是時間上的摺積。由於互易性（方程 1.21），在 <span class="math inline">\(\mathbf{x}_\beta\)</span> 觀測到的、來自位於 <span class="math inline">\(\mathbf{x}_\alpha\)</span> 的地震的波形，對 <span class="math inline">\(\mathbf{x}_\gamma\)</span> 處參數的偏導數（Fréchet 導數），等於兩個波場的乘積（時間域中為摺積）：一個從 <span class="math inline">\(\mathbf{x}_\alpha\)</span>（震源）到 <span class="math inline">\(\mathbf{x}_\gamma\)</span>（擾動），另一個從 <span class="math inline">\(\mathbf{x}_\beta\)</span>（接收點）到 <span class="math inline">\(\mathbf{x}_\gamma\)</span>（擾動），兩者都<em>只</em>在模型 <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> 中計算 <span class="citation" data-cites="Tarantola_1984 Geller_1993 Zhao_2011 Fuji_2012">(e.g. Tarantola 1984; Geller and Hara 1993; Zhao and Chevrot 2011; Nobuaki Fuji et al. 2012)</span>。用來建構 <span class="math inline">\(\mathbf{A}\)</span> 的方程 1.42 對任何算子 <span class="math inline">\(\mathcal{L}\)</span>（或 <span class="math inline">\(\tilde{\mathcal{F}} \circ \mathcal{L}\)</span>，例如用於到時的程函方程）都成立，但方程 1.43 只對對稱算子 <span class="math inline">\(\mathcal{L}^T=\mathcal{L}\)</span> 成立（如互易性小節所討論的，地震學中多數情況如此，包括非彈性）。有自轉時，「接收點」那一側的場必須用 <span class="math inline">\(-\boldsymbol{\Omega}\)</span> 來計算。</p>
+<p>如果 <span class="math inline">\(\mathcal{L}\)</span> 是完整的波動方程，就可以由它推導出到時、振幅、群速度、相速度等波形屬性的 Fréchet 導數 <span class="citation" data-cites="Dahlen_1998 Zhao_2011">(F. A. Dahlen and Tromp 1998; Zhao and Chevrot 2011)</span>。</p>

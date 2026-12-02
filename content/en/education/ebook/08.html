@@ -1,0 +1,28 @@
++++
+title = "1.2.3 Linearisation of the L₂-norm inverse problem"
+weight = 9
+level = 3
++++
+<h3 id="section:linearization">1.2.3 Linearisation of the L<span class="math inline">\(_2\)</span>-norm inverse problem</h3>
+<p>Ideally, we would look for the global minimum of the cost function (equation 1.33) by trying all possible models <span class="math inline">\(\mathbf{p}\)</span>. This global, so-called Monte Carlo, search is feasible when the number of parameters (<span class="math inline">\(\dim \mathbf{p}\)</span>) is small <span class="citation" data-cites="Lai_2021 Franken_2020 Fuji_2010">(e.g. Lai et al. 2021; Franken et al. 2020; Nobuaki Fuji, Kawai, and Geller 2010)</span>, but becomes impossible as it grows, which is the most common case. If <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> were <em>close enough</em> to reality <span class="math inline">\(\mathbf{p}_{\textrm{true}}\)</span> and if condition 1.34 were satisfied (L<span class="math inline">\(_2\)</span> norm), the problem would reduce to searching for a <span class="math inline">\(\tilde{\mathbf{p}}\)</span> around <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> that achieves the local minimum of the cost function (equation 1.33) with <span class="math inline">\(s=r=2\)</span>. We therefore take the derivative of the cost function with respect to <span class="math inline">\(\tilde{\mathbf{p}}\)</span>:</p>
+<p><span class="math display">\begin{align}
+&amp;  \left [\dfrac{\partial}{\partial \tilde{\mathbf{p}}} E (\tilde{\mathbf{p}}) \right ]^\ast \notag \\
+&amp;=  - \left [ \dfrac{\partial}{\partial \tilde{\mathbf{p}}} \mathcal{F} \circ \tilde{\mathcal{S}} (\tilde{\mathbf{p}}) \right ]^\ast
+    \mathbf{C}_d^{-1}
+    \left [ \mathcal{F}(\mathbf{d}_{\textrm{true}}) - \mathcal{F} \circ \tilde{\mathcal{S}} (\tilde{\mathbf{p}}) \right ]
+     + \mathbf{C}_p^{-1} \left [ \tilde{\mathbf{p}}- \mathbf{p}_{\textrm{prior}} \right ] \notag \\
+&amp;=  -\left [ \mathbf{A} +  \dfrac{\partial}{\partial \tilde{\mathbf{p}}}  \mathbf{A} \delta \tilde{\mathbf{p}}
+    +\mathcal{O}(|\delta \tilde{\mathbf{p}}|^2) \right ]^\ast \mathbf{C}_d^{-1} \left [ \delta \mathbf{e}  - \mathbf{A}\delta \tilde{\mathbf{p}}
+    +\mathcal{O}(|\delta \tilde{\mathbf{p}}|^2)\right ]
+    + \mathbf{C}_p^{-1}  \delta \tilde{\mathbf{p}} \notag \\
+&amp; \simeq   -\mathbf{A}^\ast \mathbf{C}_d^{-1} \delta \mathbf{e} + \mathbf{A}^\ast \mathbf{C}_d^{-1} \mathbf{A} \delta \tilde{\mathbf{p}}+ \mathbf{C}_p^{-1}  \delta \tilde{\mathbf{p}} \tag{1.35}
+\end{align}</span></p>
+<p>with</p>
+<p><span class="math display">\begin{align}
+\textrm{Partial derivatives}  &amp;:  \mathbf{A}= \left .\dfrac{\partial}{\partial \tilde{\mathbf{p}}} \mathcal{F} \circ \tilde{\mathcal{S}} (\tilde{\mathbf{p}}) \right |_{\tilde{\mathbf{p}}=\mathbf{p}_{\textrm{prior}}} \tag{1.36} \\
+\textrm{Residual}  &amp;: \delta \mathbf{e} = \mathcal{F}(\mathbf{d}_{\textrm{true}}) -  \mathcal{F} \circ \tilde{\mathcal{S}} (\mathbf{p}_{\textrm{prior}}) \tag{1.37} \\
+\textrm{Model perturbation}  &amp;:  \delta \tilde{\mathbf{p}}=\tilde{\mathbf{p}}- \mathbf{p}_{\textrm{prior}}. \tag{1.38}
+\end{align}</span></p>
+<p>We look for the <span class="math inline">\(\tilde{\mathbf{p}}_{\textrm{ideal}}\)</span> that makes this derivative vanish (equation 1.35), i.e. the local minimum:</p>
+<p><span class="math display">\[\tilde{\mathbf{p}}_{\textrm{ideal}} = \mathbf{p}_{\textrm{prior}}+ \left ( \mathbf{A}^\ast \mathbf{C}_d^{-1} \mathbf{A} + \mathbf{C}_p^{-1} \right )^{-1} \mathbf{A}^\ast \mathbf{C}_d^{-1} \delta \mathbf{e}. \tag{1.39}\]</span></p>
+<p>This is the Gauss–Newton method (the Hessian is approximated by <span class="math inline">\(\mathbf{A}^\ast \mathbf{C}_d^{-1} \mathbf{A} + \mathbf{C}_p^{-1}\)</span>, neglecting the second-derivative term); we will see how to carry it out, or approximate it, in seismology. Note that we ignored the non-linear terms when expanding equation 1.35, and that in practice we must iterate, updating the starting model (while keeping <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> in the regularisation term).</p>

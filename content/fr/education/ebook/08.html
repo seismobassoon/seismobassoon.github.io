@@ -1,0 +1,28 @@
++++
+title = "1.2.3 Linéarisation du problème inverse en norme L₂"
+weight = 9
+level = 3
++++
+<h3 id="section:linearization">1.2.3 Linéarisation du problème inverse en norme L<span class="math inline">\(_2\)</span></h3>
+<p>Pour le problème inverse, l’idéal serait de chercher le minimum global de la fonction coût (équation 1.33) en essayant tous les modèles <span class="math inline">\(\mathbf{p}\)</span> possibles. Cette recherche globale, dite de Monte-Carlo, est réalisable quand le nombre de paramètres (<span class="math inline">\(\dim \mathbf{p}\)</span>) est petit <span class="citation" data-cites="Lai_2021 Franken_2020 Fuji_2010">(e.g. Lai et al. 2021; Franken et al. 2020; Nobuaki Fuji, Kawai, et Geller 2010)</span>, mais devient impossible quand il augmente, ce qui est le cas le plus courant. Si <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> était <em>assez proche</em> de la réalité <span class="math inline">\(\mathbf{p}_{\textrm{vrai}}\)</span> et si la condition 1.34 était satisfaite (norme L<span class="math inline">\(_2\)</span>), le problème se réduirait à la recherche d’un <span class="math inline">\(\tilde{\mathbf{p}}\)</span> autour du <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span>, qui réalise le minimum local de la fonction coût (équation 1.33) avec <span class="math inline">\(s=r=2\)</span>. Nous prenons donc la dérivée de la fonction coût par rapport à <span class="math inline">\(\tilde{\mathbf{p}}\)</span> :</p>
+<p><span class="math display">\begin{align}
+&amp;  \left [\dfrac{\partial}{\partial \tilde{\mathbf{p}}} E (\tilde{\mathbf{p}}) \right ]^\ast \notag \\
+&amp;=  - \left [ \dfrac{\partial}{\partial \tilde{\mathbf{p}}} \mathcal{F} \circ \tilde{\mathcal{S}} (\tilde{\mathbf{p}}) \right ]^\ast
+    \mathbf{C}_d^{-1}
+    \left [ \mathcal{F}(\mathbf{d}_{\textrm{vrai}}) - \mathcal{F} \circ \tilde{\mathcal{S}} (\tilde{\mathbf{p}}) \right ]
+     + \mathbf{C}_p^{-1} \left [ \tilde{\mathbf{p}}- \mathbf{p}_{\textrm{prior}} \right ] \notag \\
+&amp;=  -\left [ \mathbf{A} +  \dfrac{\partial}{\partial \tilde{\mathbf{p}}}  \mathbf{A} \delta \tilde{\mathbf{p}}  
+    +\mathcal{O}(|\delta \tilde{\mathbf{p}}|^2) \right ]^\ast \mathbf{C}_d^{-1} \left [ \delta \mathbf{e}  - \mathbf{A}\delta \tilde{\mathbf{p}}
+    +\mathcal{O}(|\delta \tilde{\mathbf{p}}|^2)\right ] 
+    + \mathbf{C}_p^{-1}  \delta \tilde{\mathbf{p}} \notag \\
+&amp; \simeq   -\mathbf{A}^\ast \mathbf{C}_d^{-1} \delta \mathbf{e} + \mathbf{A}^\ast \mathbf{C}_d^{-1} \mathbf{A} \delta \tilde{\mathbf{p}}+ \mathbf{C}_p^{-1}  \delta \tilde{\mathbf{p}} \tag{1.35}
+\end{align}</span></p>
+<p>avec</p>
+<p><span class="math display">\begin{align}
+\textrm{Dérivées partielles}  &amp;:  \mathbf{A}= \left .\dfrac{\partial}{\partial \tilde{\mathbf{p}}} \mathcal{F} \circ \tilde{\mathcal{S}} (\tilde{\mathbf{p}}) \right |_{\tilde{\mathbf{p}}=\mathbf{p}_{\textrm{prior}}} \tag{1.36} \\
+\textrm{Résidu}  &amp;: \delta \mathbf{e} = \mathcal{F}(\mathbf{d}_{\textrm{vrai}}) -  \mathcal{F} \circ \tilde{\mathcal{S}} (\mathbf{p}_{\textrm{prior}}) \tag{1.37} \\
+\textrm{Perturbation au modèle}  &amp;:  \delta \tilde{\mathbf{p}}=\tilde{\mathbf{p}}- \mathbf{p}_{\textrm{prior}}. \tag{1.38}
+\end{align}</span></p>
+<p>On cherche le <span class="math inline">\(\tilde{\mathbf{p}}_{\textrm{idéal}}\)</span> qui annule cette dérivée (équation 1.35), i.e. le minimum local :</p>
+<p><span class="math display">\[\tilde{\mathbf{p}}_{\textrm{idéal}} = \mathbf{p}_{\textrm{prior}}+ \left ( \mathbf{A}^\ast \mathbf{C}_d^{-1} \mathbf{A} + \mathbf{C}_p^{-1} \right )^{-1} \mathbf{A}^\ast \mathbf{C}_d^{-1} \delta \mathbf{e}. \tag{1.39}\]</span></p>
+<p>Cette équation est celle de la méthode de Gauss–Newton (le hessien y est approché par <span class="math inline">\(\mathbf{A}^\ast \mathbf{C}_d^{-1} \mathbf{A} + \mathbf{C}_p^{-1}\)</span>, en négligeant le terme en dérivées secondes) ; nous allons voir comment la réaliser ou l’approcher en sismologie. Observez bien que nous avons ignoré les termes non linéaires lors du développement de l’équation 1.35, et qu’en pratique il faut itérer en mettant à jour le modèle de départ (tout en gardant <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> dans le terme de régularisation).</p>

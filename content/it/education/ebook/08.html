@@ -1,0 +1,28 @@
++++
+title = "1.2.3 Linearizzazione del problema inverso in norma L₂"
+weight = 9
+level = 3
++++
+<h3 id="section:linearization">1.2.3 Linearizzazione del problema inverso in norma L<span class="math inline">\(_2\)</span></h3>
+<p>Idealmente cercheremmo il minimo globale della funzione costo (equazione 1.33) provando tutti i modelli possibili <span class="math inline">\(\mathbf{p}\)</span>. Questa ricerca globale, detta Monte Carlo, è fattibile quando il numero di parametri (<span class="math inline">\(\dim \mathbf{p}\)</span>) è piccolo <span class="citation" data-cites="Lai_2021 Franken_2020 Fuji_2010">(e.g. Lai et al. 2021; Franken et al. 2020; Nobuaki Fuji, Kawai, and Geller 2010)</span>, ma diventa impossibile quando cresce, il che è il caso più comune. Se <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> fosse <em>abbastanza vicino</em> alla realtà <span class="math inline">\(\mathbf{p}_{\textrm{true}}\)</span> e se la condizione 1.34 fosse soddisfatta (norma L<span class="math inline">\(_2\)</span>), il problema si ridurrebbe a cercare un <span class="math inline">\(\tilde{\mathbf{p}}\)</span> attorno a <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> che raggiunga il minimo locale della funzione costo (equazione 1.33) con <span class="math inline">\(s=r=2\)</span>. Deriviamo quindi la funzione costo rispetto a <span class="math inline">\(\tilde{\mathbf{p}}\)</span>:</p>
+<p><span class="math display">\begin{align}
+&amp;  \left [\dfrac{\partial}{\partial \tilde{\mathbf{p}}} E (\tilde{\mathbf{p}}) \right ]^\ast \notag \\
+&amp;=  - \left [ \dfrac{\partial}{\partial \tilde{\mathbf{p}}} \mathcal{F} \circ \tilde{\mathcal{S}} (\tilde{\mathbf{p}}) \right ]^\ast
+    \mathbf{C}_d^{-1}
+    \left [ \mathcal{F}(\mathbf{d}_{\textrm{true}}) - \mathcal{F} \circ \tilde{\mathcal{S}} (\tilde{\mathbf{p}}) \right ]
+     + \mathbf{C}_p^{-1} \left [ \tilde{\mathbf{p}}- \mathbf{p}_{\textrm{prior}} \right ] \notag \\
+&amp;=  -\left [ \mathbf{A} +  \dfrac{\partial}{\partial \tilde{\mathbf{p}}}  \mathbf{A} \delta \tilde{\mathbf{p}}
+    +\mathcal{O}(|\delta \tilde{\mathbf{p}}|^2) \right ]^\ast \mathbf{C}_d^{-1} \left [ \delta \mathbf{e}  - \mathbf{A}\delta \tilde{\mathbf{p}}
+    +\mathcal{O}(|\delta \tilde{\mathbf{p}}|^2)\right ]
+    + \mathbf{C}_p^{-1}  \delta \tilde{\mathbf{p}} \notag \\
+&amp; \simeq   -\mathbf{A}^\ast \mathbf{C}_d^{-1} \delta \mathbf{e} + \mathbf{A}^\ast \mathbf{C}_d^{-1} \mathbf{A} \delta \tilde{\mathbf{p}}+ \mathbf{C}_p^{-1}  \delta \tilde{\mathbf{p}} \tag{1.35}
+\end{align}</span></p>
+<p>con</p>
+<p><span class="math display">\begin{align}
+\textrm{Partial derivatives}  &amp;:  \mathbf{A}= \left .\dfrac{\partial}{\partial \tilde{\mathbf{p}}} \mathcal{F} \circ \tilde{\mathcal{S}} (\tilde{\mathbf{p}}) \right |_{\tilde{\mathbf{p}}=\mathbf{p}_{\textrm{prior}}} \tag{1.36} \\
+\textrm{Residual}  &amp;: \delta \mathbf{e} = \mathcal{F}(\mathbf{d}_{\textrm{true}}) -  \mathcal{F} \circ \tilde{\mathcal{S}} (\mathbf{p}_{\textrm{prior}}) \tag{1.37} \\
+\textrm{Model perturbation}  &amp;:  \delta \tilde{\mathbf{p}}=\tilde{\mathbf{p}}- \mathbf{p}_{\textrm{prior}}. \tag{1.38}
+\end{align}</span></p>
+<p>Cerchiamo il <span class="math inline">\(\tilde{\mathbf{p}}_{\textrm{ideal}}\)</span> che annulla questa derivata (equazione 1.35), cioè il minimo locale:</p>
+<p><span class="math display">\[\tilde{\mathbf{p}}_{\textrm{ideal}} = \mathbf{p}_{\textrm{prior}}+ \left ( \mathbf{A}^\ast \mathbf{C}_d^{-1} \mathbf{A} + \mathbf{C}_p^{-1} \right )^{-1} \mathbf{A}^\ast \mathbf{C}_d^{-1} \delta \mathbf{e}. \tag{1.39}\]</span></p>
+<p>Questo è il metodo di Gauss–Newton (l’hessiana è approssimata da <span class="math inline">\(\mathbf{A}^\ast \mathbf{C}_d^{-1} \mathbf{A} + \mathbf{C}_p^{-1}\)</span>, trascurando il termine con le derivate seconde); vedremo come realizzarlo, o approssimarlo, in sismologia. Notate che abbiamo trascurato i termini non lineari sviluppando l’equazione 1.35 e che in pratica dobbiamo iterare, aggiornando il modello di partenza (mantenendo <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> nel termine di regolarizzazione).</p>

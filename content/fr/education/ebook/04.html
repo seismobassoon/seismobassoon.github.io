@@ -1,0 +1,12 @@
++++
+title = "1.1.4 Sans source : mode propre"
+weight = 5
+level = 3
++++
+<h3 id="section:modepropre">1.1.4 Sans source : mode propre</h3>
+<p>Dans les sections précédentes, nous avons discuté des sources sismiques et des récepteurs physiques ou virtuels. Que se passe-t-il en l’absence de source sismique ? On considère l’équation suivante (dans le domaine fréquentiel) :</p>
+<p><span class="math display">\[\mathcal{L}\mathbf{u}= 0. \tag{1.28}\]</span></p>
+<p>Pour un milieu élastique sans rotation, on écrit <span class="math inline">\(\mathcal{L}=\mathcal{H}-\omega^2\mathcal{M}\)</span>, avec <span class="math inline">\(\mathcal{H}\)</span> l’opérateur de raideur (termes élastiques et gravitationnels) et <span class="math inline">\(\mathcal{M}\)</span> l’opérateur de masse (multiplication par <span class="math inline">\(\rho\)</span>). Les solutions non triviales, les « modes propres », n’existent que pour certaines fréquences <span class="math inline">\(\omega_k\)</span> :</p>
+<p><span class="math display">\[\mathcal{H}\mathbf{u}_k = \omega_k^2 \mathcal{M}\mathbf{u}_k \quad  \textrm{avec} \quad  \mathbf{u}_k^\ast \mathcal{M}\mathbf{u}_l = \delta_{kl}
+\quad  \textrm{et} \quad  \mathbf{u}_k^\ast \mathcal{H}\mathbf{u}_l = \omega^2_{k} \delta_{kl}, \tag{1.29}\]</span></p>
+<p>où <span class="math inline">\(\mathbf{u}_k\)</span> et <span class="math inline">\(\omega_k\)</span> sont respectivement le <span class="math inline">\(k\)</span>-ième mode propre et la <span class="math inline">\(k\)</span>-ième fréquence propre, et <span class="math inline">\(^\ast\)</span> désigne la transposée conjuguée. Avec la rotation (<span class="math inline">\(\mathcal{L}_c\)</span>, proportionnel à <span class="math inline">\(i\omega\)</span>), le problème devient quadratique en <span class="math inline">\(\omega\)</span>, et avec l’anélasticité, les fréquences propres deviennent complexes. C’est un peu paradoxal, mais ces modes propres sont excités par les grands séismes, qui font vibrer la Terre entière. On calcule le spectre du déplacement sur une longue fenêtre commençant quelques heures après le séisme, pour limiter l’effet de la source : on peut alors l’analyser pour obtenir des informations sur la structure. À très basse fréquence, on peut observer la contribution de <span class="math inline">\(\mathcal{L}_g\)</span> et <span class="math inline">\(\mathcal{L}_c\)</span>, ce qui nous permet de mieux contraindre la densité.</p>

@@ -1,0 +1,20 @@
++++
+title = "1.1.5 算子 𝒮 與濾波器 ℱ"
+weight = 6
+level = 3
++++
+<h3 id="section:operateur_filtrage">1.1.5 算子 <span class="math inline">\(\mathcal{S}\)</span> 與濾波器 <span class="math inline">\(\mathcal{F}\)</span></h3>
+<p>本節中我們討論了地震波傳播的理論 <span class="math inline">\(\mathcal{L}\)</span>。不論震源和接收點是實體的還是虛擬的，我們<em>記錄</em>的都是由方程 1.15 定義的資料 <span class="math inline">\(\mathbf{d}\)</span>。如果我們把 <span class="math inline">\(\mathcal{S}\)</span> 描述為把<em>真實</em>構造的地震參數 <span class="math inline">\(\mathbf{p}\)</span>（<span class="math inline">\(\rho\)</span>、<span class="math inline">\(C_{ijkl}\)</span> 等的集合）轉換為資料 <span class="math inline">\(\mathbf{d}\)</span> 的算子，而這些參數決定了<em>真實</em>算子 <span class="math inline">\(\mathcal{L}\)</span>，就可以象徵性地寫成：</p>
+<p><span class="math display">\[\mathbf{d}_{\textrm{true}} = \mathcal{S}_{\textrm{true}} (\mathbf{p}_{\textrm{true}})
+\quad 
+\textrm{with}
+\quad 
+\{\mathbf{d}^m_{\beta,\alpha}\}_n = \mathcal{T}_n\mathcal{E}^{m}_\beta \mathcal{L}^{\mathbf{p} \textrm{true} \dagger} \mathcal{E}_\alpha \mathbf{1}. \tag{1.30}\]</span></p>
+<p>這些 <span class="math inline">\(\mathbf{d}_{\textrm{true}}\)</span> 是我們希望從中盡可能擷取資訊的<em>原始</em>資料。在 1.2 節中，我們討論如何找到一個 <span class="math inline">\(\tilde{\mathbf{p}}\)</span>，使 <span class="math inline">\(\mathcal{S}(\tilde{\mathbf{p}})\)</span> 接近 <span class="math inline">\(\mathbf{d}\)</span>。這個方程清楚顯示，資料透過波傳算子 <span class="math inline">\(\mathcal{L}^\mathbf{p}\)</span> 取決於構造 <span class="math inline">\(\mathbf{p}\)</span>。震源 <span class="math inline">\(\mathcal{E}_\alpha\)</span> 和接收點 <span class="math inline">\(\mathcal{E}_\beta\)</span> 的資訊是分開的，這對我們<em>層析成像者</em>很方便；但如我們所見，必須注意它們的準確度。</p>
+<p>我們也必須明白，儘管努力，我們可能永遠得不到 <span class="math inline">\(\mathcal{L}_{\textrm{true}}\)</span>，或者用精確的 <span class="math inline">\(\mathcal{L}\)</span> 來模擬會非常昂貴。我們在 1.2 節討論地震資料的處理，但重要的是：一開始我們不必使用 <span class="math inline">\(\mathbf{d}\)</span> 所含的全部資訊，就像音樂會之後我們不會記得聲學振動的每個細節一樣。這裡我們談的是資料的濾波 <span class="math inline">\(\mathcal{F}\)</span>（不一定是頻率濾波）。如何擷取穩健的資訊？例如，如果取 <span class="math inline">\(\mathcal{F}\)</span> 為擷取第一個震相到時的算子，所使用的資訊就是：</p>
+<p><span class="math display">\[\mathcal{F}(\mathbf{d}_{\textrm{true}})= \mathcal{F}\circ \mathcal{S}_{\textrm{true}} (\mathbf{p}_{\textrm{true}})
+\quad 
+\textrm{with}
+\quad 
+\{ \mathcal{F} (\mathbf{d})\}_{\beta, \alpha} = \mathcal{E}_\beta \left [ \tilde{\mathcal{F}} \circ \mathcal{L}^{\mathbf{p} \textrm{true} \dagger} \right ]  \mathcal{E}_\alpha \mathbf{1}, \tag{1.31}\]</span></p>
+<p>其中 <span class="math inline">\(\tilde{\mathcal{F}}\circ \mathcal{L}^\dagger\)</span> 是只計算第一個震相到時的算子（幾何光學的程函方程）。我們寫成 <span class="math inline">\(\tilde{\mathcal{F}}\)</span>，因為它和 <span class="math inline">\(\mathcal{F}\)</span> 不是同一個式子。這個練習的重點是：修改後的算子 <span class="math inline">\(\tilde{\mathcal{F}}\circ \mathcal{L}^\dagger\)</span> 的物理比本節的 <span class="math inline">\(\mathcal{L}\)</span> 簡單得多，使我們的分析更容易；但當然，因為濾波器 <span class="math inline">\(\mathcal{F}\)</span>，我們失去了資訊（不再有振幅或其他震相的資訊）。</p>

@@ -1,0 +1,41 @@
++++
+title = "1.1.1 控制方程"
+weight = 2
+level = 3
+part = "1.1 對地球音樂的理論理解：𝒮(𝐩)"
++++
+<h2 id="theoretical-understanding-of-the-music-of-the-earth-mathcalsmathbfp">1.1 對地球音樂的理論理解：<span class="math inline">\(\mathcal{S}(\mathbf{p})\)</span></h2>
+<p>自從第一筆遠震紀錄（東京–波茨坦：<span class="citation" data-cites="Rebeur_Paschwitz1889">Rebeur-Paschwitz (1889)</span>，<span class="citation" data-cites="Knott_1889">Knott (1889)</span>）帶來了用地震資料理解地球內部構造的希望以來，現代地震學一直是地球科學最強大的工具之一。本章的目的不是回顧地震學的歷史或主要不連續面的重大發現：如果你有興趣，請閱讀一些文獻 <span class="citation" data-cites="Lay_1995 Stein_2009 Nolet_2008 Shearer_2009 Fichtner_2011">(e.g. Lay and Wallace 1995; Stein and Wysession 2009; Nolet 2008; Shearer 2009; Andreas Fichtner 2011)</span>。本章介紹的是地震成像所使用的工具，不論尺度，並說明其優缺點，使用的是簡單且符號化的概念。正如我們從聆聽音樂開始一樣，我們必須從資料 <span class="math inline">\(\mathbf{d}\)</span> 開始。手邊沒有地震儀也不用擔心。我們可以先想像資料，再依照我們的興趣建立理論 <span class="math inline">\(\mathcal{G}\)</span> 和模型 <span class="math inline">\(\mathbf{m}\)</span>。之後再把這些算子和模型與真實資料比較加以檢驗。我們把地球的地震學模型，也就是物理性質（密度、速度等）的分布，稱為 <span class="math inline">\(\mathbf{p}\)</span>，並以 <span class="math inline">\(\mathcal{S}\)</span> 表示把 <span class="math inline">\(\mathbf{p}\)</span> 與資料連結起來的地震學算子。</p>
+<h3 id="section:L">1.1.1 控制方程</h3>
+<p>地震學中最常見、而且如今非常真實的理論選擇是地震波動方程。雖然本章盡量不使用明確的算子（因為這裡所寫的內容應該適用於（幾乎）任何物理），但在本節中我要向你展示地震波傳播物理的精髓。可能扮演重要角色的項有：加速度、應力、重力以及地球自轉：</p>
+<p><span class="math display">\[\mathcal{L}\mathbf{u}=\left [\mathcal{L}_s + \mathcal{L}_g + \mathcal{L}_c \right ] \mathbf{u} = \mathbf{f}. \tag{1.3}\]</span></p>
+<p>你可以用量子力學的 bra-ket 記號來讀這個方程，但我比較喜歡把它寫成<em>準</em>矩陣方程（雖然 <span class="math inline">\(\mathcal{L}\)</span> 是微分算子），因為每當我們模擬物理現象時，無論是弱形式或強形式、時間域或頻率域，最後總是把方程寫成矩陣形式。這個方程基於拉格朗日描述，追蹤位移足夠小（粒子停留在平衡位置附近）的粒子 <span class="math inline">\(\mathbf{u} := \{u_i (\mathbf{x}, t)\}_{i=1,2,3; \mathbf{x} \in V ; t \in \left]-\infty, +\infty \right[}\)</span>，它位於（非）彈性介質 <span class="math inline">\(V\)</span> 中的點 <span class="math inline">\(\mathbf{x}\)</span>、時間 <span class="math inline">\(t\)</span>。<span class="math inline">\(\mathbf{f}:=\{ f_i(\mathbf{x}, t) \}_{i=1,2,3; \mathbf{x} \in V ; t \in \left]-\infty, +\infty \right[}\)</span> 是震源（外力）。如你所見，由於介質和時間都是連續的，向量 <span class="math inline">\(\mathbf{u}\)</span> 和 <span class="math inline">\(\mathbf{f}\)</span> 的長度是無限的。我們也可以在傅立葉域（如頻率和波數）中工作，這會簡化數學討論，特別是在寫摺積和互相關的時候。本章在時間域（必要時在頻率域）中引入算子 <span class="math inline">\(\mathcal{L}\)</span>。我們將函數 <span class="math inline">\(f\)</span> 的（時間–頻率）傅立葉轉換定義如下：</p>
+<p><span class="math display">\begin{align}
+\dfrac{1}{\sqrt{2\pi}} \int_{-\infty}^\infty  dt \exp(\mp i\omega t)  f(t)   &amp; \quad   \textrm{from time to frequency} \tag{1.4} \\
+\dfrac{1}{\sqrt{2\pi}} \int_{-\infty}^\infty d\omega \exp(\pm i \omega t) f(\omega)  &amp;\quad   \textrm{from frequency to time} \tag{1.5}
+\end{align}</span></p>
+<p>其中 <span class="math inline">\(t\)</span> 是時間，<span class="math inline">\(\omega\)</span> 是角頻率。本章中一切都是符號化的，不需要固定慣例，但請注意：傅立葉轉換有好幾種慣例（正負號的選擇以及 <span class="math inline">\(2\pi\)</span> 因子的分配）。彈性動力學算子 <span class="math inline">\(\mathcal{L}_s\)</span> 例如可以用強形式寫成：</p>
+<p><span class="math display">\begin{align}
+&amp; \{ \mathcal{L}_s \mathbf{u} \}_{i=1,2,3; \mathbf{x} \in V; t \in \left]-\infty, +\infty \right[} \notag \\
+&amp;=  \rho (\mathbf{x}) \dfrac{\partial^2 u_i (\mathbf{x},t)}{\partial t^2}  - \dfrac{\partial}{\partial x_j} \left [ C_{ijkl} (\mathbf{x}) \dfrac{\partial u_k (\mathbf{x},t)}{\partial x_l} \right ]
++ \mathcal{R}\left ( u_i, C_{ijkl} u_{k,l} \right ) \tag{1.6}
+\end{align}</span></p>
+<p>其中 <span class="math inline">\(\rho\)</span> 是密度，<span class="math inline">\(C_{ijkl}\)</span> 是彈性張量；愛因斯坦求和約定只適用於空間指標。注意方程 1.6 右邊的第一項在頻率域中變成 <span class="math inline">\(-\rho (\mathbf{x}) \omega^2 u_i (\mathbf{x},\omega)\)</span>。張量 <span class="math inline">\(C_{ijkl}\)</span> 具有對稱性 <span class="math inline">\(C_{ijkl}=C_{jikl}=C_{ijlk}=C_{klij}\)</span>，使獨立分量的數目在一般各向異性時減為 21 個，橫向各向同性（TI）時為 5 個，而在各向同性介質中為 2 個，此時有兩種速度不同的地震波 <span class="math inline">\(V_p\)</span> 和 <span class="math inline">\(V_s\)</span>：</p>
+<p><span class="math display">\[C_{ijkl} = \rho (V_p^2-2V_s^2) \delta_{ij} \delta_{kl} + \rho V_s^2 (\delta_{ik} \delta_{jl} + \delta_{il} \delta_{jk}). \tag{1.7}\]</span></p>
+<p>在大氣、海洋或液態鐵外核這樣的流體層中，剪力波無法傳播，<span class="math inline">\(C_{ijkl}\)</span> 簡化為一個獨立分量，速度為 <span class="math inline">\(V\)</span>（聲波，即壓縮波）：</p>
+<p><span class="math display">\[C_{ijkl} = \rho V^2 \delta_{ij} \delta_{kl}. \tag{1.8}\]</span></p>
+<p>地球並不是完全彈性的，也就是說地震波在傳播時會損失能量：否則我們至今仍會感覺到恐龍所引起的地震波。如果介質是黏彈性的，應力不僅取決於瞬時應變 <span class="math inline">\(\varepsilon_{kl}=(u_{k,l}+u_{l,k})/2\)</span>，也取決於它的歷史（波茲曼定律）<span class="citation" data-cites="Tarantola_1988">(e.g. Tarantola 1988)</span>：</p>
+<p><span class="math display">\[\sigma_{ij}(\mathbf{x},t)=\int_{-\infty}^{t} \dfrac{\partial C_{ijkl}}{\partial t}(\mathbf{x},t-\tau)\,\varepsilon_{kl}(\mathbf{x},\tau)\,d\tau , \tag{1.9}\]</span></p>
+<p>也就是說，<span class="math inline">\(C_{ijkl}(\mathbf{x},t)\)</span> 變成一個因果的鬆弛函數，方程 1.6 中的乘積變成時間上的摺積。在頻率域中，這表示用複數（且隨頻率變化）的 <span class="math inline">\(C_{ijkl}(\mathbf{x},\omega)\)</span> 取代實數的 <span class="math inline">\(C_{ijkl}\)</span>；主對稱性 <span class="math inline">\(C_{ijkl}=C_{klij}\)</span> 對實部與虛部都成立。多數時候 <span class="math inline">\(\mathcal{L}_s\)</span> 就這樣使用，但也有人研究位移梯度反對稱部分（旋轉）的貢獻；它可以用 Cosserat 理論作為額外的項加入 <span class="citation" data-cites="Cosserat_1909 Eringen_1999 Abreu_2022">(e.g. Cosserat and Cosserat 1909; Eringen 1999; Abreu and Durand 2022)</span>。</p>
+<p><span class="math inline">\(\mathcal{R}\)</span> 表示邊界條件，通常以位移和曳力（traction）表示。多數時候地表被當作自由表面處理；此外還有重要的邊界，例如核幔邊界（CMB）和內核邊界（ICB）。<span style="color: black">主要的地震學邊界在實作篇的章節中有詳細介紹。</span></p>
+<p>請注意，如果彈性張量 <span class="math inline">\(C_{ijkl}\)</span> 像方程 1.7 和 1.8 那樣用傳播速度來描述，密度就會從走時中消去：走時只取決於速度。密度只透過阻抗對比（因此影響反射波和轉換波的振幅），以及在低頻時透過下面的重力算子出現。這就是為什麼用體波很難約束密度。</p>
+<p><span class="math inline">\(\mathcal{L}_g\)</span> 是重力算子，因為地震波從來不會在沒有重力的情況下傳播。示意如下：</p>
+<p><span class="math display">\[\{\mathcal{L}_g \mathbf{u} \}_{i=1,2,3; \mathbf{x} \in V; t \in \left]-\infty, +\infty \right[}
+=  \partial_i p_0 (\mathbf{x}) - \rho^E  (\mathbf{x},t) g_i^E(\mathbf{x},t) \tag{1.10}\]</span></p>
+<p>其中 <span class="math inline">\(p_0\)</span> 是介質振動之前的靜壓；密度 <span class="math inline">\(\rho^E\)</span> 和重力向量 <span class="math inline">\(g_i^E\)</span> 以歐拉描述表示（與拉格朗日描述不同，它不追蹤粒子），並取決於 <span class="math inline">\(u_i(\mathbf{x},t)\)</span> <span class="citation" data-cites="Backus_1967">(e.g. Backus 1967)</span>。對地球而言，在高頻體波中我們忽略這個算子，但在低於 0.005 Hz 的頻率（週期長於 200 秒）時它變得重要，而在週期長於 3000 秒時它的貢獻與 <span class="math inline">\(\mathcal{L}_s\)</span> 相當。最近觀測到的即時彈性重力訊號（PEGS）<span class="citation" data-cites="Vallee_2017 Juhel_2018">(e.g. Vallée et al. 2017; Juhel et al. 2018)</span> 凸顯了地震波傳播期間 <span class="math inline">\(\mathbf{g}^E(\mathbf{x},t)\)</span> 的貢獻，而在此之前它並未受到地震學家足夠的重視。</p>
+<p><span class="math inline">\(\mathcal{L}_c\)</span> 是科氏力算子：</p>
+<p><span class="math display">\[\{\mathcal{L}_c \mathbf{u}\}_{i=1,2,3; \mathbf{x} \in V; t \in \left]-\infty, +\infty \right[}
+=
+2 \rho (\mathbf{x})\varepsilon_{ijk} \Omega_j  \frac{\partial}{\partial t} u_k (\mathbf{x},t) \tag{1.11}\]</span></p>
+<p>其中 <span class="math inline">\(\Omega_j\)</span> 是地球自轉向量，<span class="math inline">\(\varepsilon_{ijk}\)</span> 是 Levi-Civita 符號。週期長於約 1000 秒時，這一項就不能忽略。</p>
+<p>在這篇百科全書章節中沒有足夠的篇幅詳細討論這些算子，但我邀請你閱讀一些文獻 <span class="citation" data-cites="Dahlen_1998 Aki_2002 Shearer_2009">(e.g. F. A. Dahlen and Tromp 1998; Aki and Richards 2002; Shearer 2009)</span>。而提出新的項並加入 <span class="math inline">\(\mathcal{L}\)</span> 以改進理論，就看你們這些明日的地震學家了。</p>

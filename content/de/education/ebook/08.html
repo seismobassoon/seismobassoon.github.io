@@ -1,0 +1,28 @@
++++
+title = "1.2.3 Linearisierung des inversen Problems in der L₂-Norm"
+weight = 9
+level = 3
++++
+<h3 id="section:linearization">1.2.3 Linearisierung des inversen Problems in der L<span class="math inline">\(_2\)</span>-Norm</h3>
+<p>Idealerweise würden wir das globale Minimum der Kostenfunktion (Gleichung 1.33) suchen, indem wir alle möglichen Modelle <span class="math inline">\(\mathbf{p}\)</span> ausprobieren. Diese globale, sogenannte Monte-Carlo-Suche ist machbar, wenn die Zahl der Parameter (<span class="math inline">\(\dim \mathbf{p}\)</span>) klein ist <span class="citation" data-cites="Lai_2021 Franken_2020 Fuji_2010">(e.g. Lai et al. 2021; Franken et al. 2020; Nobuaki Fuji, Kawai, and Geller 2010)</span>, wird aber mit wachsender Zahl unmöglich, und das ist der häufigste Fall. Wäre <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> der Wirklichkeit <span class="math inline">\(\mathbf{p}_{\textrm{true}}\)</span> <em>nahe genug</em> und wäre Bedingung 1.34 erfüllt (L<span class="math inline">\(_2\)</span>-Norm), so reduzierte sich das Problem auf die Suche nach einem <span class="math inline">\(\tilde{\mathbf{p}}\)</span> in der Umgebung von <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span>, das das lokale Minimum der Kostenfunktion (Gleichung 1.33) mit <span class="math inline">\(s=r=2\)</span> erreicht. Wir leiten die Kostenfunktion daher nach <span class="math inline">\(\tilde{\mathbf{p}}\)</span> ab:</p>
+<p><span class="math display">\begin{align}
+&amp;  \left [\dfrac{\partial}{\partial \tilde{\mathbf{p}}} E (\tilde{\mathbf{p}}) \right ]^\ast \notag \\
+&amp;=  - \left [ \dfrac{\partial}{\partial \tilde{\mathbf{p}}} \mathcal{F} \circ \tilde{\mathcal{S}} (\tilde{\mathbf{p}}) \right ]^\ast
+    \mathbf{C}_d^{-1}
+    \left [ \mathcal{F}(\mathbf{d}_{\textrm{true}}) - \mathcal{F} \circ \tilde{\mathcal{S}} (\tilde{\mathbf{p}}) \right ]
+     + \mathbf{C}_p^{-1} \left [ \tilde{\mathbf{p}}- \mathbf{p}_{\textrm{prior}} \right ] \notag \\
+&amp;=  -\left [ \mathbf{A} +  \dfrac{\partial}{\partial \tilde{\mathbf{p}}}  \mathbf{A} \delta \tilde{\mathbf{p}}
+    +\mathcal{O}(|\delta \tilde{\mathbf{p}}|^2) \right ]^\ast \mathbf{C}_d^{-1} \left [ \delta \mathbf{e}  - \mathbf{A}\delta \tilde{\mathbf{p}}
+    +\mathcal{O}(|\delta \tilde{\mathbf{p}}|^2)\right ]
+    + \mathbf{C}_p^{-1}  \delta \tilde{\mathbf{p}} \notag \\
+&amp; \simeq   -\mathbf{A}^\ast \mathbf{C}_d^{-1} \delta \mathbf{e} + \mathbf{A}^\ast \mathbf{C}_d^{-1} \mathbf{A} \delta \tilde{\mathbf{p}}+ \mathbf{C}_p^{-1}  \delta \tilde{\mathbf{p}} \tag{1.35}
+\end{align}</span></p>
+<p>mit</p>
+<p><span class="math display">\begin{align}
+\textrm{Partial derivatives}  &amp;:  \mathbf{A}= \left .\dfrac{\partial}{\partial \tilde{\mathbf{p}}} \mathcal{F} \circ \tilde{\mathcal{S}} (\tilde{\mathbf{p}}) \right |_{\tilde{\mathbf{p}}=\mathbf{p}_{\textrm{prior}}} \tag{1.36} \\
+\textrm{Residual}  &amp;: \delta \mathbf{e} = \mathcal{F}(\mathbf{d}_{\textrm{true}}) -  \mathcal{F} \circ \tilde{\mathcal{S}} (\mathbf{p}_{\textrm{prior}}) \tag{1.37} \\
+\textrm{Model perturbation}  &amp;:  \delta \tilde{\mathbf{p}}=\tilde{\mathbf{p}}- \mathbf{p}_{\textrm{prior}}. \tag{1.38}
+\end{align}</span></p>
+<p>Wir suchen das <span class="math inline">\(\tilde{\mathbf{p}}_{\textrm{ideal}}\)</span>, für das diese Ableitung verschwindet (Gleichung 1.35), d. h. das lokale Minimum:</p>
+<p><span class="math display">\[\tilde{\mathbf{p}}_{\textrm{ideal}} = \mathbf{p}_{\textrm{prior}}+ \left ( \mathbf{A}^\ast \mathbf{C}_d^{-1} \mathbf{A} + \mathbf{C}_p^{-1} \right )^{-1} \mathbf{A}^\ast \mathbf{C}_d^{-1} \delta \mathbf{e}. \tag{1.39}\]</span></p>
+<p>Das ist das Gauß-Newton-Verfahren (die Hesse-Matrix wird durch <span class="math inline">\(\mathbf{A}^\ast \mathbf{C}_d^{-1} \mathbf{A} + \mathbf{C}_p^{-1}\)</span> angenähert, der Term mit den zweiten Ableitungen wird vernachlässigt); wir werden sehen, wie man es in der Seismologie durchführt oder annähert. Beachten Sie, dass wir bei der Entwicklung von Gleichung 1.35 die nichtlinearen Terme vernachlässigt haben und dass wir in der Praxis iterieren müssen, wobei das Startmodell aktualisiert wird (<span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> im Regularisierungsterm bleibt dabei erhalten).</p>

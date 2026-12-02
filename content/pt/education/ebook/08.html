@@ -1,0 +1,28 @@
++++
+title = "1.2.3 Linearização do problema inverso em norma L₂"
+weight = 9
+level = 3
++++
+<h3 id="section:linearization">1.2.3 Linearização do problema inverso em norma L<span class="math inline">\(_2\)</span></h3>
+<p>Idealmente, procuraríamos o mínimo global da função de custo (equação 1.33) experimentando todos os modelos possíveis <span class="math inline">\(\mathbf{p}\)</span>. Esta pesquisa global, dita de Monte Carlo, é viável quando o número de parâmetros (<span class="math inline">\(\dim \mathbf{p}\)</span>) é pequeno <span class="citation" data-cites="Lai_2021 Franken_2020 Fuji_2010">(e.g. Lai et al. 2021; Franken et al. 2020; Nobuaki Fuji, Kawai, and Geller 2010)</span>, mas torna-se impossível quando ele cresce, o que é o caso mais comum. Se <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> estivesse <em>suficientemente perto</em> da realidade <span class="math inline">\(\mathbf{p}_{\textrm{true}}\)</span> e se a condição 1.34 fosse satisfeita (norma L<span class="math inline">\(_2\)</span>), o problema reduzir-se-ia a procurar um <span class="math inline">\(\tilde{\mathbf{p}}\)</span> em torno de <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> que atinja o mínimo local da função de custo (equação 1.33) com <span class="math inline">\(s=r=2\)</span>. Derivamos portanto a função de custo em ordem a <span class="math inline">\(\tilde{\mathbf{p}}\)</span>:</p>
+<p><span class="math display">\begin{align}
+&amp;  \left [\dfrac{\partial}{\partial \tilde{\mathbf{p}}} E (\tilde{\mathbf{p}}) \right ]^\ast \notag \\
+&amp;=  - \left [ \dfrac{\partial}{\partial \tilde{\mathbf{p}}} \mathcal{F} \circ \tilde{\mathcal{S}} (\tilde{\mathbf{p}}) \right ]^\ast
+    \mathbf{C}_d^{-1}
+    \left [ \mathcal{F}(\mathbf{d}_{\textrm{true}}) - \mathcal{F} \circ \tilde{\mathcal{S}} (\tilde{\mathbf{p}}) \right ]
+     + \mathbf{C}_p^{-1} \left [ \tilde{\mathbf{p}}- \mathbf{p}_{\textrm{prior}} \right ] \notag \\
+&amp;=  -\left [ \mathbf{A} +  \dfrac{\partial}{\partial \tilde{\mathbf{p}}}  \mathbf{A} \delta \tilde{\mathbf{p}}
+    +\mathcal{O}(|\delta \tilde{\mathbf{p}}|^2) \right ]^\ast \mathbf{C}_d^{-1} \left [ \delta \mathbf{e}  - \mathbf{A}\delta \tilde{\mathbf{p}}
+    +\mathcal{O}(|\delta \tilde{\mathbf{p}}|^2)\right ]
+    + \mathbf{C}_p^{-1}  \delta \tilde{\mathbf{p}} \notag \\
+&amp; \simeq   -\mathbf{A}^\ast \mathbf{C}_d^{-1} \delta \mathbf{e} + \mathbf{A}^\ast \mathbf{C}_d^{-1} \mathbf{A} \delta \tilde{\mathbf{p}}+ \mathbf{C}_p^{-1}  \delta \tilde{\mathbf{p}} \tag{1.35}
+\end{align}</span></p>
+<p>com</p>
+<p><span class="math display">\begin{align}
+\textrm{Partial derivatives}  &amp;:  \mathbf{A}= \left .\dfrac{\partial}{\partial \tilde{\mathbf{p}}} \mathcal{F} \circ \tilde{\mathcal{S}} (\tilde{\mathbf{p}}) \right |_{\tilde{\mathbf{p}}=\mathbf{p}_{\textrm{prior}}} \tag{1.36} \\
+\textrm{Residual}  &amp;: \delta \mathbf{e} = \mathcal{F}(\mathbf{d}_{\textrm{true}}) -  \mathcal{F} \circ \tilde{\mathcal{S}} (\mathbf{p}_{\textrm{prior}}) \tag{1.37} \\
+\textrm{Model perturbation}  &amp;:  \delta \tilde{\mathbf{p}}=\tilde{\mathbf{p}}- \mathbf{p}_{\textrm{prior}}. \tag{1.38}
+\end{align}</span></p>
+<p>Procuramos o <span class="math inline">\(\tilde{\mathbf{p}}_{\textrm{ideal}}\)</span> que anula esta derivada (equação 1.35), isto é, o mínimo local:</p>
+<p><span class="math display">\[\tilde{\mathbf{p}}_{\textrm{ideal}} = \mathbf{p}_{\textrm{prior}}+ \left ( \mathbf{A}^\ast \mathbf{C}_d^{-1} \mathbf{A} + \mathbf{C}_p^{-1} \right )^{-1} \mathbf{A}^\ast \mathbf{C}_d^{-1} \delta \mathbf{e}. \tag{1.39}\]</span></p>
+<p>Este é o método de Gauss–Newton (o hessiano é aproximado por <span class="math inline">\(\mathbf{A}^\ast \mathbf{C}_d^{-1} \mathbf{A} + \mathbf{C}_p^{-1}\)</span>, desprezando o termo das segundas derivadas); veremos como realizá-lo, ou aproximá-lo, em sismologia. Note que desprezámos os termos não lineares ao desenvolver a equação 1.35 e que, na prática, temos de iterar, atualizando o modelo inicial (mantendo <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> no termo de regularização).</p>

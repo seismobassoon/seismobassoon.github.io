@@ -1,0 +1,27 @@
++++
+title = "1.2.1 スケールとパラメータ化"
+weight = 7
+level = 3
+part = "1.2 逆問題"
++++
+<h2 id="section:PI">1.2 逆問題</h2>
+<p><span class="math inline">\(\alpha\)</span> 番目の地震、<span class="math inline">\(\beta\)</span> 番目の受振点、<span class="math inline">\(n\)</span> 番目の時間サンプルについて、地震波形データの式（式 1.30）を思い出しましょう：</p>
+<p><span class="math display">\[\mathbf{d}_{\textrm{true}} = \mathcal{S}_{\textrm{true}} (\mathbf{p}_{\textrm{true}})
+\quad 
+\textrm{with}
+\quad 
+\{\mathbf{d}^m_{\beta,\alpha}\}_n = \mathcal{T}_n\mathcal{E}^{m}_\beta \mathcal{L}^{\mathbf{p} \textrm{true} \dagger} \mathcal{E}_\alpha \mathbf{1}. \tag{1.32}\]</span></p>
+<p>地震イメージングの目的は、<span class="math inline">\(\mathcal{S}(\mathbf{p})\)</span> が <span class="math inline">\(\mathbf{d}\)</span> に近くなるような <span class="math inline">\(\mathbf{p}\)</span> を見つけることです。1.1.5 小節で論じたように、合わせるべきなのは <span class="math inline">\(\mathbf{d}\)</span> そのものではなく、何らかのフィルター <span class="math inline">\(\mathcal{F}\)</span> をかけた <span class="math inline">\(\mathcal{F}(\mathbf{d})\)</span> かもしれません。この逆問題は一般に非適切（ill-posed）なので、次の汎関数を最小化する <span class="math inline">\(\tilde{\mathbf{p}}\)</span> を探します：</p>
+<p><span class="math display">\[E (\tilde{\mathbf{p}}) =\dfrac{1}{s} \left \| \mathbf{C}_d^{-1/2} \left [ \mathcal{F}(\mathbf{d}_{\textrm{true}}) - \mathcal{F}\circ \tilde{\mathcal{S}}(\tilde{\mathbf{p}})  \right ] \right \|_s^s
++
+\dfrac{1}{r}  \left \| \mathbf{C}_p^{-1/2} \left [ \tilde{\mathbf{p}} - \mathbf{p}_{\textrm{prior}}  \right ] \right \|_r^r. \tag{1.33}\]</span></p>
+<p><span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> は<em>先験的</em>モデル、つまりデータを解析する前の私たちの知識／想像です。この事前モデルは間違っているかもしれませんが、<span class="math inline">\(\mathcal{S}\)</span> が非線形なので必要です。事前モデルは最終モデル <span class="math inline">\(\tilde{\mathbf{p}}\)</span> に影響を与えるかもしれず、これが逆問題一般の危うさです。したがって複数の <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> を試す（<span class="math inline">\(\mathcal{L}^\mathbf{p}\)</span> が変わります）のが望ましいのです。<span class="math inline">\(s\)</span> と <span class="math inline">\(r\)</span> はノルムを定める指数（<span class="math inline">\(\|\cdot\|_s\)</span>：L<span class="math inline">\(_s\)</span> ノルム）、<span class="math inline">\(\mathbf{C}_d\)</span> と <span class="math inline">\(\mathbf{C}_p\)</span> はそれぞれデータ誤差と事前誤差の共分散行列です。式 1.33 のコスト関数を最小化することは、<em>事後</em>確率密度（の対数の符号を変えたもの）を最大化することと同値です <span class="citation" data-cites="Tarantola_2005">(Tarantola 2005)</span>。L<span class="math inline">\(_2\)</span> ノルム（<span class="math inline">\(s=r=2\)</span>、最も一般的な選択）をとると、次のことを<em>課す</em>ことになります：</p>
+<p><span class="math display">\begin{align}
+\textrm{the error distributions of}\
+    \mathcal{F}(\mathbf{d}), \mathbf{p} \ \textrm{and}\ \mathcal{F}\circ \mathcal{S}  \
+    \textrm{are Gaussian.} \tag{1.34}
+\end{align}</span></p>
+<p>これは非常に強い仮定であり、妥当かどうかを問わなければなりません。（<span class="math inline">\(s=r=1\)</span> ならラプラス分布を仮定することになり、外れ値に対して鈍感になります。）</p>
+<h3 id="scales-and-parameterisation">1.2.1 スケールとパラメータ化</h3>
+<p>地震波はいたるところを伝わり、すべての物理パラメータに依存しますが（式 1.32 参照）、私たちには関心のある領域と関心のあるパラメータがあります。波形（<span class="math inline">\(\mathbf{d}\)</span>）やその属性（<span class="math inline">\(\mathcal{F}(\mathbf{d})\)</span>）を解析するとき、関心 <span class="math inline">\(\mathbf{p}\)</span> をあるスケールに限定するのは私たちの選択です。実験室で cm サイズの岩石試料を画像化したいこともあれば <span class="citation" data-cites="Lai_2021">(e.g. Lai et al. 2021)</span>、マントル全体を画像化したいこともあります <span class="citation" data-cites="French_2015">(e.g. French and Romanowicz 2015)</span>。浅部構造から十分に切り離された、カロリンプレート下のマントル最下部の非弾性構造（Q 値）だけに関心があることもあれば <span class="citation" data-cites="Deschamps_2019 Konishi_2020">(e.g. Deschamps et al. 2019; Konishi, Fuji, and Deschamps 2020)</span>、地殻の詳細構造に関心があることもあります <span class="citation" data-cites="Marjanovic_2016">(e.g. Marjanović et al. 2016)</span>。データが能動的でも受動的でもノイズ相関でも、スケールとパラメータを選ばなければなりません。他のパラメータは固定されるか別にパラメータ化され、それには正当化が必要です。媒質を効率よく画像化するために <span class="math inline">\(\mathbf{p}\)</span> をどうパラメータ化するかも決めなければなりません。たとえば火星のイメージングでは、<span class="math inline">\(\mathbf{p}\)</span> を半径だけの関数としてパラメータ化するのがまだ望ましいでしょう <span class="citation" data-cites="Stahler_2021">(e.g. Stähler et al. 2021)</span>。一方、地球全体のイメージングでは <span class="math inline">\(\mathbf{p}\)</span> を球面調和関数でパラメータ化するのが一般的で、地域トモグラフィーや探査型のイメージングでは 2 次元・3 次元の直交座標のパラメータ化が好まれます <span class="citation" data-cites="Yuan_2017 Fuji_2021">(e.g. Yuan et al. 2017; Nobuaki Fuji et al. 2021)</span>。</p>
+<p>もうひとつ重要なのは条件 1.34 を<em>尊重する</em>ことです。たとえば全球 1 次元地震波速度モデル <span class="citation" data-cites="Dziewonski_1981 Kennett_1991">(e.g. Dziewonski and Anderson 1981; Kennett and Engdahl 1991)</span>（<span class="math inline">\(V_P\)</span>、<span class="math inline">\(V_S\)</span>）は長周期（数十秒）の波動伝播を記述するのに妥当で、マントルの 3 次元構造はそこから数パーセント（最大でも <span class="math inline">\(\sim \pm 10 \%\)</span>）しかずれていません。この場合、速度の線形・対数パラメータ化は正当化されます（<span class="math inline">\(\mathbf{p}-\mathbf{p}_{\mathrm{global}}\)</span> の分布はほぼガウス分布です）。しかし地殻に関心がある場合は、地殻は非常に不均質なので、線形パラメータ化には注意が必要です。関心に応じて、<span class="math inline">\(\mathbf{p}\)</span> のパラメータ化、フィルターの選択、幾何 <span class="math inline">\(\mathcal{F}(\mathbf{d})\)</span> を設計できます <span class="citation" data-cites="strutz_2023_arxiv">(e.g. Strutz and Curtis 2023)</span>。</p>

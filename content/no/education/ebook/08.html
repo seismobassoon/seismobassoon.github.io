@@ -1,0 +1,28 @@
++++
+title = "1.2.3 Linearisering av det inverse problemet i L₂-normen"
+weight = 9
+level = 3
++++
+<h3 id="section:linearization">1.2.3 Linearisering av det inverse problemet i L<span class="math inline">\(_2\)</span>-normen</h3>
+<p>Ideelt sett ville vi lete etter det globale minimum av kostfunksjonen (likning 1.33) ved å prøve alle mulige modeller <span class="math inline">\(\mathbf{p}\)</span>. Dette globale, såkalte Monte Carlo-søket er gjennomførbart når antallet parametere (<span class="math inline">\(\dim \mathbf{p}\)</span>) er lite <span class="citation" data-cites="Lai_2021 Franken_2020 Fuji_2010">(e.g. Lai et al. 2021; Franken et al. 2020; Nobuaki Fuji, Kawai, and Geller 2010)</span>, men blir umulig når det vokser, noe som er det vanligste. Hvis <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> var <em>nær nok</em> virkeligheten <span class="math inline">\(\mathbf{p}_{\textrm{true}}\)</span> og betingelse 1.34 var oppfylt (L<span class="math inline">\(_2\)</span>-norm), ville problemet reduseres til å lete etter en <span class="math inline">\(\tilde{\mathbf{p}}\)</span> rundt <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> som gir det lokale minimum av kostfunksjonen (likning 1.33) med <span class="math inline">\(s=r=2\)</span>. Vi deriverer derfor kostfunksjonen med hensyn på <span class="math inline">\(\tilde{\mathbf{p}}\)</span>:</p>
+<p><span class="math display">\begin{align}
+&amp;  \left [\dfrac{\partial}{\partial \tilde{\mathbf{p}}} E (\tilde{\mathbf{p}}) \right ]^\ast \notag \\
+&amp;=  - \left [ \dfrac{\partial}{\partial \tilde{\mathbf{p}}} \mathcal{F} \circ \tilde{\mathcal{S}} (\tilde{\mathbf{p}}) \right ]^\ast
+    \mathbf{C}_d^{-1}
+    \left [ \mathcal{F}(\mathbf{d}_{\textrm{true}}) - \mathcal{F} \circ \tilde{\mathcal{S}} (\tilde{\mathbf{p}}) \right ]
+     + \mathbf{C}_p^{-1} \left [ \tilde{\mathbf{p}}- \mathbf{p}_{\textrm{prior}} \right ] \notag \\
+&amp;=  -\left [ \mathbf{A} +  \dfrac{\partial}{\partial \tilde{\mathbf{p}}}  \mathbf{A} \delta \tilde{\mathbf{p}}
+    +\mathcal{O}(|\delta \tilde{\mathbf{p}}|^2) \right ]^\ast \mathbf{C}_d^{-1} \left [ \delta \mathbf{e}  - \mathbf{A}\delta \tilde{\mathbf{p}}
+    +\mathcal{O}(|\delta \tilde{\mathbf{p}}|^2)\right ]
+    + \mathbf{C}_p^{-1}  \delta \tilde{\mathbf{p}} \notag \\
+&amp; \simeq   -\mathbf{A}^\ast \mathbf{C}_d^{-1} \delta \mathbf{e} + \mathbf{A}^\ast \mathbf{C}_d^{-1} \mathbf{A} \delta \tilde{\mathbf{p}}+ \mathbf{C}_p^{-1}  \delta \tilde{\mathbf{p}} \tag{1.35}
+\end{align}</span></p>
+<p>med</p>
+<p><span class="math display">\begin{align}
+\textrm{Partial derivatives}  &amp;:  \mathbf{A}= \left .\dfrac{\partial}{\partial \tilde{\mathbf{p}}} \mathcal{F} \circ \tilde{\mathcal{S}} (\tilde{\mathbf{p}}) \right |_{\tilde{\mathbf{p}}=\mathbf{p}_{\textrm{prior}}} \tag{1.36} \\
+\textrm{Residual}  &amp;: \delta \mathbf{e} = \mathcal{F}(\mathbf{d}_{\textrm{true}}) -  \mathcal{F} \circ \tilde{\mathcal{S}} (\mathbf{p}_{\textrm{prior}}) \tag{1.37} \\
+\textrm{Model perturbation}  &amp;:  \delta \tilde{\mathbf{p}}=\tilde{\mathbf{p}}- \mathbf{p}_{\textrm{prior}}. \tag{1.38}
+\end{align}</span></p>
+<p>Vi leter etter den <span class="math inline">\(\tilde{\mathbf{p}}_{\textrm{ideal}}\)</span> som gjør denne deriverte lik null (likning 1.35), dvs. det lokale minimum:</p>
+<p><span class="math display">\[\tilde{\mathbf{p}}_{\textrm{ideal}} = \mathbf{p}_{\textrm{prior}}+ \left ( \mathbf{A}^\ast \mathbf{C}_d^{-1} \mathbf{A} + \mathbf{C}_p^{-1} \right )^{-1} \mathbf{A}^\ast \mathbf{C}_d^{-1} \delta \mathbf{e}. \tag{1.39}\]</span></p>
+<p>Dette er Gauss–Newton-metoden (Hesse-matrisen tilnærmes med <span class="math inline">\(\mathbf{A}^\ast \mathbf{C}_d^{-1} \mathbf{A} + \mathbf{C}_p^{-1}\)</span>, og leddet med andrederiverte neglisjeres); vi skal se hvordan den kan gjennomføres, eller tilnærmes, i seismologien. Merk at vi så bort fra de ikke-lineære leddene da vi utviklet likning 1.35, og at vi i praksis må iterere og oppdatere startmodellen (mens vi beholder <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> i regulariseringsleddet).</p>

@@ -1,0 +1,20 @@
++++
+title = "1.1.5 演算子 𝒮 とフィルター ℱ"
+weight = 6
+level = 3
++++
+<h3 id="section:operateur_filtrage">1.1.5 演算子 <span class="math inline">\(\mathcal{S}\)</span> とフィルター <span class="math inline">\(\mathcal{F}\)</span></h3>
+<p>この節では地震波伝播の理論 <span class="math inline">\(\mathcal{L}\)</span> を論じてきました。震源や受振点が物理的であれ仮想的であれ、私たちは式 1.15 で定義されるデータ <span class="math inline">\(\mathbf{d}\)</span> を<em>記録</em>します。<em>真の</em>演算子 <span class="math inline">\(\mathcal{L}\)</span> を定める<em>真の</em>構造の地震学的パラメータ <span class="math inline">\(\mathbf{p}\)</span>（<span class="math inline">\(\rho\)</span>、<span class="math inline">\(C_{ijkl}\)</span> などの集合）をデータ <span class="math inline">\(\mathbf{d}\)</span> に翻訳する演算子として <span class="math inline">\(\mathcal{S}\)</span> を記述すれば、記号的に次のように書けます：</p>
+<p><span class="math display">\[\mathbf{d}_{\textrm{true}} = \mathcal{S}_{\textrm{true}} (\mathbf{p}_{\textrm{true}})
+\quad 
+\textrm{with}
+\quad 
+\{\mathbf{d}^m_{\beta,\alpha}\}_n = \mathcal{T}_n\mathcal{E}^{m}_\beta \mathcal{L}^{\mathbf{p} \textrm{true} \dagger} \mathcal{E}_\alpha \mathbf{1}. \tag{1.30}\]</span></p>
+<p>この <span class="math inline">\(\mathbf{d}_{\textrm{true}}\)</span> は、私たちができるだけ多くの情報を引き出したい<em>生の</em>データです。1.2 節では、<span class="math inline">\(\mathcal{S}(\tilde{\mathbf{p}})\)</span> が <span class="math inline">\(\mathbf{d}\)</span> に近くなるような <span class="math inline">\(\tilde{\mathbf{p}}\)</span> をどう見つけるかを論じます。この式は、データが波動伝播演算子 <span class="math inline">\(\mathcal{L}^\mathbf{p}\)</span> を通して構造 <span class="math inline">\(\mathbf{p}\)</span> に依存していることをはっきり示しています。震源 <span class="math inline">\(\mathcal{E}_\alpha\)</span> と受振点 <span class="math inline">\(\mathcal{E}_\beta\)</span> の情報は別にしてあり、これは私たち<em>トモグラファー</em>には便利ですが、見てきたように、その精度には注意しなければなりません。</p>
+<p>努力しても <span class="math inline">\(\mathcal{L}_{\textrm{true}}\)</span> が得られないかもしれないこと、あるいは正確な <span class="math inline">\(\mathcal{L}\)</span> でシミュレーションするのは非常に高くつくかもしれないことも理解しておかなければなりません。地震データの処理は 1.2 節で論じますが、演奏会のあとで音響振動の細部をすべて覚えていないのと同じように、最初から <span class="math inline">\(\mathbf{d}\)</span> に含まれるすべての情報を使う必要はない、という点が重要です。ここではデータのフィルタリング <span class="math inline">\(\mathcal{F}\)</span>（周波数フィルターとは限りません）について話しています。どうすれば頑健な情報を取り出せるでしょうか？ たとえば <span class="math inline">\(\mathcal{F}\)</span> として最初の相の到着時刻を取り出す演算子をとると、使われる情報は次のようになります：</p>
+<p><span class="math display">\[\mathcal{F}(\mathbf{d}_{\textrm{true}})= \mathcal{F}\circ \mathcal{S}_{\textrm{true}} (\mathbf{p}_{\textrm{true}})
+\quad 
+\textrm{with}
+\quad 
+\{ \mathcal{F} (\mathbf{d})\}_{\beta, \alpha} = \mathcal{E}_\beta \left [ \tilde{\mathcal{F}} \circ \mathcal{L}^{\mathbf{p} \textrm{true} \dagger} \right ]  \mathcal{E}_\alpha \mathbf{1}, \tag{1.31}\]</span></p>
+<p>ここで <span class="math inline">\(\tilde{\mathcal{F}}\circ \mathcal{L}^\dagger\)</span> は最初の相の到着時刻だけを計算する演算子（幾何光学のアイコナール方程式）です。<span class="math inline">\(\mathcal{F}\)</span> と同じ式ではないので <span class="math inline">\(\tilde{\mathcal{F}}\)</span> と書きます。この練習の要点は、修正した演算子 <span class="math inline">\(\tilde{\mathcal{F}}\circ \mathcal{L}^\dagger\)</span> の物理はこの節の <span class="math inline">\(\mathcal{L}\)</span> よりずっと単純で解析が楽になることです。しかしもちろん、フィルター <span class="math inline">\(\mathcal{F}\)</span> のせいで情報を失います（振幅や他の相の情報はもうありません）。</p>

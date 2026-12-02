@@ -1,0 +1,30 @@
++++
+title = "1.2.4 ボルン近似とフレシェ微分"
+weight = 10
+level = 3
++++
+<h3 id="section:born">1.2.4 ボルン近似とフレシェ微分</h3>
+<p>偏微分 <span class="math inline">\(\mathbf{A}\)</span> を計算するために、モデル <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> 中の <span class="math inline">\(\mathbf{x}_\alpha\)</span> で起きた地震についての地震波動方程式に戻ります。ここで、何らかのタイプ（密度、速度、減衰、異方性など）の小さなモデル摂動 <span class="math inline">\(\delta \mathbf{p}\)</span> を、線形化が成り立つ程度に小さく、空間点（あるいは別の空間）<span class="math inline">\(\mathbf{x}_\gamma\)</span> に局在させて考えます：</p>
+<p><span class="math display">\[\left [ \mathcal{L}^{\mathbf{p}_{\textrm{prior}}}+ \mathcal{E}_\gamma\right ]
+    \left [ \mathbf{u}_\alpha^{\mathbf{p}_{\textrm{prior}}}  + \delta \mathbf{u}_\alpha + \delta^2 \mathbf{u}_\alpha + \cdots \right ] = \mathcal{E}_\alpha \mathbf{1} \tag{1.40}\]</span></p>
+<p><span class="math display">\[\mathcal{E}_\alpha \propto \delta (\mathbf{x}-\mathbf{x}_\alpha)  \quad  \textrm{and} \quad \mathcal{E}_\gamma \propto \delta (\mathbf{x}-\mathbf{x}_\gamma),\]</span> であり、ここで <span class="math inline">\(\mathcal{E}_\gamma\)</span> は演算子の摂動 <span class="math inline">\(\mathcal{E}_\gamma=\mathcal{L}^{\mathbf{p}_{\textrm{prior}}+\delta\mathbf{p}}-\mathcal{L}^{\mathbf{p}_{\textrm{prior}}}\)</span> を表します。<span class="math inline">\(\mathbf{u}_\alpha^{\mathbf{p}_{\textrm{prior}}}=\mathcal{L}^{\mathbf{p}_{\textrm{prior}} \dagger} \mathcal{E}_\alpha \mathbf{1}\)</span> はモデル <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> での波動場、<span class="math inline">\(\delta \mathbf{u}_\alpha, \delta^2 \mathbf{u}_\alpha, \cdots\)</span> は波動場の一次、二次、…の摂動で、これがボルン級数です。<span class="math inline">\(\delta \mathbf{u}_\alpha\)</span> より高次の項を無視すると：</p>
+<p><span class="math display">\[\delta \mathbf{u}_\alpha
+= -\mathcal{L}^{\mathbf{p}_{\textrm{prior}} \dagger} \mathcal{E}_\gamma \mathbf{u}_\alpha^{\mathbf{p}_{\textrm{prior}}}
+= -\mathcal{L}^{\mathbf{p}_{\textrm{prior}} \dagger} \left [ \mathcal{E}_\gamma \mathcal{L}^{\mathbf{p}_{\textrm{prior}} \dagger} \mathcal{E}_\alpha \mathbf{1} \right ]. \tag{1.41}\]</span></p>
+<p>これは、摂動を受けた波動場が、モデル <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> において <span class="math inline">\(\mathbf{x}_\gamma\)</span> にある二次震源（震源関数 <span class="math inline">\(\mathcal{E}_\gamma \mathcal{L}^{\mathbf{p}_{\textrm{prior}} \dagger} \mathcal{E}_\alpha \mathbf{1}\)</span>）による波動場と解釈できることを意味します。局所演算子 <span class="math inline">\(\mathcal{E}_\gamma =\mathcal{E}^R_{\gamma} \mathcal{E}^S_{\gamma}\)</span> を（任意に）因数分解でき（たとえば応力に含まれる二階微分を2つの一階微分に分けられる）、この <span class="math inline">\(m\)</span> 番目のタイプの波形摂動を <span class="math inline">\(\mathbf{x}_\beta\)</span> の観測点で観測するなら、次が得られます：</p>
+<p><span class="math display">\begin{align}
+&amp; \{ \mathbf{A}\}_{\beta, \alpha; \gamma} =
+    \mathcal{F}\left ( \delta \mathbf{u}_{\beta,\alpha}^\gamma \right )  = \mathcal{F} \left ( \mathcal{E}_\beta^m \delta \mathbf{u}_\alpha
+    \right ) \notag \\
+&amp;:= 
+    -\mathcal{F}\left (
+     \mathcal{E}_\beta^m \mathcal{L}^{\mathbf{p}_{\textrm{prior}}\dagger} \mathcal{E}^R_\gamma \mathcal{E}^S_\gamma
+    \mathcal{L}^{\mathbf{p}_{\textrm{prior}} \dagger} \mathcal{E}_\alpha \mathbf{1} \right ) \tag{1.42} \\
+&amp;= 
+    -\left [ \mathcal{E}^R_\gamma \tilde{\mathcal{F}} \circ \mathcal{L}^{\mathbf{p}_{\textrm{prior}}\dagger} \mathcal{E}_\beta^m  \mathbf{1}
+    \right ]^T
+    \left [ \mathcal{E}^S_\gamma \tilde{\mathcal{F}} \circ
+    \mathcal{L}^{\mathbf{p}_{\textrm{prior}} \dagger} \mathcal{E}_\alpha \mathbf{1} \right ] \tag{1.43}
+\end{align}</span></p>
+<p>ここで <span class="math inline">\(\mathcal{F}\)</span> は <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> のまわりで線形化されており、相反性から得られる最後の行は周波数領域で書かれています。これは各周波数での単純な積（複素共役をとらない転置）、すなわち時間の畳み込みです。相反性（式 1.21）のおかげで、<span class="math inline">\(\mathbf{x}_\alpha\)</span> の地震について <span class="math inline">\(\mathbf{x}_\beta\)</span> で観測した波形の、<span class="math inline">\(\mathbf{x}_\gamma\)</span> でのパラメータに関する偏微分（フレシェ微分）は、2 つの波動場の積（時間領域では畳み込み）に等しくなります。ひとつは <span class="math inline">\(\mathbf{x}_\alpha\)</span>（震源）から <span class="math inline">\(\mathbf{x}_\gamma\)</span>（摂動）へ、もうひとつは <span class="math inline">\(\mathbf{x}_\beta\)</span>（受振点）から <span class="math inline">\(\mathbf{x}_\gamma\)</span>（摂動）への波動場で、どちらもモデル <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> <em>だけ</em>で計算します <span class="citation" data-cites="Tarantola_1984 Geller_1993 Zhao_2011 Fuji_2012">(e.g. Tarantola 1984; Geller and Hara 1993; Zhao and Chevrot 2011; Nobuaki Fuji et al. 2012)</span>。<span class="math inline">\(\mathbf{A}\)</span> を組み立てるための式 1.42 は任意の演算子 <span class="math inline">\(\mathcal{L}\)</span>（あるいは到着時刻に対するアイコナール方程式のような <span class="math inline">\(\tilde{\mathcal{F}} \circ \mathcal{L}\)</span>）について成り立ちますが、式 1.43 は対称な演算子 <span class="math inline">\(\mathcal{L}^T=\mathcal{L}\)</span> についてしか成り立ちません（相反性の小節で論じたように、非弾性を含めて地震学ではほとんどの場合そうです）。自転がある場合、「受振点」側の場は <span class="math inline">\(-\boldsymbol{\Omega}\)</span> で計算しなければなりません。</p>
+<p><span class="math inline">\(\mathcal{L}\)</span> が完全な波動方程式なら、そこから到着時刻、振幅、群速度、位相速度などの波形属性のフレシェ微分を導くことができます <span class="citation" data-cites="Dahlen_1998 Zhao_2011">(F. A. Dahlen and Tromp 1998; Zhao and Chevrot 2011)</span>。</p>

@@ -1,0 +1,31 @@
+{{- define "main" }}
+{{- $ui := index site.Data.ebook site.Language.Lang | default (index site.Data.ebook "en") }}
+{{- $all := .CurrentSection.Pages.ByWeight }}
+{{- $n := len $all }}
+{{- $i := 0 }}{{ range $k, $p := $all }}{{ if eq $p $ }}{{ $i = $k }}{{ end }}{{ end }}
+<article class="ebook ebook-page">
+  <header class="ebook-head">
+    <a href="{{ .CurrentSection.RelPermalink }}" class="ebook-booklink">{{ .CurrentSection.Title }}</a>
+    <span class="ebook-pos">{{ $ui.page }} {{ add $i 1 }} {{ $ui.of }} {{ $n }}</span>
+    {{- if .IsTranslated }}
+    <details class="ebook-langmenu"><summary>🌐</summary>
+      {{ range .AllTranslations }}<a href="{{ .RelPermalink }}"{{ if eq .Lang site.Language.Lang }} class="active"{{ end }}>{{ .Language.LanguageName }}</a>{{ end }}
+    </details>
+    {{- end }}
+  </header>
+  {{- if and (eq $i 0) $ui.translated }}<p class="ebook-note ebook-mt">{{ $ui.translated }}</p>{{ end }}
+  {{- if eq $i 0 }}<p class="ebook-note ebook-preprint">{{ $ui.preprint }}</p><h1 class="ebook-title">{{ .CurrentSection.Title }}</h1>{{ end }}
+  <div class="ebook-body">
+    {{ .Content }}
+  </div>
+  <nav class="ebook-pager">
+    {{- if gt $i 0 }}{{ with index $all (sub $i 1) }}<a class="prev" href="{{ .RelPermalink }}"><small>← {{ $ui.prev }}</small><span>{{ .Title }}</span></a>{{ end }}{{ else }}<span></span>{{ end }}
+    {{- if lt (add $i 1) $n }}{{ with index $all (add $i 1) }}<a class="next" href="{{ .RelPermalink }}"><small>{{ $ui.next }} →</small><span>{{ .Title }}</span></a>{{ end }}{{ end }}
+  </nav>
+</article>
+<nav class="ebook-bar" aria-label="ebook">
+  {{- if gt $i 0 }}{{ with index $all (sub $i 1) }}<a href="{{ .RelPermalink }}" aria-label="{{ $ui.prev }}">◀</a>{{ end }}{{ else }}<span class="off">◀</span>{{ end }}
+  <a href="{{ .CurrentSection.RelPermalink }}#contents" aria-label="{{ $ui.contents }}">☰ <small>{{ add $i 1 }}/{{ $n }}</small></a>
+  {{- if lt (add $i 1) $n }}{{ with index $all (add $i 1) }}<a href="{{ .RelPermalink }}" aria-label="{{ $ui.next }}">▶</a>{{ end }}{{ else }}<span class="off">▶</span>{{ end }}
+</nav>
+{{- end }}

@@ -1,0 +1,19 @@
++++
+title = "1.2.7 走時・振幅トモグラフィー：屈折地震学"
+weight = 13
+level = 3
++++
+<h3 id="travel-time-and-amplitude-tomography-refraction-seismology">1.2.7 走時・振幅トモグラフィー：屈折地震学</h3>
+<p>1.2.5 節で見たように、波形インバージョンは条件 1.34 に悩まされ、サイクルスキッピングはその一例です。この問題を回避するために、波形の属性（データの種類に応じて、到着時刻、振幅、群速度、位相速度など）を使うことができます。これらは単純なので、その分布は波形よりもガウス分布に近くなります。頑健な属性を使うとノイズ相関の解析も容易になります。前の小節で述べたように、ノイズ相関の<em>波形</em>は扱いにくくても、到着時刻や表面波の分散はほとんどの場合よく保たれているからです。</p>
+<p>到着時刻は、観測波形と理論波形の相互相関によって形式的に測ることができ、これにより波形のフレシェ微分から走時感度を取り出すヤコビアン演算子が得られます <span class="citation" data-cites="Dahlen_2000 Zhao_2000">(e.g. Francis Anthony Dahlen, Hung, and Nolet 2000; Zhao, Jordan, and Chapman 2000)</span>。波形の相関で測れる振幅などの他の属性についても、別のヤコビアンを組み立てられます：</p>
+<p><span class="math display">\[\delta T = \dfrac{\int w(t)\,\dot{s}(t)\,\delta s(t)\,dt}{\int w(t)\,\ddot{s}(t)\,s(t)\,dt},
+\quad 
+\delta \ln A = \dfrac{\int w(t)\,s(t)\,\delta s(t)\,dt}{\int w(t)\,s^2(t)\,dt}, \tag{1.46}\]</span></p>
+<p>ここで <span class="math inline">\(s\)</span> は理論波形、<span class="math inline">\(\delta s\)</span> はその摂動（波形のフレシェ微分で与えられる）、<span class="math inline">\(w\)</span> は時間窓です <span class="citation" data-cites="Dahlen_2000">(Francis Anthony Dahlen, Hung, and Nolet 2000)</span>。この手法は有限周波数の走時・振幅トモグラフィー、あるいは波動方程式に基づくトモグラフィーと呼ばれます <span class="citation" data-cites="Luo_1991 Montelli_2004 Tape_2007 Nolet_2013 Dutta_2016">(e.g. Luo and Schuster 1991; Montelli et al. 2004; Tape, Liu, and Tromp 2007; Nolet, Dahlen, and Montelli 2013; Dutta and Schuster 2016)</span>。</p>
+<p>到着時刻や振幅だけに関心がある場合は、式 1.42 と 1.43 の演算子 <span class="math inline">\(\tilde{\mathcal{F}} \circ \mathcal{L}^{\mathbf{p}_{\textrm{prior}}\dagger}\)</span> を幾何光学の演算子（アイコナール方程式）に置き換えることができます。すると波動場ではなく波線だけを考えることになり、波線が到着時刻や振幅の「フレシェ微分」になります。無限大周波数では感度カーネルは波線上に縮退します：</p>
+<p><span class="math display">\[\delta T = -\int_{\textrm{ray}} \dfrac{\delta V}{V^2}\, ds . \tag{1.47}\]</span></p>
+<p>1970 年代に登場して以来 <span class="citation" data-cites="Sengupta_1976 Aki_1977">(Sengupta and Toksöz 1976; Aki, Christoffersson, and Husebye 1977)</span>、波線に基づくトモグラフィーは、波形インバージョンや有限周波数トモグラフィーよりずっと速く安価で（そして当時は単純に実行可能で）、地震学コミュニティで非常に広く使われるようになり、今日でも全球でも地域でも膨大なデータセットの解析を可能にしています。図 1.3 は、DSM Kernel Suite <span class="citation" data-cites="Fuji2016">(N. Fuji et al. 2016)</span> で 0.1 Hz（周期 10 秒）まで計算した S 波と SS 波の 2 つの相の走時感度カーネル（フレシェ微分）と、vtk_obspy <span class="citation" data-cites="Meschede_2017">(Matthias Meschede 2017)</span> で計算した波線を示しています。感度カーネルの複雑さは一目瞭然です。SS 相はもはや S 波の単純な地表反射ではなく、<em>反射点（バウンスポイント）</em>の下の上部マントルの幅広い柱状の領域をサンプルしています。それでも大規模構造は頑健で、どちらの手法でもよく復元されます。インバージョンの正則化が感度カーネルを<em>平滑化</em>し、両者が似たものになるからです。属性トモグラフィーで得たモデルを波形インバージョンの出発モデルとして使うこともあります <span class="citation" data-cites="Lekic_2011">(e.g. Lekić and Romanowicz 2011)</span>。</p>
+<figure>
+<p><img src="/ebook/figures/S_kernels.0001.png" alt="" loading="lazy" /> <img src="/ebook/figures/SS_kernels.0001.png" alt="" loading="lazy" /> <img src="/ebook/figures/S_kernels.0002.png" alt="" loading="lazy" /> <img src="/ebook/figures/SS_kernels.0002.png" alt="" loading="lazy" /> <img src="/ebook/figures/S_kernels.0003.png" alt="" loading="lazy" /> <img src="/ebook/figures/SS_kernels.0003.png" alt="" loading="lazy" /> <img src="/ebook/figures/S_kernels.0004.png" alt="" loading="lazy" /> <img src="/ebook/figures/SS_kernels.0004.png" alt="" loading="lazy" /> <img src="/ebook/figures/raytheory_kernel.png" alt="" loading="lazy" /> <img src="/ebook/figures/raytheory_kernel_S8.png" alt="" loading="lazy" /></p>
+<figcaption>図 1.3. 震央距離 60<span class="math inline">\(^\circ\)</span>、70<span class="math inline">\(^\circ\)</span>、80<span class="math inline">\(^\circ\)</span>、90<span class="math inline">\(^\circ\)</span> における S 波と SS 波の 2 つの相の走時感度カーネル。DSM Kernel Suite <span class="citation" data-cites="Fuji2016">(N. Fuji et al. 2016)</span> で計算。下段：vtk_obspy <span class="citation" data-cites="Meschede_2017">(Matthias Meschede 2017)</span> で計算した波線理論のカーネル。左は S（赤）と SS（緑）、右は S、SS、SSS、…、S8（地表での反射 8 回）。</figcaption>
+</figure>

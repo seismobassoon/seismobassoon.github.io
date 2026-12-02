@@ -1,0 +1,28 @@
++++
+title = "1.2.3 Линеаризация обратной задачи в норме L₂"
+weight = 9
+level = 3
++++
+<h3 id="section:linearization">1.2.3 Линеаризация обратной задачи в норме L<span class="math inline">\(_2\)</span></h3>
+<p>В идеале мы искали бы глобальный минимум функции стоимости (уравнение 1.33), перебирая все возможные модели <span class="math inline">\(\mathbf{p}\)</span>. Такой глобальный поиск, называемый методом Монте-Карло, осуществим при малом числе параметров (<span class="math inline">\(\dim \mathbf{p}\)</span>) <span class="citation" data-cites="Lai_2021 Franken_2020 Fuji_2010">(e.g. Lai et al. 2021; Franken et al. 2020; Nobuaki Fuji, Kawai, and Geller 2010)</span>, но становится невозможным при его росте, что и есть самый частый случай. Если бы <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> было <em>достаточно близко</em> к реальности <span class="math inline">\(\mathbf{p}_{\textrm{true}}\)</span> и условие 1.34 выполнялось (норма L<span class="math inline">\(_2\)</span>), задача свелась бы к поиску <span class="math inline">\(\tilde{\mathbf{p}}\)</span> в окрестности <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span>, на котором функция стоимости (уравнение 1.33) достигает локального минимума при <span class="math inline">\(s=r=2\)</span>. Поэтому продифференцируем функцию стоимости по <span class="math inline">\(\tilde{\mathbf{p}}\)</span>:</p>
+<p><span class="math display">\begin{align}
+&amp;  \left [\dfrac{\partial}{\partial \tilde{\mathbf{p}}} E (\tilde{\mathbf{p}}) \right ]^\ast \notag \\
+&amp;=  - \left [ \dfrac{\partial}{\partial \tilde{\mathbf{p}}} \mathcal{F} \circ \tilde{\mathcal{S}} (\tilde{\mathbf{p}}) \right ]^\ast
+    \mathbf{C}_d^{-1}
+    \left [ \mathcal{F}(\mathbf{d}_{\textrm{true}}) - \mathcal{F} \circ \tilde{\mathcal{S}} (\tilde{\mathbf{p}}) \right ]
+     + \mathbf{C}_p^{-1} \left [ \tilde{\mathbf{p}}- \mathbf{p}_{\textrm{prior}} \right ] \notag \\
+&amp;=  -\left [ \mathbf{A} +  \dfrac{\partial}{\partial \tilde{\mathbf{p}}}  \mathbf{A} \delta \tilde{\mathbf{p}}
+    +\mathcal{O}(|\delta \tilde{\mathbf{p}}|^2) \right ]^\ast \mathbf{C}_d^{-1} \left [ \delta \mathbf{e}  - \mathbf{A}\delta \tilde{\mathbf{p}}
+    +\mathcal{O}(|\delta \tilde{\mathbf{p}}|^2)\right ]
+    + \mathbf{C}_p^{-1}  \delta \tilde{\mathbf{p}} \notag \\
+&amp; \simeq   -\mathbf{A}^\ast \mathbf{C}_d^{-1} \delta \mathbf{e} + \mathbf{A}^\ast \mathbf{C}_d^{-1} \mathbf{A} \delta \tilde{\mathbf{p}}+ \mathbf{C}_p^{-1}  \delta \tilde{\mathbf{p}} \tag{1.35}
+\end{align}</span></p>
+<p>где</p>
+<p><span class="math display">\begin{align}
+\textrm{Partial derivatives}  &amp;:  \mathbf{A}= \left .\dfrac{\partial}{\partial \tilde{\mathbf{p}}} \mathcal{F} \circ \tilde{\mathcal{S}} (\tilde{\mathbf{p}}) \right |_{\tilde{\mathbf{p}}=\mathbf{p}_{\textrm{prior}}} \tag{1.36} \\
+\textrm{Residual}  &amp;: \delta \mathbf{e} = \mathcal{F}(\mathbf{d}_{\textrm{true}}) -  \mathcal{F} \circ \tilde{\mathcal{S}} (\mathbf{p}_{\textrm{prior}}) \tag{1.37} \\
+\textrm{Model perturbation}  &amp;:  \delta \tilde{\mathbf{p}}=\tilde{\mathbf{p}}- \mathbf{p}_{\textrm{prior}}. \tag{1.38}
+\end{align}</span></p>
+<p>Ищем <span class="math inline">\(\tilde{\mathbf{p}}_{\textrm{ideal}}\)</span>, обращающее эту производную в нуль (уравнение 1.35), т. е. локальный минимум:</p>
+<p><span class="math display">\[\tilde{\mathbf{p}}_{\textrm{ideal}} = \mathbf{p}_{\textrm{prior}}+ \left ( \mathbf{A}^\ast \mathbf{C}_d^{-1} \mathbf{A} + \mathbf{C}_p^{-1} \right )^{-1} \mathbf{A}^\ast \mathbf{C}_d^{-1} \delta \mathbf{e}. \tag{1.39}\]</span></p>
+<p>Это метод Гаусса–Ньютона (гессиан приближается выражением <span class="math inline">\(\mathbf{A}^\ast \mathbf{C}_d^{-1} \mathbf{A} + \mathbf{C}_p^{-1}\)</span>, член со вторыми производными отбрасывается); мы увидим, как его выполняют или приближают в сейсмологии. Заметим, что при разложении уравнения 1.35 мы пренебрегли нелинейными членами и что на практике нужно итерировать, обновляя стартовую модель (сохраняя <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> в члене регуляризации).</p>

@@ -1,0 +1,7 @@
++++
+title = "1.2.6 偏移與接收函數：反射地震學"
+weight = 12
+level = 3
++++
+<h3 id="migration-and-receiver-functions-reflection-seismology">1.2.6 偏移與接收函數：反射地震學</h3>
+<p>如 1.2.5 節所討論的，波形反演非常昂貴，特別是在高頻且資料量大的情況下。然而高頻波場包含了細微不連續面的資訊，這些不連續面會造成反射、P 到 S 轉換等。在震源與接收點覆蓋良好的探勘地球物理中，對這些資料計算的第一個梯度方向（方程 1.45），不必執行完整的波形反演，就能為細微不連續面成像。多數情況下使用的算子 <span class="math inline">\(\mathcal{F}\circ \mathcal{L}^{\mathbf{p}_{\textrm{prior}}\dagger}\)</span> 是物理簡化的算子：聲波算子，甚至是它在平滑介質中的高頻近似（格林函數簡化為時間延遲的狄拉克脈衝）。偏移與波形反演第一個梯度方向的等價性，由 <span class="citation" data-cites="Plessix_2006 Kawakatsu_2008">(Plessix 2006; Hitoshi Kawakatsu and Montagner 2008)</span> 形式地證明。在被動地震成像中，這樣的幾何不容易取得，但高頻波形各分量之間的反摺積（有時是互相關）<span class="citation" data-cites="Bostock_1999 Levander_2012">(receiver functions: e.g. Bostock and Rondenay 1999; Levander and Miller 2012)</span>，只用兩台海底地震儀，就能揭示不連續面上的 P 到 S 轉換，例如地函過渡帶 <span class="citation" data-cites="Tauzin_2017">(e.g. B. Tauzin, Kim, and Kennett 2017)</span> 或莫霍面的轉換 <span class="citation" data-cites="Kawakatsu_2009">(Hitoshi Kawakatsu et al. 2009)</span>。接收函數可以看成方程 1.45，其中 <span class="math inline">\(\mathcal{F}\circ \mathcal{L}^{\mathbf{p}_{\textrm{prior}}\dagger}\)</span> 以資料本身的一個分量（扮演震源函數角色的直達 P 波）來近似。噪訊互相關也可以用來計算接收函數 <span class="citation" data-cites="Tauzin_2019">(Benoit Tauzin, Pham, and Tkalčić 2019)</span>。</p>
