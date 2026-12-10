@@ -17,18 +17,13 @@
     <li class="lvl{{ .Params.level | default 2 }}"><a href="{{ .RelPermalink }}">{{ .Title }}</a></li>
     {{- end }}
   </ol>
-  {{- /* Downloads live in Dropbox (shared_for_website/ebook); links are set in hugo.toml under [params.ebookDownloads]. */}}
-  {{- $dl := site.Params.ebookDownloads }}
-  {{- if and $dl (or $dl.pdfEN $dl.pdfFR $dl.odtEN $dl.odtFR) }}
   <h2>{{ $ui.downloads }}</h2>
   <ul class="ebook-dl">
-    {{- range $k := slice "pdfEN" "pdfFR" "odtEN" "odtFR" }}
-    {{- with index $dl $k }}{{ $u := replace . "dl=0" "dl=1" }}
-    <li><a href="{{ $u }}">{{ index $ui (index (dict "pdfEN" "pdf_en" "pdfFR" "pdf_fr" "odtEN" "odt_en" "odtFR" "odt_fr") $k) }}</a></li>
-    {{- end }}
-    {{- end }}
+    {{ with site.Data.courses.ebook_pdf_fr }}<li><a href="{{ . }}">{{ $ui.pdf_fr }}</a></li>{{ end }}
+    {{ with site.Data.courses.ebook_pdf_en }}<li><a href="{{ . }}">{{ $ui.pdf_en }}</a></li>{{ end }}
+    {{ with site.Data.courses.ebook_odt_fr }}<li><a href="{{ . }}">{{ $ui.odt_fr }}</a></li>{{ end }}
+    {{ with site.Data.courses.ebook_odt_en }}<li><a href="{{ . }}">{{ $ui.odt_en }}</a></li>{{ end }}
   </ul>
-  {{- end }}
   {{- if .IsTranslated }}
   <p class="ebook-langs">{{ range .AllTranslations }}<a class="lang-pill{{ if eq .Lang site.Language.Lang }} active{{ end }}" href="{{ .RelPermalink }}">{{ .Language.LanguageName }}</a> {{ end }}</p>
   {{- end }}

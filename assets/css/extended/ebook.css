@@ -56,3 +56,4 @@ body:has(.ebook-bar) .main { padding-bottom: 4.5rem; }
 body:has(.ebook-bar) .top-link { bottom: 4.5rem; }
 @media (min-width: 900px) { .ebook-bar { left: auto; right: 1.5rem; bottom: 1.5rem; border: 1px solid var(--border); border-radius: 12px; padding: .25rem .5rem; } }
 .ebook-cover h2 { margin-top: 1.8rem; }
+.ebook-orig { font-size: .8rem; opacity: .7; margin-top: 2rem; border-top: 1px solid var(--border); padding-top: .5rem; }

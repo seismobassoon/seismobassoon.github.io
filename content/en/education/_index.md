@@ -3,7 +3,11 @@ title = "Linearised inverse problem"
 draft = false
 +++
 
-📖 **[See the textbook for global tomography](ebook/)**
+📖 **Online textbook (phone-friendly):** [Seismological imaging, inverse problems and tools](ebook/)
+
+{{< coursePI >}}
+
+{{< courseTomo >}}
 
 I will put here the notebooks and lecture notes from my courses.
 

@@ -45,14 +45,6 @@ disablePathToLower = false
         teaserPoster = "images/flexopt_teaser_poster.jpg"
     
 
-    # E-book downloads (Dropbox: shared_for_website/ebook). Paste each Dropbox share link;
-    # dl=0 is turned into dl=1 (direct download). Empty = not shown; all empty = no Downloads section.
-    [params.ebookDownloads]
-        pdfEN = ""
-        pdfFR = ""
-        odtEN = ""
-        odtFR = ""
-
     [[params.socialIcons]]
         name = "googlescholar"
         url = "https://scholar.google.com/citations?user=EqiISYkAAAAJ"

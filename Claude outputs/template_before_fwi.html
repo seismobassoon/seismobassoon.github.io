@@ -1,0 +1,1027 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>flexOPT.jl playground</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a hands-on science-museum bench — friendly, exact, nothing decorative.
+   IDEA: a seismograph station: two live screens of the same wave, a paper drum of traces below.
+   PICTURE: the two live wavefields themselves (OPT | CONV) and the seismogram paper under them.
+   COLOUR and TYPE: white paper / deep slate at night; seismic red and blue for the waves, red accent; Red Hat Display + Text.
+   LAYOUT: screens + paper on the left, a calm control column on the right; stacks on phones (screens, paper, controls). */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#14171c);--ink:light-dark(#16181d,#eef0f3);--mute:light-dark(#5b616b,#a3aab5);--line:light-dark(#e3e5e9,#2b3039);--panel:light-dark(#f5f6f8,#1c2027);--red:#d4231a;--blue:#1f4fe0}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1{font:800 clamp(28px,4vw,44px)/1.05 "Red Hat Display",system-ui,sans-serif;margin:0 0 6px;text-wrap:balance}
+header{padding:20px max(3vw,14px) 6px}
+header p{margin:0;max-width:70ch;color:var(--mute)}
+header b.o{color:var(--ink)} header b.c{color:var(--red)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px;padding:12px max(3vw,14px) 28px;align-items:start}
+.screens{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+figure{margin:0}
+figcaption{font:600 14px/1.3 "Red Hat Text",sans-serif;margin:0 0 6px;display:flex;justify-content:space-between;gap:8px}
+figcaption span{color:var(--mute);font-weight:500}
+.scr{width:100%;display:block;border-radius:6px;background:#dfe8ff;touch-action:none;cursor:crosshair}
+.paper{margin-top:14px;background:#fff;border:1px solid var(--line);border-radius:6px;position:relative;height:clamp(180px,26vh,300px)}
+.paper canvas{position:absolute;inset:0;width:100%;height:100%}
+.zbar{position:absolute;top:4px;right:6px;display:flex;gap:4px;z-index:2}
+.zbar button{min-width:30px;height:28px;padding:0 8px;border:1px solid var(--line);border-radius:5px;background:#fff;color:#16181d;font:600 14px "Red Hat Text",sans-serif;cursor:pointer}
+.zbar button:hover{border-color:#16181d}
+.legend{font-size:13px;color:var(--mute);margin-top:6px;display:flex;gap:16px;flex-wrap:wrap}
+.legend i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px}
+.time{font:700 18px "Red Hat Display",sans-serif;font-variant-numeric:tabular-nums}
+aside{background:var(--panel);border-radius:10px;padding:16px;display:grid;gap:12px}
+label.f{display:grid;gap:4px;font-size:14px;font-weight:600}
+select,button,.file{font:500 16px "Red Hat Text",sans-serif;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px}
+button{cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible,.file:focus-within{outline:3px solid var(--blue);outline-offset:2px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-height:44px;background:var(--bg);font-size:15px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.rng{display:grid;grid-template-columns:1fr auto;gap:2px 8px;font-size:14px;font-weight:600;align-items:center}
+.rng output{font-variant-numeric:tabular-nums;color:var(--mute);font-weight:500}
+.rng input{grid-column:1/-1;width:100%;accent-color:var(--red);height:28px}
+.primary{background:var(--red);border-color:var(--red);color:#fff;font-weight:600}
+.file{display:flex;align-items:center;justify-content:center;cursor:pointer;text-align:center}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+.info{font-size:13px;color:var(--mute);margin:0}
+.eqbox{display:grid;gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px}
+.eqbox input{font:500 16px ui-monospace,Menlo,Consolas,monospace;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 10px;width:100%}
+.msg{font-size:13px;margin:0;color:var(--mute)}.msg.bad{color:var(--red);font-weight:600}
+[hidden]{display:none!important}
+input[type=checkbox]{width:20px;height:20px;min-height:0;flex:none;accent-color:var(--red)}
+.home{display:inline-block;margin-bottom:4px;font-size:.9em;color:inherit;opacity:.75;text-decoration:none}.home:hover{opacity:1;text-decoration:underline}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.lang select{font:500 15px "Red Hat Text",sans-serif;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.oct{display:grid;grid-template-columns:1fr 64px 1fr;gap:8px;align-items:center}
+.oct output{text-align:center;font:700 18px "Red Hat Display",sans-serif;font-variant-numeric:tabular-nums}
+[dir=rtl] .scr,[dir=rtl] .paper{direction:ltr}
+.bar{height:12px;border-radius:3px;background:linear-gradient(90deg,#f7f7f2,#55555e)}
+.barl{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
+details{max-width:80ch;padding:0 max(3vw,14px) 32px}
+details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+details p{margin:8px 0}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.screens{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header>
+  <a id="home" class="home" href="https://seismobassoon.github.io/">← Nobuaki Fuji</a>
+  <div class="top"><h1 data-i18n="title">flexOPT.jl playground</h1>
+    <label class="lang"><span class="sr" data-i18n="language">Language</span><select id="lang" aria-label="Language"></select></label></div>
+  <p data-i18n="intro">The same wave is computed twice on the same grid: with **OPT**, the optimally accurate operators, and with **CONV**, ordinary finite differences. Lower the points per wavelength and watch which one breaks.</p>
+</header>
+<main>
+  <section>
+    <div class="screens">
+      <figure><figcaption><span id="capOn">OPT</span> <span id="capO"></span></figcaption><canvas class="scr" id="cOPT"></canvas></figure>
+      <figure><figcaption><span id="capCn">CONV</span> <span id="capC"></span></figcaption><canvas class="scr" id="cCONV"></canvas></figure>
+    </div>
+    <div class="paper"><canvas id="seis"></canvas>
+      <div class="zbar" id="zbar" hidden data-i18n-title="z_tip"><button id="zIn" data-i18n-aria="z_in" aria-label="Zoom in">+</button><button id="zOut" data-i18n-aria="z_out" aria-label="Zoom out">−</button><button id="zAmpUp" data-i18n-aria="z_ampup" aria-label="Bigger wiggles">↕+</button><button id="zAmpDn" data-i18n-aria="z_ampdn" aria-label="Smaller wiggles">↕−</button><button id="zFit" data-i18n="z_fit">Whole trace</button></div></div>
+    <div class="legend" id="legend"><span class="time" id="time">t = 0 s</span><span><i style="background:#16181d"></i><span id="legO">OPT</span></span><span><i style="background:#d4231a"></i><span id="legC">CONV</span></span><span id="legQ"></span></div>
+  </section>
+  <aside>
+    <label class="f"><span data-i18n="what">What happens?</span>
+      <select id="eq"><option value="wave" data-i18n="eq_wave">Waves (sound, earthquakes)</option><option value="elastic" data-i18n="eq_elastic">Rock waves: P and S (elastic)</option><option value="diffusion" data-i18n="eq_heat">Heat spreading (diffusion)</option><option value="custom" data-i18n="eq_custom">Write your own equation…</option><option value="convect" data-i18n="eq_convect">Mantle convection: does it start?</option><option value="dynamo" data-i18n="eq_dynamo">A planet's magnetic field (dynamo)</option><option value="tomo" data-i18n="eq_tomo">Find what is hidden (tomography game)</option><option value="globe" data-i18n="eq_globe">Global seismograms (1-D Earth)</option><option value="nu" data-i18n="eq_nu">Neutrinos through the Earth</option></select></label>
+    <div class="eqbox" id="custBox" hidden>
+      <label class="f"><span data-i18n="your_eq">Your equation</span> <input id="eqText" type="text" value="u_tt = c^2*lap(u)" spellcheck="false" autocapitalize="off" autocomplete="off" dir="ltr"></label>
+      <label class="f"><span data-i18n="pick_example">or pick an example</span>
+        <select id="eqEx"></select></label>
+      <button class="primary" id="eqApply" data-i18n="use_eq">Use this equation</button>
+      <p class="msg" id="eqMsg"></p>
+    </div>
+    <label class="f" id="srcBox" hidden><span data-i18n="src_kind">Kind of source</span>
+      <select id="srcType"><option value="force" data-i18n="src_force">Push down (a hammer blow)</option><option value="explosion" data-i18n="src_explosion">Explosion</option></select></label>
+    <div class="eqbox" id="earthBox" hidden>
+      <label class="f"><span data-i18n="g_planet">Planet</span>
+        <select id="gPlanet"><option value="earth" data-i18n="g_earth">Earth (PREM)</option><option value="moon" data-i18n="m_moon">Moon (VPREMOON model)</option><option value="mars" data-i18n="m_mars">Mars (TAYAK model)</option></select></label>
+      <div><div style="font-size:14px;font-weight:600;margin-bottom:4px" data-i18n="g_edit">Drag on the left plot to change</div>
+        <div class="seg" role="group"><button id="gKvs" aria-pressed="true">Vs</button><button id="gKvp" aria-pressed="false">Vp</button><button id="gKrho" aria-pressed="false">ρ</button></div></div>
+      <div class="seg" role="group" style="margin-top:2px"><button id="gBsm" aria-pressed="true" data-i18n="g_bsmooth">Smooth brush</button><button id="gBsh" aria-pressed="false" data-i18n="g_bsharp">Sharp brush (layers)</button></div>
+      <div class="rng"><span data-i18n="g_width">Width of the change (km)</span><output id="ogW"></output><input type="range" id="gW" min="10" max="1500" step="10" value="300"></div>
+      <div class="row"><button id="gRough" data-i18n="g_rough">Add random zigzags</button>
+        <label class="f"><span data-i18n="g_ramp">Size</span><select id="gRamp"><option value="0.02">±2 %</option><option value="0.05" selected>±5 %</option><option value="0.1">±10 %</option><option value="0.2">±20 %</option></select></label></div>
+      <div class="row"><button id="gUndo" data-i18n="g_undo">Undo</button><button id="gReset" data-i18n="g_reset">Back to the original model</button></div>
+    </div>
+    <div class="eqbox" id="globeBox" hidden>
+      <div class="row"><label class="f"><span data-i18n="g_period">Shortest period</span><select id="gT"><option value="50">50 s</option><option value="30">30 s</option></select></label>
+        <label class="f"><span data-i18n="g_window">Duration</span><select id="gTw"><option value="2400">40 min</option><option value="3600">60 min</option><option value="5400" selected>90 min</option></select></label></div>
+      <div class="row"><label class="f"><span data-i18n="g_operator">Operator</span><select id="gOp"><option value="OPT3">OPT3</option><option value="CONV3">CONV3</option></select></label>
+        <label class="f"><span data-i18n="g_comp">Component</span><select id="gComp"><option value="T">T (SH)</option><option value="Z" disabled data-i18n="g_soonZ">Z (P-SV, soon)</option><option value="R" disabled data-i18n="g_soonR">R (P-SV, soon)</option></select></label>
+        <label class="f"><span data-i18n="g_kind">Waveform</span><select id="gKind"><option value="disp" data-i18n="g_disp">Displacement</option><option value="vel" data-i18n="g_vel">Velocity</option><option value="acc" data-i18n="g_acc">Acceleration</option></select></label></div>
+      <div class="hint" style="font-size:12px;opacity:.75" data-i18n="g_psvnote">Z and R need P-SV: about 4× the time and memory of T (SH). They will come with a warning before computing.</div>
+      <div class="rng"><span data-i18n="g_ppw">Radial points per wavelength</span><output id="ogP"></output><input type="range" id="gP" min="2" max="8" step="0.5" value="4"></div>
+      <div class="rng"><span data-i18n="g_depth">Source depth (km)</span><output id="ogD"></output><input type="range" id="gD" min="0" max="700" step="10" value="100"></div>
+      <div class="rng"><span data-i18n="g_gain">Amplitude</span><output id="ogG"></output><input type="range" id="gG" min="-2" max="3" step="0.25" value="0"></div>
+      <label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="gOther"> <span data-i18n="g_other">Also the other operator (red)</span></label>
+      <label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="gRef" checked> <span data-i18n="g_ref">Original model (grey)</span></label>
+      <label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="gTT" checked> <span data-i18n="g_tt">Travel-time curves</span></label>
+    </div>
+    <div class="eqbox" id="nuBox" hidden>
+      <label class="f"><span data-i18n="n_energy">Neutrino energies</span><select id="nE"><option value="1,10">1–10 GeV</option><option value="1,100" selected>1–100 GeV</option><option value="10,100">10–100 GeV</option></select></label>
+      <p class="msg" data-i18n="n_help"></p>
+      <p class="msg"><span data-i18n="n_ref">Learn more in our study:</span> <a href="https://arxiv.org/abs/2512.05840" target="_blank" rel="noopener">Goos, Fuji et al. (2026), <i>Earth and Planetary Science Letters</i></a></p>
+    </div>
+    <p class="msg" id="gMsg" hidden></p>
+    <label class="f pane2d nodeep"><span data-i18n="where">Where?</span>
+      <select id="model"></select></label>
+    <label class="file pane2d nodeep" id="fileLbl"><span data-i18n="photo">Use a photo or a drawing</span><input type="file" id="file" accept="image/*"></label>
+    <div class="row" id="schBox"><label class="f"><span data-i18n="sch_left">Left screen</span>
+        <select id="schL"><option value="OPT3">OPT3</option><option value="CONV3">CONV3</option><option value="OPT5">OPT5</option><option value="CONV5">CONV5</option></select></label>
+      <label class="f"><span data-i18n="sch_right">Right screen</span>
+        <select id="schR"><option value="OPT3">OPT3</option><option value="CONV3">CONV3</option><option value="OPT5">OPT5</option><option value="CONV5">CONV5</option></select></label></div>
+    <label class="f wave"><span data-i18n="edges">Edges of the box</span>
+      <select id="edges"><option value="open" data-i18n="edge_open">Open: waves leave</option><option value="walls" data-i18n="edge_walls">Walls: waves bounce</option><option value="freetop" data-i18n="edge_freetop">Free surface on top</option></select></label>
+    <div class="pane2d nodeep"><div style="font-size:14px;font-weight:600;margin-bottom:4px" data-i18n="tap_puts">A tap on the screen puts a…</div>
+      <div class="seg" role="group" data-i18n-aria="tap_mode" aria-label="Tap mode"><button id="mSource" aria-pressed="true"></button><button id="mRec" aria-pressed="false" data-i18n="mode_receiver">Receiver</button><button id="mPaint" aria-pressed="false" data-i18n="mode_paint">Paint</button></div></div>
+    <div class="eqbox" id="tomoBox" hidden>
+      <label class="f"><span data-i18n="tomo_layout">Where are the shots and geophones?</span>
+        <select id="tLayout"><option value="line" data-i18n="tl_line">On the surface (field trip line)</option><option value="through" data-i18n="tl_through">Through the box (like a hospital scanner)</option><option value="around" data-i18n="tl_around">All around</option><option value="own" data-i18n="tl_own">My own (tap to place)</option></select></label>
+      <div class="rng"><span data-i18n="t_shots">Shots</span><output id="otS"></output><input type="range" id="tS" min="2" max="15" step="1" value="6"></div>
+      <div class="rng"><span data-i18n="t_geos">Geophones</span><output id="otG"></output><input type="range" id="tG" min="4" max="48" step="1" value="24"></div>
+      <div class="rng"><span data-i18n="t_noise">Picking error (%)</span><output id="otN"></output><input type="range" id="tN" min="0" max="5" step="0.5" value="1"></div>
+      <div class="rng"><span data-i18n="t_smooth">Smoothness of the image</span><output id="otSm"></output><input type="range" id="tSm" min="0" max="8" step="1" value="4"></div>
+      <div class="rng"><span data-i18n="t_cells">Image cells across</span><output id="otC"></output><input type="range" id="tC" min="8" max="40" step="1" value="20"></div>
+      <div class="row"><button class="primary" id="tMeasure" data-i18n="t_measure">Measure travel times</button><button class="primary" id="tInvert" data-i18n="t_invert">Make the image</button></div>
+      <div class="row"><button id="tReveal"></button><button id="tRays"></button></div>
+      <div class="row"><button id="tCopy" data-i18n="t_copy">Copy the data</button><button id="tPasteBtn" data-i18n="t_paste">Paste field data</button></div>
+      <div id="tPasteBox" hidden style="display:grid;gap:8px">
+        <p class="msg" data-i18n="t_paste_help"></p>
+        <textarea id="tPaste" rows="6" spellcheck="false" dir="ltr" style="font:14px ui-monospace,Menlo,monospace;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:8px;width:100%"></textarea>
+        <label class="f"><span data-i18n="t_units">Units</span><select id="tUnits"><option value="m_ms" data-i18n="u_m_ms">m and ms</option><option value="km_s" data-i18n="u_km_s">km and s</option></select></label>
+        <button class="primary" id="tUse" data-i18n="t_use">Use these data</button>
+      </div>
+      <p class="msg" id="tMsg"></p>
+    </div>
+    <div class="eqbox" id="deepBox" hidden>
+      <div class="rng" id="raBox"><span data-i18n="dp_ra">Heating from below (Rayleigh number)</span><output id="oRa"></output><input type="range" id="dRa" min="2.5" max="3.6" step="0.001" value="2.8116"></div>
+      <div class="rng" id="dnBox"><span data-i18n="dp_dn">Spin and twist (dynamo number)</span><output id="oDn"></output><input type="range" id="dDn" min="1.6" max="3.3" step="0.01" value="2.3"></div>
+      <div class="rng"><span data-i18n="dp_n">Grid points across</span><output id="oDN"></output><input type="range" id="dN" min="3" max="24" step="1" value="4"></div>
+      <label class="f" id="qBox"><span data-i18n="dp_brake">Brake on the field</span><select id="dQ"><option value="0" data-i18n="dp_brake_off">Off: linear, grows forever</option><option value="1" data-i18n="dp_brake_on">On: α-quenching (nonlinear!)</option></select></label>
+      <div class="row"><button class="primary" id="dPlay"></button><button id="dRestart" data-i18n="restart">Restart</button></div>
+      <p class="msg" id="dMsg"></p>
+    </div>
+    <div class="rng wave"><span data-i18n="ppw">Points per wavelength</span><output id="oPpw"></output><input type="range" id="ppw" min="2" max="12" step="0.5" value="4"></div>
+    <div class="rng wave"><span data-i18n="grid">Grid points across</span><output id="oN"></output><input type="range" id="N" min="60" max="400" step="10" value="180"></div>
+    <div class="rng wave"><span data-i18n="speed">Speed</span><output id="oSp"></output><input type="range" id="speed" min="1" max="40" step="1" value="6"></div>
+    <div class="rng pane2d nodeep"><span data-i18n="brush">Paint: slow to fast rock</span><output id="oBr"></output><input type="range" id="brush" min="0" max="1" step="0.05" value="1"></div>
+    <div class="row wave"><button class="primary" id="play"></button><button id="restart" data-i18n="restart">Restart</button></div>
+    <div class="row wave"><button id="listen" data-i18n="listen">Listen</button><button id="clear" data-i18n="clear">Clear receivers</button></div>
+    <div class="oct wave" role="group" data-i18n-aria="octave_group" aria-label="Pitch of the sound"><button id="octDown" data-i18n="oct_down">Lower</button><output id="oOct">0</output><button id="octUp" data-i18n="oct_up">Higher</button></div>
+    <div class="nodeep"><div class="bar"></div><div class="barl"><span id="vlo">slow</span><span data-i18n="rock_speed">rock speed (km/s)</span><span id="vhi">fast</span></div></div>
+    <p class="info" id="info"></p>
+  </aside>
+</main>
+<details>
+  <summary data-i18n="about_title">What am I looking at?</summary>
+  <p data-i18n="about_1"></p>
+  <p data-i18n="about_2"></p>
+  <p data-i18n="about_3"></p>
+  <p data-i18n="about_4"></p>
+  <p data-i18n="about_5"></p>
+  <p data-i18n="about_6"></p>
+  <p data-i18n="about_7"></p>
+  <p><span data-i18n="about_link">A toy version of flexOPT.jl (IPGP, Paris):</span> <a href="https://github.com/seismobassoon/flexOPT">github.com/seismobassoon/flexOPT</a></p>
+</details>
+<script>
+{
+/*ENGINE*/
+/*TOMO*/
+/*EARTH1D*/
+/*DEEP*/
+const PLANETS = /*PLANETS*/;   // DSM zones [rmin, rmax, Vp poly, Vs poly] in r/R: earth PREM, moon VPREMOON, mars TAYAK
+const I18N = /*I18N*/;
+const esc = x => String(x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let LANG = 'en';
+const T = (k, v = {}) => String((I18N[LANG] && I18N[LANG][k]) ?? I18N.en[k] ?? k).replace(/\{(\w+)\}/g, (m, n) => n in v ? v[n] : m);
+const rich = x => esc(x).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+const errText = e => e && e.key ? T(e.key, e.vars) : String(e && e.message || e);
+function pickLang() {
+  const ok = l => l && I18N[l] ? l : null, base = l => { const b = l && l.toLowerCase().split('-')[0]; return ({ nb: 'no', nn: 'no' })[b] || b; };
+  try { const q = new URLSearchParams(location.search).get('lang'); if (ok(q)) return q; } catch (e) {}
+  const h = location.hash.replace('#', ''); if (ok(h)) return h;
+  try { const sv = localStorage.getItem('playground-lang'); if (ok(sv)) return sv; } catch (e) {}
+  for (const l of navigator.languages || [navigator.language]) { if (ok(l)) return l; if (ok(base(l))) return base(l); }
+  return 'en';
+}
+const IMG = { marm: "data:image/png;base64,/*MARM*/" };
+
+const $ = id => document.getElementById(id);
+const loadImg = src => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; });
+function grayOf(im, maxpix) {
+  const sc = Math.min(1, maxpix / Math.max(im.width, im.height)), w = Math.max(2, Math.round(im.width * sc)), h = Math.max(2, Math.round(im.height * sc));
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(im, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data, L = new Float64Array(w * h);
+  for (let i = 0; i < w * h; i++) L[i] = (0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2]) / 255;
+  return { L, w, h };
+}
+function gridModel(name, W, D, f, o) {
+  const nx = 300, nz = Math.round(nx * D / W), v = new Float64Array(nx * nz);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) v[i + j * nx] = f((i + .5) * W / nx, (j + .5) * D / nz);
+  return Object.assign({ name, nx, nz, W, D, v, edges: 'open' }, o);
+}
+async function pictureModel(name, src, vslow = 1.5, vfast = 4.0) {
+  const { L, w, h } = grayOf(await loadImg(src), 360), v = new Float64Array(w * h);
+  for (let i = 0; i < w * h; i++) v[i] = vfast - L[i] * (vfast - vslow);
+  const W = 10, D = W * h / w;
+  return { name, nx: w, nz: h, W, D, v, vlo: vslow, vhi: vfast, src: [0.15 * W, 0.5 * D], recs: [[0.85 * W, 0.3 * D], [0.85 * W, 0.5 * D], [0.85 * W, 0.7 * D]], edges: 'open' };
+}
+const poly = (c, x) => c[0] + c[1] * x + c[2] * x * x + c[3] * x * x * x;
+// planet disk from DSM zones; the outermost 1 % of the radius takes the values of the layer found at 0.99 R
+// (a 1-km regolith cannot be seen on a 20-km grid and would only slow the source down)
+function planetDisk(name, wave) {
+  const Z = PLANETS[name], R = Z[Z.length - 1][1], mg = 0.04 * R, W = 2 * R + 2 * mg, n = 360;
+  const v = new Float64Array(n * n).fill(NaN), vp = v.slice(), vs = v.slice();
+  const zoneAt = r => { const rr = Math.min(r, 0.99 * R); return Z.find(q => q[1] > q[0] && rr >= q[0] && rr <= q[1]) || Z[Z.length - 1]; };
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = (i + .5) * W / n - W / 2, z = (j + .5) * W / n - W / 2, r = Math.hypot(x, z);
+    if (r > R) continue;
+    const zn = zoneAt(r), q = i + j * n;
+    vp[q] = poly(zn[2], r / R); vs[q] = Math.max(0, poly(zn[3], r / R));
+    const val = wave === 'P' ? vp[q] : vs[q];
+    v[q] = val > 0 ? val : NaN;
+  }
+  let lo = Infinity, hi = 0; for (const q of v) if (q > 0) { lo = Math.min(lo, q); hi = Math.max(hi, q); }
+  const recs = [30, 60, 90, 120, 150, 180].map(t => [W / 2 + 0.98 * R * Math.sin(t * Math.PI / 180), W / 2 - 0.98 * R * Math.cos(t * Math.PI / 180)]);
+  return { name, nx: n, nz: n, W, D: W, v, vp, vs, vlo: Math.floor(lo), vhi: Math.ceil(hi), src: [W / 2, mg + 0.1 * R], recs, edges: 'walls' };
+}
+// volcano: hard rock (4.5 km/s), a liquid magma chamber and conduit (2.5 km/s, no S waves), air above (free surface)
+function volcanoModel() {
+  const W = 10, D = 6, nx = 400, nz = 240, v = new Float64Array(nx * nz), vp = v.slice(), vs = v.slice();
+  const ground = x => x < 2.5 || x > 7.5 ? 2.5 : x < 4.4 ? 2.5 - 1.9 * (x - 2.5) / 1.9 : x > 5.6 ? 0.6 + 1.9 * (x - 5.6) / 1.9 : 0.6;
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const x = (i + .5) * W / nx, z = (j + .5) * D / nz, q = i + j * nx;
+    if (z < ground(x)) { v[q] = vp[q] = vs[q] = NaN; continue; }
+    const magma = ((x - 5) / 1.3) ** 2 + ((z - 3.6) / 0.6) ** 2 < 1 || (Math.abs(x - 5) < 0.14 && z < 3.1);
+    v[q] = vp[q] = magma ? 2.5 : 4.5; vs[q] = magma ? 0 : 4.5 / Math.sqrt(3);
+  }
+  return { name: 'volcano', nx, nz, W, D, v, vp, vs, vlo: 2, vhi: 5, src: [1.5, 3.2], recs: [[5, 0.75], [3.5, 1.65], [6.5, 1.65], [8.8, 2.6]], edges: 'open' };
+}
+const LIB = {
+  box: ['m_box', () => gridModel('box', 10, 7, () => 2, { vlo: 1, vhi: 4, src: [3, 3.5], recs: [[5, 3.5], [6.5, 3.5], [8, 3.5]] })],
+  layers: ['m_layers', () => gridModel('layers', 10, 7, (x, z) => z < 3 ? 2 : 3.5, { vlo: 1.5, vhi: 4, src: [3, 1.5], recs: [4, 5, 6, 7, 8, 9].map(x => [x, .3]), edges: 'freetop' })],
+  lens: ['m_lens', () => gridModel('lens', 10, 7, (x, z) => (x - 5) ** 2 + (z - 3.5) ** 2 < 2.25 ? 1.8 : 3, { vlo: 1.5, vhi: 4, src: [1, 3.5], recs: [2.5, 3, 3.5, 4, 4.5].map(z => [9, z]) })],
+  marm: ['m_marm', async () => { const { L, w, h } = grayOf(await loadImg(IMG.marm), 1000), v = L.map(g => 1.5 + 4 * g); const W = 8;
+    return { name: 'marm', nx: w, nz: h, W, D: W * h / w, v, vlo: 1.5, vhi: 5.5, src: [W / 2, .25], recs: [1, 2.5, 4, 5.5, 7].map(x => [x, .25]), edges: 'freetop' }; }],
+  earthP: ['m_earthP', () => planetDisk('earth', 'P')],
+  earthS: ['m_earthS', () => planetDisk('earth', 'S')],
+  moon: ['m_moon', () => planetDisk('moon', 'P')],
+  mars: ['m_mars', () => planetDisk('mars', 'P')],
+  volc: ['m_volc', () => volcanoModel()],
+};
+const cache = {};
+const libLabel = k => { const l = LIB[k][0]; return typeof l === 'string' ? T(l) : T(l.key, l.vars); };
+for (const k of Object.keys(LIB)) $('model').add(new Option(libLabel(k), k));
+
+const st = { eq: 'wave', key: 'box', model: null, N: innerWidth < 700 ? 120 : 180, ppw: 4, speed: innerWidth < 700 ? 4 : 6, edges: 'open', playing: true, mode: 'source', brush: 1, gain: 1e-12, src: [0, 0], recs: [], eqn: parseEquation('u_tt = c^2*lap(u)'), srcType: 'force', oct: 0, schemes: { OPT: 'OPT3', CONV: 'CONV3' } };
+const EXAMPLES = [
+  ['ex_waves', 'u_tt = c^2*lap(u)'], ['ex_damped', 'u_tt = c^2*lap(u) - 1.5*u_t'], ['ex_stretched', 'u_tt = 2*c^2*u_xx + 0.5*c^2*u_zz'],
+  ['ex_tilted', 'u_tt = c^2*lap(u) + 0.8*c^2*u_xz'], ['ex_mass', 'u_tt = c^2*lap(u) - 30*u'],
+  ['ex_wind', 'u_t = -2*u_x'], ['ex_windheat', 'u_t = -2*u_x - u_z + 0.02*lap(u)'], ['ex_heat', 'u_t = 0.05*c*lap(u)'],
+  ['ex_boom', 'u_t = -0.05*lap(u)']];
+for (const [lab, eq] of EXAMPLES) $('eqEx').add(new Option(lab, eq));
+const bumpMode = () => st.eq === 'diffusion' || (st.eq === 'custom' && st.eqn.order === 1);
+let sim = null;
+$('N').value = st.N; $('speed').value = st.speed;
+
+function seed() { if (st.eq === 'diffusion') addHeat(sim, ...st.src); else if (bumpMode()) dropBump(sim, ...st.src); }
+function rebuild() {
+  if (isDeep()) { deepReset(); return; }
+  const m = st.model;
+  if (st.eq === 'globe' || st.eq === 'nu') { labels(); info(); sizeCanvases(); g1Enter(); return; }
+  if (st.eq === 'tomo') { labels(); $('vlo').textContent = m.vlo; $('vhi').textContent = m.vhi; tomoReset(); info(); sizeCanvases(); tomoDraw(); return; }
+  try { sim = buildSim(m, st.N, st.eq, st.ppw, st.edges, { eqn: st.eqn, srcType: st.srcType, schemes: st.schemes }); }
+  catch (e) { $('eqMsg').textContent = errText(e); $('eqMsg').className = 'msg bad'; st.eqn = parseEquation('u_tt = c^2*lap(u)'); sim = buildSim(m, st.N, st.eq, st.ppw, st.edges, { eqn: st.eqn, srcType: st.srcType }); }
+  sim.src = km2idx(sim, ...st.src);
+  st.recs.forEach(r => addReceiver(sim, ...r));
+  seed(); labels();
+  st.gain = 1e-12; st.peak = 0; off = null;
+  $('vlo').textContent = m.vlo; $('vhi').textContent = m.vhi;
+  info(); sizeCanvases(); draw();
+}
+async function selectModel(key) {
+  TS.field = false;
+  try {
+    if (!cache[key]) cache[key] = await LIB[key][1]();
+    const m = cache[key]; st.key = key; st.model = m; st.src = m.src.slice(); st.recs = m.recs.map(r => r.slice()); st.edges = m.edges;
+    $('edges').value = m.edges; rebuild();
+  } catch (e) { $('info').textContent = T('err_model'); }
+}
+function labels() {
+  const styl = st.eq === 'custom' || st.eq === 'elastic';
+  const wave = st.eq === 'wave';
+  $('capO').textContent = wave ? T('sch_' + st.schemes.OPT) : T(styl ? 'cap_opt_style' : 'cap_opt'); $('capC').textContent = wave ? T('sch_' + st.schemes.CONV) : T(styl ? 'cap_conv_2' : 'cap_conv');
+  $('legO').textContent = wave ? st.schemes.OPT : T(styl ? 'leg_opt_style' : 'leg_opt'); $('legC').textContent = wave ? st.schemes.CONV : 'CONV';
+  $('schBox').hidden = !wave; $('legQ').textContent = T(st.eq === 'elastic' ? 'leg_elastic' : 'leg_same');
+  $('mSource').textContent = T(st.eq === 'diffusion' ? 'mode_heat' : bumpMode() ? 'mode_bump' : 'mode_source');
+  $('play').textContent = T(st.playing ? 'pause' : 'play'); $('oOct').textContent = (st.oct > 0 ? '+' : '') + st.oct;
+  $('custBox').hidden = st.eq !== 'custom'; $('srcBox').hidden = st.eq !== 'elastic';
+  const tomo = st.eq === 'tomo', g1 = st.eq === 'globe' || st.eq === 'nu';
+  $('tomoBox').hidden = !tomo; document.querySelector('.bar').style.background = tomo ? 'linear-gradient(90deg,' + TCOL.map(c => `rgb(${c})`).join(',') + ')' : ''; for (const el of document.querySelectorAll('.wave')) el.hidden = tomo || g1; $('legend').hidden = tomo || g1;
+  for (const el of document.querySelectorAll('.pane2d')) el.hidden = g1; $('earthBox').hidden = !g1; document.querySelector('.bar').parentElement.hidden = g1; $('globeBox').hidden = st.eq !== 'globe'; $('nuBox').hidden = st.eq !== 'nu'; $('gMsg').hidden = !g1; $('zbar').hidden = st.eq !== 'globe';
+  if (g1) { $('schBox').hidden = true; $('deepBox').hidden = true; $('capOn').textContent = T('g_profile_n'); $('capO').textContent = T('g_profile'); $('capCn').textContent = T(st.eq === 'globe' ? 'g_section_n' : 'n_counts_n'); $('capC').textContent = T(st.eq === 'globe' ? 'g_section' : 'n_counts'); return; }
+  $('capOn').textContent = tomo ? T('cap_truth_n') : wave ? st.schemes.OPT : 'OPT'; $('capCn').textContent = tomo ? T('cap_image_n') : wave ? st.schemes.CONV : 'CONV';
+  if (tomo) { $('capO').textContent = T('cap_truth'); $('capC').textContent = T('cap_image'); $('mSource').textContent = T('mode_shot'); $('mRec').textContent = T('mode_geo');
+    $('tReveal').textContent = T(TS.reveal ? 't_hide' : 't_reveal'); $('tRays').textContent = T(TS.rays ? 't_norays' : 't_rays'); }
+  else $('mRec').textContent = T('mode_receiver');
+  const deep = isDeep(); $('deepBox').hidden = !deep; for (const el of document.querySelectorAll('.nodeep')) el.hidden = deep;
+  if (deep) { for (const el of document.querySelectorAll('.wave')) el.hidden = true; $('legend').hidden = true; $('schBox').hidden = true;
+    $('capOn').textContent = 'OPT'; $('capO').textContent = T('cap_opt_style'); $('capCn').textContent = 'CONV'; $('capC').textContent = T('cap_conv_2');
+    const cv = st.eq === 'convect'; $('raBox').hidden = !cv; $('dnBox').hidden = cv; $('qBox').hidden = cv; $('dPlay').textContent = T(st.playing ? 'pause' : 'play'); }
+}
+function info() {
+  if (isDeep()) { deepInfo(); return; }
+  if (st.eq === 'tomo') { $('info').textContent = T('info_tomo'); return; }
+  if (st.eq === 'globe' || st.eq === 'nu') { $('info').textContent = T(st.eq === 'globe' ? 'info_globe' : 'info_nu'); return; }
+  const s = sim, f = x => Number(x.toPrecision(3));
+  const grid = T('info_grid', { nx: s.nx, nz: s.nz, h: f(s.h), dt: f(s.dt) }), v = { f0: f(s.f0), ppw: st.ppw, grid, nx: s.nx, nz: s.nz };
+  $('info').textContent = T(s.eq === 'wave' ? 'info_wave' : s.eq === 'elastic' ? 'info_elastic' : s.eq === 'custom' ? (s.eqn.order === 2 ? 'info_custom2' : 'info_custom1') : 'info_heat', v);
+  $('oPpw').textContent = st.ppw; $('oN').textContent = st.N; $('oSp').textContent = st.speed; $('oBr').textContent = st.brush;
+}
+
+// ---------- drawing
+const cvs = { OPT: $('cOPT'), CONV: $('cCONV') };
+let off = null;
+function sizeCanvases() {
+  const dpr = devicePixelRatio || 1;
+  const asp = (st.eq === 'globe' || st.eq === 'nu') ? 1.25 : st.model.D / st.model.W;
+  for (const c of Object.values(cvs)) { const w = c.clientWidth || 300; c.style.height = (w * asp) + 'px'; c.width = Math.round(w * dpr); c.height = Math.round(w * asp * dpr); }
+  const p = $('seis'); p.width = Math.round(p.clientWidth * dpr); p.height = Math.round(p.clientHeight * dpr);
+}
+function draw() {
+  const s = sim, m = st.model, nx = s.nx, nz = s.nz;
+  // one offscreen canvas per panel: Safari (iOS) may copy a canvas lazily, so a shared one could show CONV on the OPT screen
+  if (!off) { off = { OPT: new ImageData(nx, nz), CONV: new ImageData(nx, nz), cv: { OPT: document.createElement('canvas'), CONV: document.createElement('canvas') } }; for (const q of ['OPT', 'CONV']) { off.cv[q].width = nx; off.cv[q].height = nz; } }
+  let mx = 1e-30;
+  for (const k of ['OPT', 'CONV']) { const u = s.F[k].u; for (let j = 0; j < nz; j++) { const b = (j + PAD) * s.NX + PAD; for (let i = 0; i < nx; i++) { const a = Math.abs(u[b + i]); if (a > mx) mx = a; } } }
+  if (!Number.isFinite(mx) || mx > 1e30) { st.playing = false; $('play').textContent = T('play'); restart(sim); seed(); st.gain = 1e-12; st.peak = 0;
+    const t = T('boom'); $('info').textContent = t; $('eqMsg').textContent = t; $('eqMsg').className = 'msg bad'; mx = 1e-30; }
+  st.gain = Math.max(0.97 * st.gain, mx); st.peak = Math.max(st.peak || 0, mx);
+  const G = 0.6 * Math.max(st.gain, 0.04 * st.peak), span = m.vhi - m.vlo || 1;
+  for (const k of ['OPT', 'CONV']) {
+    const u = s.F[k].u, d = off[k].data;
+    for (let j = 0; j < nz; j++) { const b = (j + PAD) * s.NX + PAD;
+      for (let i = 0; i < nx; i++) {
+        const q = b + i, p = 4 * (i + j * nx), c = s.prop[q];
+        let R, Gc, B;
+        if (!(c > 0)) { R = 221; Gc = 232; B = 255; }
+        else { const t = Math.min(1, Math.max(0, (c - m.vlo) / span)); R = 247 - 162 * t; Gc = 247 - 162 * t; B = 242 - 148 * t; }
+        const w = Math.max(-1, Math.min(1, u[q] / G)), al = Math.min(1, Math.abs(w) * 1.8) ** 0.8;
+        const [r2, g2, b2] = w < 0 ? [31, 79, 224] : [212, 35, 26];
+        d[p] = R + (r2 - R) * al; d[p + 1] = Gc + (g2 - Gc) * al; d[p + 2] = B + (b2 - B) * al; d[p + 3] = 255;
+      } }
+    const c = cvs[k], g = c.getContext('2d');
+    off.cv[k].getContext('2d').putImageData(off[k], 0, 0);
+    g.imageSmoothingEnabled = false; g.drawImage(off.cv[k], 0, 0, c.width, c.height);
+    marks(g, c.width / m.W);
+  }
+  $('time').textContent = `t = ${Number(s.t.toPrecision(3))} s`;
+  seismo();
+}
+function marks(g, k) {
+  const dpr = devicePixelRatio || 1, sz = 9 * dpr;
+  g.lineWidth = 1.5 * dpr; g.strokeStyle = '#111'; g.font = `600 ${12 * dpr}px "Red Hat Text",sans-serif`;
+  st.recs.forEach(([x, z], i) => { const X = x * k, Z = z * k;
+    g.beginPath(); g.moveTo(X - sz * .8, Z - sz * .6); g.lineTo(X + sz * .8, Z - sz * .6); g.lineTo(X, Z + sz * .7); g.closePath(); g.fillStyle = '#2bbd4e'; g.fill(); g.stroke();
+    g.fillStyle = '#111'; g.fillText(i + 1, X + sz, Z - sz * .4); });
+  const [x, z] = st.src, X = x * k, Z = z * k;
+  g.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? sz * .45 : sz * 1.1, a = -Math.PI / 2 + i * Math.PI / 5; g.lineTo(X + r * Math.cos(a), Z + r * Math.sin(a)); }
+  g.closePath(); g.fillStyle = '#ffc400'; g.fill(); g.stroke();
+}
+function seismo() {
+  const c = $('seis'), g = c.getContext('2d'), W = c.width, H = c.height, dpr = devicePixelRatio || 1, s = sim, n = s.recs.length;
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = '#5b616b'; g.font = `${12 * dpr}px "Red Hat Text",sans-serif`;
+  if (!n) { g.fillText(T('no_receiver_yet'), 14 * dpr, 24 * dpr); return; }
+  const L = s.F.OPT.tr[0].length, Tm = Math.max(L * s.dt, 20 * s.dt), left = 30 * dpr, bot = 22 * dpr, top = 8 * dpr;
+  let m = 1e-30; for (const k of ['OPT', 'CONV']) for (const tr of s.F[k].tr) for (const v of tr) { const a = Math.abs(v); if (a > m) m = a; }
+  const dy = (H - bot - top) / n, gain = 0.45 * dy / m, sx = (W - left - 10 * dpr) / Tm, stride = Math.max(1, Math.floor(L / (W / dpr)));
+  for (let i = 0; i < n; i++) g.fillText(i + 1, 8 * dpr, top + dy * (i + .5) + 4 * dpr);
+  const raw = Tm / 5, p10 = 10 ** Math.floor(Math.log10(raw)), stp = [1, 2, 5, 10].map(q => q * p10).find(q => q >= raw);
+  g.textAlign = 'center'; for (let t = 0; t <= Tm * 0.97; t += stp) g.fillText(Number(t.toPrecision(3)) + ' s', left + t * sx, H - 6 * dpr); g.textAlign = 'start';
+  for (const [k, col] of [['CONV', '#d4231a'], ['OPT', '#16181d']]) {
+    g.strokeStyle = col; g.lineWidth = 1.3 * dpr;
+    s.F[k].tr.forEach((tr, i) => { const y0 = top + dy * (i + .5); g.beginPath();
+      for (let q = 0; q < tr.length; q += stride) { const X = left + q * s.dt * sx, Y = y0 - tr[q] * gain; q ? g.lineTo(X, Y) : g.moveTo(X, Y); } g.stroke(); });
+  }
+}
+
+// ---------- loop
+let last = 0;
+function frame(ts) {
+  if (isDeep()) { if (st.playing && DEEP.kind) { DEEP.step(1); if (ts - last > 30) { deepDraw(); last = ts; } } }
+  else if (st.playing && sim && st.eq !== 'tomo' && st.eq !== 'globe' && st.eq !== 'nu') { step(sim, st.speed); if (ts - last > 30) { draw(); last = ts; } }
+  requestAnimationFrame(frame);
+}
+
+// ---------- input
+function kmAt(e, c) { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * st.model.W, (e.clientY - r.top) / r.height * st.model.D]; }
+let painting = false;
+function doPaint(x, z) { const m = st.model; paint(sim, x, z, m.vlo + st.brush * (m.vhi - m.vlo), Math.max(2, Math.round(sim.nx / 50))); }
+function keepPaint() { const s = sim, v = new Float64Array(s.nx * s.nz);
+  for (let j = 0; j < s.nz; j++) for (let i = 0; i < s.nx; i++) { const c = s.prop[(j + PAD) * s.NX + PAD + i]; v[i + j * s.nx] = c > 0 ? c : NaN; }
+  st.model = Object.assign({}, st.model, { nx: s.nx, nz: s.nz, v }); cache[st.key] = st.model; }
+for (const c of Object.values(cvs)) {
+  c.addEventListener('pointerdown', e => {
+    if (isDeep()) { const r = c.getBoundingClientRect(); DEEP.tap((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); deepDraw(); e.preventDefault(); return; }
+    const [x, z] = kmAt(e, c); const mode = e.shiftKey ? 'rec' : st.mode;
+    if (st.eq === 'globe' || st.eq === 'nu') { g1Tap(e, c); e.preventDefault(); return; }
+    if (st.eq === 'tomo') { tomoTap(mode, x, z, e, c); e.preventDefault(); return; }
+    if (mode === 'rec') { st.recs.push([x, z]); addReceiver(sim, x, z); }
+    else if (mode === 'paint') { painting = true; c.setPointerCapture(e.pointerId); doPaint(x, z); }
+    else if (st.eq === 'diffusion') addHeat(sim, x, z);
+    else if (bumpMode()) dropBump(sim, x, z);
+    else { st.src = [x, z]; sim.src = km2idx(sim, x, z); restart(sim); st.gain = 1e-12; st.peak = 0; }
+    draw(); e.preventDefault();
+  });
+  c.addEventListener('pointermove', e => { if (G1.drag && c === cvs.OPT) { g1Drag(e, c); return; } if (painting && st.eq === 'tomo') { tomoPaint(...kmAt(e, c)); return; } if (painting) { doPaint(...kmAt(e, c)); if (!st.playing) draw(); } });
+  c.addEventListener('pointerup', () => { if (G1.drag) { G1.drag = false; g1Changed(); return; } if (painting) { painting = false; if (st.eq === 'tomo') { tomoChanged(); return; } keepPaint(); } });
+}
+const setMode = m => { st.mode = m; for (const [id, v] of [['mSource', 'source'], ['mRec', 'rec'], ['mPaint', 'paint']]) $(id).setAttribute('aria-pressed', String(v === m)); };
+$('mSource').onclick = () => setMode('source'); $('mRec').onclick = () => setMode('rec'); $('mPaint').onclick = () => setMode('paint');
+$('eq').onchange = e => { st.eq = e.target.value; if (st.eq === 'globe' || st.eq === 'nu') { rebuild(); return; } if (st.eq !== 'tomo' && TS.field) { TS.field = false; selectModel(st.key); return; } rebuild(); };
+function applyEq() {
+  try { st.eqn = parseEquation($('eqText').value); $('eqMsg').className = 'msg'; $('eqMsg').textContent = T(st.eqn.order === 2 ? 'eq_ok2' : 'eq_ok1');
+    if (!st.playing) $('play').click(); rebuild(); }
+  catch (err) { $('eqMsg').className = 'msg bad'; $('eqMsg').textContent = errText(err); }
+}
+$('eqApply').onclick = applyEq;
+$('eqText').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); applyEq(); } });
+$('eqEx').onchange = e => { $('eqText').value = e.target.value; applyEq(); };
+$('srcType').onchange = e => { st.srcType = e.target.value; rebuild(); };
+$('schL').onchange = e => { st.schemes.OPT = e.target.value; rebuild(); };
+$('schR').onchange = e => { st.schemes.CONV = e.target.value; rebuild(); };
+$('schR').value = 'CONV3';
+$('model').onchange = e => selectModel(e.target.value);
+$('edges').onchange = e => { st.edges = e.target.value; rebuild(); };
+$('ppw').oninput = e => { st.ppw = +e.target.value; rebuild(); };
+$('N').oninput = e => { st.N = +e.target.value; rebuild(); };
+$('speed').oninput = e => { st.speed = +e.target.value; info(); };
+$('brush').oninput = e => { st.brush = +e.target.value; info(); };
+$('play').onclick = () => { st.playing = !st.playing; $('play').textContent = T(st.playing ? 'pause' : 'play'); };
+$('restart').onclick = () => { restart(sim); seed(); st.gain = 1e-12; st.peak = 0; draw(); };
+$('clear').onclick = () => { st.recs = []; clearReceivers(sim); draw(); };
+$('file').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const url = URL.createObjectURL(f), key = 'photo' + Object.keys(cache).length;
+  try { cache[key] = await pictureModel(key, url); LIB[key] = [{ key: 'm_photo', vars: { name: f.name.slice(0, 24) } }, () => cache[key]];
+    $('model').add(new Option(libLabel(key), key)); $('model').value = key; selectModel(key); }
+  catch (err) { $('info').textContent = T('err_photo'); }
+};
+// ---------- v2: tomography game and field data
+const TS = { g: null, layout: 'line', nS: 6, nG: 24, noise: 1, smoothIdx: 4, cells: 20, shots: [], geos: [], data: [], trueRays: null, res: null, reveal: false, rays: false, running: false, field: false, units: 'm_ms', score: null };
+const SMOOTH = [0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20];
+const SHOTCOL = ['#d4231a', '#1f4fe0', '#e08a00', '#0a8f5a', '#8e3ccb', '#c2185b', '#00838f', '#6d4c41'];
+function tomoReset() {
+  if (TS.field) return;
+  const m = st.model, arr = m.vp || m.v, nx = 90, smp = sampleArr(m, arr, nx), n = smp.nx * smp.nz;
+  const s = new Float64Array(n), mask = new Uint8Array(n);
+  for (let k = 0; k < n; k++) { const v = smp.v[k]; const ok = Number.isFinite(v) && v > 0; mask[k] = ok ? 1 : 0; s[k] = ok ? 1 / v : 1e30; }
+  TS.g = { nx: smp.nx, nz: smp.nz, h: smp.h, s, mask, W: m.W, D: m.D };
+  TS.reveal = false; $('tReveal').textContent = T('t_reveal');   // a new hidden model starts hidden
+  tomoLayout(); tomoChanged(true);
+}
+const surfaceAt = x => { const g = TS.g, i = Math.min(g.nx - 1, Math.max(0, Math.floor(x / g.h)));   // ground or sea floor:
+  let first = NaN; for (let j = 0; j < g.nz; j++) { const k = i + j * g.nx; if (!g.mask[k]) continue;        // first cell faster than water
+    if (!Number.isFinite(first)) first = (j + 0.5) * g.h; if (TS.field || 1 / g.s[k] > 1.6) return (j + 0.5) * g.h; } return first; };
+function edgePoint(th) { // last point inside the medium going out from the centre
+  const g = TS.g, cx = g.W / 2, cz = g.D / 2; let last = null;
+  for (let r = 0; r < Math.hypot(g.W, g.D); r += g.h / 2) { const x = cx + r * Math.cos(th), z = cz + r * Math.sin(th);
+    if (x < 0 || z < 0 || x >= g.W || z >= g.D) break; const k = Math.floor(x / g.h) + Math.floor(z / g.h) * g.nx; if (g.mask[k]) last = [x, z]; else if (last) break; }
+  return last;
+}
+function sideCell(z, fromLeft) { const g = TS.g, j = Math.min(g.nz - 1, Math.max(0, Math.floor(z / g.h)));
+  for (let q = 0; q < g.nx; q++) { const i = fromLeft ? q : g.nx - 1 - q; if (g.mask[i + j * g.nx]) return [(i + 0.5) * g.h, (j + 0.5) * g.h]; } return null; }
+function tomoLayout() {
+  const g = TS.g, W = g.W, D = g.D, lin = (n, a, b) => Array.from({ length: n }, (_, k) => a + (b - a) * (n > 1 ? k / (n - 1) : 0.5));
+  if (TS.layout === 'own') return;
+  if (TS.layout === 'line') {
+    TS.geos = lin(TS.nG, 0.03 * W, 0.97 * W).map(x => [x, surfaceAt(x)]).filter(p => Number.isFinite(p[1]));
+    TS.shots = lin(TS.nS, 0.03 * W, 0.97 * W).map(x => [x, surfaceAt(x)]).filter(p => Number.isFinite(p[1]));
+  } else if (TS.layout === 'through') {
+    TS.shots = lin(TS.nS, 0.05 * D, 0.95 * D).map(z => sideCell(z, true)).filter(Boolean);
+    TS.geos = lin(TS.nG, 0.05 * D, 0.95 * D).map(z => sideCell(z, false)).filter(Boolean);
+  } else {
+    TS.shots = Array.from({ length: TS.nS }, (_, k) => edgePoint(-Math.PI / 2 + 2 * Math.PI * k / TS.nS)).filter(Boolean);
+    TS.geos = Array.from({ length: TS.nG }, (_, k) => edgePoint(-Math.PI / 2 + 2 * Math.PI * (k + 0.5) / TS.nG)).filter(Boolean);
+  }
+}
+function tomoChanged(quiet) {
+  TS.data = []; TS.trueRays = null; TS.res = null; TS.score = null;
+  if (!quiet) { $('tMsg').className = 'msg'; $('tMsg').textContent = ''; }
+  tomoDraw();
+}
+const pairs = () => { const d = []; for (const [sx, sz] of TS.shots) for (const [rx, rz] of TS.geos) if (Math.hypot(rx - sx, rz - sz) > 1.5 * TS.g.h) d.push({ sx, sz, rx, rz }); return d; };
+const gauss = () => { let u = 0; for (let i = 0; i < 6; i++) u += Math.random(); return (u - 3) * Math.SQRT2; };
+const tu = () => TS.field && TS.units === 'm_ms' ? ['m', 'ms', 1000] : (TS.g.W < 0.5 ? ['m', 'ms', 1000] : ['km', 's', 1]);
+function tomoMeasure() {
+  if (TS.field) return;
+  if (TS.shots.length < 1 || TS.geos.length < 2) { tMsg(T('t_need_geo'), true); return; }
+  const data = pairs(), fw = TOMO.forward(TS.g, data, true);
+  let mt = 0; data.forEach((d, n) => { d.t0 = fw.t[n]; mt += fw.t[n] / data.length; });
+  data.forEach(d => { const sig = TS.noise / 100 * d.t0; d.t = d.t0 + sig * gauss(); d.err = Math.max(sig, 0.002 * mt); });
+  TS.data = data; TS.trueRays = fw.rays; TS.res = null; TS.score = null;
+  tMsg(T('t_measured', { n: data.length, s: TS.shots.length, g: TS.geos.length }));
+  tomoDraw();
+}
+function tMsg(x, bad) { $('tMsg').textContent = x; $('tMsg').className = bad ? 'msg bad' : 'msg'; }
+function tomoInvert() {
+  if (TS.running) return;
+  if (!TS.data.length) { tMsg(T('t_need_data'), true); return; }
+  const g = TS.g, ch = g.W / TS.cells, c = { nx: TS.cells, nz: Math.max(2, Math.ceil(g.D / ch)), h: ch };
+  const surfaceLike = TS.data.every(d => Math.abs(d.sz - surfaceAt(d.sx)) < 2 * g.h && Math.abs(d.rz - surfaceAt(d.rx)) < 2 * g.h);
+  let v0, k = 0;
+  if (surfaceLike) { const b = TOMO.gradientStart(TS.data); v0 = b.v0; k = b.k; }
+  else { v0 = TS.data.reduce((a, d) => a + Math.hypot(d.rx - d.sx, d.rz - d.sz) / d.t, 0) / TS.data.length; }
+  const mErr = TS.data.reduce((a, d) => a + (d.err || 0), 0) / TS.data.length || 1e-3;
+  const it = TOMO.inverter({ g, mask: g.mask, data: TS.data, c, v0, k, surface: surfaceLike ? surfaceAt : null, iters: 6, smooth: SMOOTH[TS.smoothIdx], err: mErr });
+  TS.running = true; $('tInvert').disabled = true; $('tMeasure').disabled = true;
+  const [, tun, f] = tu();
+  const loop = () => {
+    let r; try { r = it.next(); } catch (e) { TS.running = false; $('tInvert').disabled = false; $('tMeasure').disabled = false; tMsg(String(e.message || e), true); return; }
+    if (!r.done) { TS.res = Object.assign({ c, partial: true }, r.value); tMsg(T('t_running', { it: r.value.it + 1, rms: (r.value.rms * f).toPrecision(3), tu: tun })); tomoDraw(); setTimeout(loop, 0); return; }
+    TS.res = Object.assign({ c }, r.value); TS.running = false; $('tInvert').disabled = false; $('tMeasure').disabled = TS.field;
+    const rms = r.value.hist[r.value.hist.length - 1];
+    let msg = T('t_done', { rms: (rms * f).toPrecision(3), tu: tun, noise: (mErr * f).toPrecision(2) });
+    if (!TS.field) { TS.score = tomoScore(); msg += ' ' + T('t_score', { err: TS.score.toFixed(0) }); }
+    tMsg(msg); tomoDraw();
+  };
+  setTimeout(loop, 0);
+}
+function tomoScore() { // mean |v_image − v_true| / v_true on cells crossed by rays
+  const g = TS.g, { c, vel, cover } = TS.res, sum = new Float64Array(c.nx * c.nz), cnt = new Float64Array(c.nx * c.nz);
+  for (let j = 0; j < g.nz; j++) for (let i = 0; i < g.nx; i++) { const k = i + j * g.nx; if (!g.mask[k]) continue;
+    const q = Math.min(c.nx - 1, Math.floor((i + 0.5) * g.h / c.h)) + Math.min(c.nz - 1, Math.floor((j + 0.5) * g.h / c.h)) * c.nx; sum[q] += 1 / g.s[k]; cnt[q]++; }
+  let e = 0, n = 0; for (let q = 0; q < sum.length; q++) if (cover[q] > 0 && cnt[q] > 0) { const vt = sum[q] / cnt[q]; e += Math.abs(vel[q] - vt) / vt; n++; }
+  return n ? 100 * e / n : 0;
+}
+function tomoTap(mode, x, z, e, c) {
+  if (TS.running) return;
+  if (mode === 'paint') { if (TS.field) return; painting = true; c.setPointerCapture(e.pointerId); tomoPaint(x, z); return; }
+  if (TS.field) return;
+  if (TS.layout === 'line') { const zs = surfaceAt(x); if (Number.isFinite(zs)) z = zs; }
+  const k = Math.floor(x / TS.g.h) + Math.floor(z / TS.g.h) * TS.g.nx; if (!TS.g.mask[k]) return;
+  if (TS.layout !== 'own') { TS.layout = 'own'; $('tLayout').value = 'own'; }
+  (mode === 'rec' ? TS.geos : TS.shots).push([x, z]); tomoChanged();
+}
+function tomoPaint(x, z) {
+  const g = TS.g, m = st.model, v = m.vlo + st.brush * (m.vhi - m.vlo), R = Math.max(1.5, g.nx / 25);
+  const ic = x / g.h - 0.5, jc = z / g.h - 0.5;
+  for (let j = Math.max(0, Math.floor(jc - R)); j <= Math.min(g.nz - 1, Math.ceil(jc + R)); j++)
+    for (let i = Math.max(0, Math.floor(ic - R)); i <= Math.min(g.nx - 1, Math.ceil(ic + R)); i++) {
+      const k = i + j * g.nx; if (g.mask[k] && (i - ic) ** 2 + (j - jc) ** 2 <= R * R) g.s[k] = 1 / v; }
+  tomoDraw();
+}
+// ---- field data: one pick per line
+function parseField(text, units) {
+  const f = units === 'm_ms' ? 1000 : 1, data = [], lines = text.split(/\r?\n/);
+  lines.forEach((l, n) => { const s = l.replace(/#.*/, '').trim(); if (!s) return;
+    const v = s.split(/[\s,;\t]+/).map(Number);
+    if (v.some(x => !Number.isFinite(x)) || !(v.length === 3 || v.length === 5 || v.length === 6)) {
+      if (/[a-zA-Z]/.test(s) && !data.length) return;           // a header line
+      throw new Error(T('t_bad_line', { n: n + 1, text: s.slice(0, 40) })); }
+    const d = v.length === 3 ? { sx: v[0], sz: 0, rx: v[1], rz: 0, t: v[2] } : { sx: v[0], sz: v[1], rx: v[2], rz: v[3], t: v[4], err: v[5] };
+    for (const k of ['sx', 'sz', 'rx', 'rz', 't', 'err']) if (d[k] !== undefined) d[k] /= f;
+    if (d.t > 0) data.push(d); });
+  return data;
+}
+function useField() {
+  let data; try { data = parseField($('tPaste').value, $('tUnits').value); } catch (e) { tMsg(e.message, true); return; }
+  if (data.length < 3) { tMsg(T('t_need_data'), true); return; }
+  const xs = data.flatMap(d => [d.sx, d.rx]), zs = data.flatMap(d => [d.sz, d.rz]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), span = Math.max(x1 - x0, 1e-6), pad = 0.03 * span;
+  data.forEach(d => { d.sx += pad - x0; d.rx += pad - x0; d.sz = Math.max(d.sz, 0); d.rz = Math.max(d.rz, 0); });
+  const W = span + 2 * pad, D = Math.max(0.4 * W, 1.3 * Math.max(...zs, 0)), nx = 90, h = W / nx, nz = Math.max(10, Math.round(D / h));
+  const app = data.map(d => Math.hypot(d.rx - d.sx, d.rz - d.sz) / d.t).filter(v => v > 0).sort((a, b) => a - b);
+  const vlo = app[0] * 0.7, vhi = app[app.length - 1] * 2;
+  TS.field = true; TS.units = $('tUnits').value;
+  TS.g = { nx, nz, h: W / nx, s: new Float64Array(nx * nz).fill(1 / app[app.length >> 1]), mask: new Uint8Array(nx * nz).fill(1), W, D: nz * h };
+  const key = p => p[0].toFixed(9) + ',' + p[1].toFixed(9), uniq = a => [...new Map(a.map(p => [key(p), p])).values()];
+  TS.shots = uniq(data.map(d => [d.sx, d.sz])); TS.geos = uniq(data.map(d => [d.rx, d.rz]));
+  TS.data = data; TS.res = null; TS.trueRays = null; TS.layout = 'own'; $('tLayout').value = 'own';
+  st.model = { name: 'field', nx: 2, nz: 2, W, D: TS.g.D, v: new Float64Array(4).fill(1), vlo: +vlo.toPrecision(2), vhi: +vhi.toPrecision(2), src: [0, 0], recs: [], edges: 'open' };
+  $('vlo').textContent = st.model.vlo; $('vhi').textContent = st.model.vhi; $('tMeasure').disabled = true;
+  tMsg(T('t_field_ok', { n: data.length, s: TS.shots.length, g: TS.geos.length }));
+  sizeCanvases(); tomoDraw();
+}
+function copyData() {
+  const [xu, tun, f] = tu();
+  if (!TS.data.length) { tMsg(T('t_need_data'), true); return; }
+  const txt = `# x_shot (${xu}), z_shot (${xu}), x_geophone (${xu}), z_geophone (${xu}), time (${tun})\n` +
+    TS.data.map(d => [d.sx, d.sz, d.rx, d.rz, d.t].map(v => +(v * f).toPrecision(6)).join(', ')).join('\n');
+  $('tPaste').value = txt; $('tUnits').value = f === 1000 ? 'm_ms' : 'km_s';
+  try { navigator.clipboard.writeText(txt).then(() => tMsg(T('t_copied')), () => { $('tPasteBox').hidden = false; tMsg(T('t_copy_here')); }); }
+  catch (e) { $('tPasteBox').hidden = false; tMsg(T('t_copy_here')); }
+}
+// ---- drawing
+// tomography colours: blue = slow, red = fast (also water stays visible)
+const TCOL = [[44, 62, 158], [61, 143, 214], [127, 209, 165], [242, 209, 74], [217, 69, 43]];
+function tomoColor(t) { const x = t * (TCOL.length - 1), i = Math.min(TCOL.length - 2, Math.floor(x)), w = x - i;
+  return [0, 1, 2].map(c => TCOL[i][c] + w * (TCOL[i + 1][c] - TCOL[i][c])); }
+function tomoDraw() {
+  const g = TS.g; if (!g || st.eq !== 'tomo') return;
+  const m = st.model, span = (m.vhi - m.vlo) || 1, gray = v => tomoColor(Math.min(1, Math.max(0, (v - m.vlo) / span)));
+  // one ImageData + offscreen canvas per panel: Safari (iOS) may copy a canvas lazily, so a shared buffer
+  // reused for the second panel could show up in the first one too (truth looking like the image)
+  const put = (canvas, fill) => { const img = new ImageData(g.nx, g.nz), cv = document.createElement('canvas'); cv.width = g.nx; cv.height = g.nz;
+    for (let k = 0; k < g.nx * g.nz; k++) { const [r, gg, b] = fill(k); img.data.set([r, gg, b, 255], 4 * k); }
+    cv.getContext('2d').putImageData(img, 0, 0); const x = canvas.getContext('2d'); x.imageSmoothingEnabled = false; x.clearRect(0, 0, canvas.width, canvas.height); x.drawImage(cv, 0, 0, canvas.width, canvas.height); return x; };
+  const sky = [221, 232, 255];
+  // left: truth (or a curtain), right: image
+  let L;
+  if (TS.field) { L = put(cvs.OPT, k => [246, 246, 244]); }
+  else if (TS.reveal) L = put(cvs.OPT, k => g.mask[k] ? gray(1 / g.s[k]) : sky);
+  else { L = put(cvs.OPT, k => g.mask[k] ? ((((k % g.nx) >> 2) + ((k / g.nx | 0) >> 2)) % 2 ? [200, 200, 204] : [186, 186, 192]) : sky);
+    L.fillStyle = 'rgba(22,24,29,.55)'; L.font = `800 ${Math.round(cvs.OPT.height / 4)}px "Red Hat Display",sans-serif`; L.textAlign = 'center'; L.textBaseline = 'middle'; L.fillText('?', cvs.OPT.width / 2, cvs.OPT.height / 2); }
+  let Rx;
+  if (TS.res) {
+    const { c, vel, cover } = TS.res, sf = TOMO.fineSlowness(g, c, vel, g.mask);
+    Rx = put(cvs.CONV, k => { if (!g.mask[k]) return sky; const i = k % g.nx, j = k / g.nx | 0;
+      const q = Math.min(c.nx - 1, Math.floor((i + 0.5) * g.h / c.h)) + Math.min(c.nz - 1, Math.floor((j + 0.5) * g.h / c.h)) * c.nx;
+      const [r, gg, b] = gray(1 / sf[k]); return cover[q] > 0 ? [r, gg, b] : [r + (255 - r) * 0.65, gg + (255 - gg) * 0.65, b + (255 - b) * 0.65]; });
+  } else { Rx = put(cvs.CONV, k => g.mask[k] ? [236, 237, 240] : sky);
+    Rx.fillStyle = 'rgba(22,24,29,.55)'; Rx.font = `600 ${Math.round(15 * (devicePixelRatio || 1))}px "Red Hat Text",sans-serif`; Rx.textAlign = 'center';
+    Rx.fillText(T(TS.data.length ? 't_hint_invert' : 't_hint_measure'), cvs.CONV.width / 2, cvs.CONV.height / 2); Rx.textAlign = 'start'; }
+  const kx = cvs.OPT.width / g.W, dpr = devicePixelRatio || 1;
+  const rays = (ctx, R, col) => { if (!R) return; ctx.strokeStyle = col; ctx.lineWidth = 0.8 * dpr; ctx.globalAlpha = 0.45;
+    for (const pts of R) { ctx.beginPath(); pts.forEach(([x, z], i) => i ? ctx.lineTo(x * kx, z * kx) : ctx.moveTo(x * kx, z * kx)); ctx.stroke(); } ctx.globalAlpha = 1; };
+  if (TS.rays || TS.field) { rays(L, TS.res ? TS.res.rays : TS.trueRays, '#1f4fe0'); }
+  if (TS.rays && TS.res) rays(Rx, TS.res.rays, '#1f4fe0');
+  for (const ctx of [L, Rx]) tomoMarks(ctx, kx);
+  tomoPlot();
+}
+function tomoMarks(g, k) {
+  const dpr = devicePixelRatio || 1, sz = 7 * dpr; g.lineWidth = 1.2 * dpr; g.strokeStyle = '#111';
+  TS.geos.forEach(([x, z]) => { const X = x * k, Z = z * k; g.beginPath(); g.moveTo(X - sz * .7, Z - sz * .9); g.lineTo(X + sz * .7, Z - sz * .9); g.lineTo(X, Z + sz * .3); g.closePath(); g.fillStyle = '#2bbd4e'; g.fill(); g.stroke(); });
+  TS.shots.forEach(([x, z], s) => { const X = x * k, Z = z * k; g.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? sz * .45 : sz * 1.1, a = -Math.PI / 2 + i * Math.PI / 5; g.lineTo(X + r * Math.cos(a), Z + r * Math.sin(a)); }
+    g.closePath(); g.fillStyle = SHOTCOL[s % SHOTCOL.length]; g.fill(); g.stroke(); });
+}
+function tomoPlot() {
+  const c = $('seis'), g = c.getContext('2d'), W = c.width, H = c.height, dpr = devicePixelRatio || 1;
+  g.clearRect(0, 0, W, H); g.font = `${12 * dpr}px "Red Hat Text",sans-serif`; g.fillStyle = '#5b616b';
+  if (!TS.data.length) { g.fillText(T('t_plot_empty'), 14 * dpr, 24 * dpr); return; }
+  const [xu, tun, f] = tu(), line = TS.data.every(d => d.rz < 0.15 * TS.g.D);
+  const gx = d => line ? d.rx : TS.geos.findIndex(p => Math.abs(p[0] - d.rx) + Math.abs(p[1] - d.rz) < 1e-9) + 1;
+  const xs = TS.data.map(gx), x0 = Math.min(...xs), x1 = Math.max(...xs), tmax = Math.max(...TS.data.map(d => d.t)) * 1.08;
+  const left = 46 * dpr, bot = 24 * dpr, top = 10 * dpr, X = v => left + (v - x0) / ((x1 - x0) || 1) * (W - left - 14 * dpr), Y = v => H - bot - v / tmax * (H - bot - top);
+  g.textAlign = 'center'; g.fillText(line ? T('t_axis_pos', { u: xu }) : T('t_axis_idx'), W / 2, H - 5 * dpr);
+  g.save(); g.translate(12 * dpr, H / 2); g.rotate(-Math.PI / 2); g.fillText(T('t_axis_t', { u: tun }), 0, 0); g.restore(); g.textAlign = 'right';
+  for (let k = 0; k <= 4; k++) { const v = tmax * k / 4; g.fillText(+(v * f).toPrecision(2), left - 4 * dpr, Y(v) + 4 * dpr); }
+  g.textAlign = 'start';
+  const shotKey = d => d.sx + ',' + d.sz, keys = [...new Set(TS.data.map(shotKey))];
+  keys.forEach((key, s) => {
+    const col = SHOTCOL[s % SHOTCOL.length], idx = TS.data.map((d, n) => [d, n]).filter(([d]) => shotKey(d) === key).sort((a, b) => gx(a[0]) - gx(b[0]));
+    g.fillStyle = col; for (const [d] of idx) { g.beginPath(); g.arc(X(gx(d)), Y(d.t), 2.6 * dpr, 0, 7); g.fill(); }
+    if (TS.res && TS.res.pred) { g.strokeStyle = col; g.lineWidth = 1.4 * dpr; g.beginPath(); idx.forEach(([d, n], i) => { const p = TS.res.pred[n]; if (Number.isFinite(p) && p < 1e20) (i ? g.lineTo : g.moveTo).call(g, X(gx(d)), Y(p)); }); g.stroke(); }
+  });
+}
+// ---- controls
+$('tLayout').onchange = e => { TS.layout = e.target.value; if (TS.layout !== 'own') tomoLayout(); else { TS.shots = []; TS.geos = []; } tomoChanged(); };
+const tRange = (id, out, set) => { $(id).oninput = e => { set(+e.target.value); $(out).textContent = e.target.value; }; $(out).textContent = $(id).value; };
+tRange('tS', 'otS', v => { TS.nS = v; if (!TS.field && TS.layout !== 'own') { tomoLayout(); tomoChanged(); } });
+tRange('tG', 'otG', v => { TS.nG = v; if (!TS.field && TS.layout !== 'own') { tomoLayout(); tomoChanged(); } });
+tRange('tN', 'otN', v => { TS.noise = v; });
+$('tSm').oninput = e => { TS.smoothIdx = +e.target.value; $('otSm').textContent = SMOOTH[TS.smoothIdx]; }; $('otSm').textContent = SMOOTH[TS.smoothIdx];
+tRange('tC', 'otC', v => { TS.cells = v; });
+$('tMeasure').onclick = tomoMeasure; $('tInvert').onclick = tomoInvert;
+$('tReveal').onclick = () => { TS.reveal = !TS.reveal; labels(); tomoDraw(); };
+$('tRays').onclick = () => { TS.rays = !TS.rays; labels(); tomoDraw(); };
+$('tPasteBtn').onclick = () => { $('tPasteBox').hidden = !$('tPasteBox').hidden; };
+$('tUse').onclick = useField; $('tCopy').onclick = copyData;
+
+// ---------- 1-D Earth: global SH seismograms and neutrinos
+const G1 = { planet: null, E: null, E0: null, key: 'vs', width: 300, T: 50, Tw: 5400, op: 'OPT3', ppw: 4, depth: 100, gain: 0, kind: 'disp', shape: 'smooth', last: null, zt: null, za: 1, zsel: null, other: false, ref: true, tt: true,
+  res: null, resOther: null, resRef: null, refKey: '', TT: null, sel: 60, nu: null, nuRef: null, nuRefKey: '', nuSel: 0, Er: [1, 100], drag: false, busy: false, timer: 0 };
+const DISTS = Array.from({ length: 89 }, (_, i) => 2 + 2 * i);
+const g1Msg = x => { $('gMsg').textContent = x; };
+function g1Enter() {
+  const pl = $('gPlanet').value;
+  if (G1.planet !== pl || !G1.E) { G1.planet = pl; G1.E0 = E1D.fromZones(PLANETS[pl], pl); G1.E = E1D.clone(G1.E0); G1.undo = []; G1.res = G1.resRef = G1.nu = G1.nuRef = null; G1.refKey = G1.nuRefKey = ''; }
+  g1Compute();
+}
+function g1Compute() {
+  clearTimeout(G1.timer); g1Msg(T('g_computing')); g1Draw();
+  G1.timer = setTimeout(() => {
+    const t0 = performance.now();
+    if (st.eq === 'globe') {
+      const o = { tmin: G1.T, Tw: G1.Tw, Nt: 900, ppw: G1.ppw, depth: G1.depth, dists: DISTS, kind: G1.kind };
+      G1.res = E1D.sh(G1.E, Object.assign({ scheme: G1.op }, o));
+      G1.resOther = G1.other ? E1D.sh(G1.E, Object.assign({ scheme: G1.op === 'OPT3' ? 'CONV3' : 'OPT3' }, o)) : null;
+      const rk = [G1.planet, G1.T, G1.Tw, G1.ppw, G1.depth, G1.op].join();
+      if (G1.ref && G1.refKey !== rk) { G1.resRef = E1D.sh(G1.E0, Object.assign({ scheme: G1.op }, o)); G1.refKey = rk; }
+      G1.TT = E1D.travelTimes(G1.E, G1.depth);
+      g1Msg(T('g_done', { n: DISTS.length, s: ((performance.now() - t0) / 1000).toFixed(1) }));
+    } else {
+      G1.nu = E1D.nuCounts(G1.E, { Emin: G1.Er[0], Emax: G1.Er[1] });
+      const rk = [G1.planet, G1.Er].join();
+      if (G1.nuRefKey !== rk) { G1.nuRef = E1D.nuCounts(G1.E0, { Emin: G1.Er[0], Emax: G1.Er[1] }); G1.nuRefKey = rk; }
+      g1Msg(T('n_done', { s: ((performance.now() - t0) / 1000).toFixed(1) }));
+    }
+    g1Draw();
+  }, 30);
+}
+function g1Changed() { g1Compute(); }
+// --- left: the profile
+const PCOL = { vp: '#1f4fe0', vs: '#d4231a', rho: '#0a8f5a' };
+function g1Axes(c) { const dpr = devicePixelRatio || 1; return { dpr, L: 44 * dpr, Rm: 10 * dpr, Tm: 26 * dpr, B: 26 * dpr, W: c.width, H: c.height }; }
+function g1Xmax() { let m = 0; for (const k of ['vp', 'rho']) for (const v of G1.E0[k]) m = Math.max(m, v); return Math.ceil(m * 1.1); }
+function drawProfile() {
+  const c = cvs.OPT, g = c.getContext('2d'), A = g1Axes(c), E = G1.E, E0 = G1.E0, xmax = g1Xmax();
+  const X = v => A.L + v / xmax * (A.W - A.L - A.Rm), Y = d => A.Tm + d / E.R * (A.H - A.Tm - A.B);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, A.W, A.H); g.font = `${11 * A.dpr}px "Red Hat Text",sans-serif`; g.fillStyle = '#5b616b'; g.strokeStyle = '#e3e5e9'; g.lineWidth = 1;
+  const step = E.R > 4000 ? 1000 : 500;
+  for (let d = 0; d <= E.R; d += step) { g.beginPath(); g.moveTo(A.L, Y(d)); g.lineTo(A.W - A.Rm, Y(d)); g.stroke(); g.textAlign = 'right'; g.fillText(d, A.L - 4 * A.dpr, Y(d) + 4 * A.dpr); }
+  for (let v = 0; v <= xmax; v += 2) { g.textAlign = 'center'; g.fillText(v, X(v), A.H - 8 * A.dpr); }
+  g.save(); g.translate(11 * A.dpr, (A.Tm + A.H - A.B) / 2); g.rotate(-Math.PI / 2); g.textAlign = 'center'; g.fillText(T('g_depth_axis'), 0, 0); g.restore();
+  const cmb = E1D.cmb(E); if (cmb > 0) { g.setLineDash([4 * A.dpr, 4 * A.dpr]); g.strokeStyle = '#8a8f98'; g.beginPath(); g.moveTo(A.L, Y(E.R - cmb)); g.lineTo(A.W - A.Rm, Y(E.R - cmb)); g.stroke(); g.setLineDash([]); }
+  for (const k of ['vp', 'vs', 'rho']) {
+    for (const [P, dash, lw] of [[E0, [3, 3], 1], [E, [], k === G1.key ? 3 : 1.6]]) {
+      g.strokeStyle = PCOL[k]; g.lineWidth = lw * A.dpr; g.setLineDash(dash.map(x => x * A.dpr)); g.globalAlpha = P === E0 ? 0.45 : 1; g.beginPath();
+      for (let i = P.r.length - 1, f = true; i >= 0; i -= 2) { const x = X(P[k][i]), y = Y(P.R - P.r[i]); f ? g.moveTo(x, y) : g.lineTo(x, y); f = false; }
+      g.stroke();
+    }
+  }
+  g.setLineDash([]); g.globalAlpha = 1; g.font = `600 ${12 * A.dpr}px "Red Hat Text",sans-serif`; g.textAlign = 'start';
+  [['vp', 'Vp (km/s)'], ['vs', 'Vs (km/s)'], ['rho', 'ρ (g/cm³)']].forEach(([k, lab], i) => { g.fillStyle = PCOL[k]; g.fillText(lab, A.L + i * 90 * A.dpr, 16 * A.dpr); });
+}
+// --- right (globe): record section
+// one scale per distance (from the original model when shown, so edits and the other operator are compared raw)
+function g1Scale(j) { const R = (G1.ref && G1.resRef) || G1.res; let m = 0; for (const v of R.traces[j]) m = Math.max(m, Math.abs(v)); return m || 1; }
+function drawSection() {
+  const c = cvs.CONV, g = c.getContext('2d'), A = g1Axes(c);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, A.W, A.H);
+  if (!G1.res) return;
+  const r = G1.res, Tmax = G1.Tw, X = t => A.L + t / Tmax * (A.W - A.L - A.Rm), Y = d => A.Tm + d / 180 * (A.H - A.Tm - A.B);
+  g.font = `${11 * A.dpr}px "Red Hat Text",sans-serif`; g.fillStyle = '#5b616b';
+  for (let d = 0; d <= 180; d += 30) { g.textAlign = 'right'; g.fillText(d + '°', A.L - 4 * A.dpr, Y(d) + 4 * A.dpr); }
+  for (let m = 0; m <= Tmax / 60; m += 10) { g.textAlign = 'center'; g.fillText(m, X(m * 60), A.H - 8 * A.dpr); }
+  g.textAlign = 'start'; g.fillText(T('g_time_axis'), A.L, A.Tm - 8 * A.dpr);
+  const sp = Y(2) - Y(0);
+  const plot = (R, col, lw) => { g.strokeStyle = col; g.lineWidth = lw * A.dpr; R.traces.forEach((y, j) => { const y0 = Y(DISTS[j]), amp = 1.4 * 10 ** G1.gain / g1Scale(j); g.beginPath();
+    for (let n = 0; n < y.length; n++) { const xx = X(n * R.dt), yy = y0 - Math.max(-4, Math.min(4, y[n] * amp)) * sp; n ? g.lineTo(xx, yy) : g.moveTo(xx, yy); } g.stroke(); }); };
+  if (G1.ref && G1.resRef) plot(G1.resRef, '#b9bdc4', 1);
+  if (G1.resOther) plot(G1.resOther, '#d4231a', 0.9);
+  plot(r, '#16181d', 0.9);
+  if (G1.tt && G1.TT) {
+    const cols = { S: '#e08a00', ScS: '#8e3ccb', SS: '#0a8f5a', SSS: '#00838f', sS: '#c2185b', ScS2: '#6d4c41', Love: '#1f4fe0' };
+    for (const ph of G1.TT) { g.strokeStyle = cols[ph.name] || '#888'; g.lineWidth = 1.6 * A.dpr; g.globalAlpha = 0.85; g.beginPath(); let f = true, last = null;
+      for (const [d, tt] of ph.pts) { if (tt > Tmax) { f = true; continue; } const x = X(tt), y = Y(d); f ? g.moveTo(x, y) : g.lineTo(x, y); f = false; last = [x, y]; }
+      g.stroke(); g.globalAlpha = 1; if (last) { g.fillStyle = cols[ph.name] || '#888'; g.font = `600 ${11 * A.dpr}px "Red Hat Text",sans-serif`; g.fillText(ph.name, last[0] + 3 * A.dpr, last[1]); } }
+  }
+  g.strokeStyle = '#1f4fe0'; g.lineWidth = 1.5 * A.dpr; g.strokeRect(A.L - 2, Y(G1.sel) - 4 * A.dpr, A.W - A.L - A.Rm + 4, 8 * A.dpr);
+}
+// paper: the selected distance, with zoom (G1.zt = [t0, t1] in s, null = whole window; G1.za = extra amplitude factor)
+function g1TraceGeom() { const c = $('seis'), dpr = devicePixelRatio || 1, W = c.width, H = c.height, L = 40 * dpr, B = 22 * dpr, Rm = 24 * dpr;
+  const [t0, t1] = G1.zt || [0, G1.Tw]; return { c, dpr, W, H, L, B, Rm, t0, t1, X: t => L + (t - t0) / (t1 - t0) * (W - L - Rm), tAt: x => t0 + (x - L) / (W - L - Rm) * (t1 - t0) }; }
+function g1SetZoom(t0, t1) {                     // clamp to [0, Tw], at least 30 s wide
+  const Tw = G1.Tw; let w = Math.max(30, Math.min(Tw, t1 - t0)); if (w >= Tw - 1e-6) { G1.zt = null; drawTrace(); return; }
+  t0 = Math.max(0, Math.min(Tw - w, t0)); G1.zt = [t0, t0 + w]; drawTrace(); }
+function g1Zoom(f, tc) { const [t0, t1] = G1.zt || [0, G1.Tw]; if (tc === undefined) tc = (t0 + t1) / 2; g1SetZoom(tc - (tc - t0) * f, tc + (t1 - tc) * f); }
+function drawTrace() {
+  const { c, dpr, W, H, L, B, t0, t1, X } = g1TraceGeom(), g = c.getContext('2d'); g.clearRect(0, 0, W, H);
+  if (!G1.res) return;
+  if (G1.zt && G1.zt[1] > G1.Tw) G1.zt = null;
+  const j = Math.max(0, Math.min(DISTS.length - 1, Math.round((G1.sel - 2) / 2))), d = DISTS[j];
+  // one factor for all curves (raw amplitudes kept): the largest value inside the visible window, × gain × zoom
+  const R0 = (G1.ref && G1.resRef) || G1.res, q0 = Math.max(0, Math.floor(t0 / R0.dt)), q1 = Math.min(R0.traces[j].length - 1, Math.ceil(t1 / R0.dt));
+  let m = 0; for (let q = q0; q <= q1; q++) m = Math.max(m, Math.abs(R0.traces[j][q]));
+  const sc = 0.42 * (H - B) / (m || 1) * 10 ** G1.gain * G1.za, y0 = (H - B) / 2;
+  g.font = `${12 * dpr}px "Red Hat Text",sans-serif`; g.fillStyle = '#5b616b';
+  { const room = W - L - ($('zbar').offsetWidth + 16) * dpr, t1_ = T('g_paper', { d }) + ' · ' + T('g_' + G1.kind), t2_ = t1_ + '  ·  ' + T('z_hint');
+    let txt = !G1.zt && g.measureText(t2_).width <= room ? t2_ : t1_;
+    while (txt.length > 8 && g.measureText(txt).width > room) txt = txt.slice(0, -2);
+    g.fillText(txt === t1_ || txt === t2_ ? txt : txt + '…', L, 14 * dpr); }
+  // ticks: pick a step giving ~6–10 labels
+  const span = t1 - t0, steps = [10, 20, 30, 60, 120, 300, 600, 1200]; let st_ = steps.find(s_ => span / s_ <= 10) || 1200;
+  g.textAlign = 'center'; g.strokeStyle = '#eceef1'; g.lineWidth = 1;
+  for (let t = Math.ceil(t0 / st_) * st_; t <= t1 + 1e-6; t += st_) {
+    const lab = st_ >= 60 ? (t / 60) + ' min' : (t % 60 === 0 ? (t / 60) + ' min' : Math.floor(t / 60) + ':' + String(Math.round(t % 60)).padStart(2, '0'));
+    g.fillText(lab, X(t), H - 6 * dpr); g.beginPath(); g.moveTo(X(t), 18 * dpr); g.lineTo(X(t), H - B); g.stroke(); }
+  g.textAlign = 'start';
+  g.save(); g.beginPath(); g.rect(L, 0, W - L, H - B); g.clip();
+  if (G1.tt && G1.TT) for (const ph of G1.TT) { let best = null; for (let i = 1; i < ph.pts.length; i++) { const [d0, ta] = ph.pts[i - 1], [d1, tb] = ph.pts[i]; if ((d0 - d) * (d1 - d) <= 0 && d0 !== d1) { const tt = ta + (tb - ta) * (d - d0) / (d1 - d0); if (best === null || tt < best) best = tt; } }
+    if (best !== null && best >= t0 && best <= t1) { g.strokeStyle = '#c9ccd2'; g.beginPath(); g.moveTo(X(best), 18 * dpr); g.lineTo(X(best), H - B); g.stroke(); g.fillStyle = '#5b616b'; g.fillText(ph.name, X(best) + 2 * dpr, 28 * dpr); } }
+  const plot = (R, col) => { if (!R) return; const y = R.traces[j], a = Math.max(0, Math.floor(t0 / R.dt) - 1), b = Math.min(y.length - 1, Math.ceil(t1 / R.dt) + 1);
+    g.strokeStyle = col; g.lineWidth = 1.3 * dpr; g.beginPath();
+    for (let n = a; n <= b; n++) { const xx = X(n * R.dt), yy = y0 - y[n] * sc; n > a ? g.lineTo(xx, yy) : g.moveTo(xx, yy); } g.stroke(); };
+  if (G1.ref) plot(G1.resRef, '#b9bdc4'); if (G1.resOther) plot(G1.resOther, '#d4231a'); plot(G1.res, '#16181d');
+  if (G1.zsel) { const [a, b] = G1.zsel; g.fillStyle = 'rgba(31,79,224,.12)'; g.fillRect(Math.min(a, b), 0, Math.abs(b - a), H - B); }
+  g.restore();
+}
+// zoom gestures on the paper: drag = zoom to that span, wheel / pinch = zoom around the pointer, double-click = whole trace
+{ const c = $('seis'), ptr = new Map(); let pinch0 = null, down = null;
+  const px = e => (e.clientX - c.getBoundingClientRect().left) * (devicePixelRatio || 1);
+  const on = () => st.eq === 'globe' && G1.res;
+  c.addEventListener('pointerdown', e => { if (!on()) return; c.setPointerCapture(e.pointerId); ptr.set(e.pointerId, px(e));
+    if (ptr.size === 2) { const [a, b] = [...ptr.values()], G = g1TraceGeom(); pinch0 = { d: Math.abs(b - a) || 1, z: [G.t0, G.t1], tc: G.tAt((a + b) / 2) }; down = null; G1.zsel = null; }
+    else down = px(e); });
+  c.addEventListener('pointermove', e => { if (!on() || !ptr.has(e.pointerId)) return; ptr.set(e.pointerId, px(e));
+    if (pinch0 && ptr.size === 2) { const [a, b] = [...ptr.values()], f = pinch0.d / (Math.abs(b - a) || 1), [z0, z1] = pinch0.z;
+      g1SetZoom(pinch0.tc - (pinch0.tc - z0) * f, pinch0.tc + (z1 - pinch0.tc) * f); return; }
+    if (down !== null) { G1.zsel = [down, px(e)]; drawTrace(); } });
+  const up = e => { if (!ptr.has(e.pointerId)) return; ptr.delete(e.pointerId); if (ptr.size < 2) pinch0 = null;
+    if (down !== null && G1.zsel) { const G = g1TraceGeom(), [a, b] = G1.zsel; G1.zsel = null;
+      if (Math.abs(b - a) > 8 * G.dpr) { const ta = G.tAt(Math.min(a, b)), tb = G.tAt(Math.max(a, b)); g1SetZoom(ta, tb); } else drawTrace(); }
+    down = null; };
+  c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
+  c.addEventListener('wheel', e => { if (!on()) return; e.preventDefault(); const G = g1TraceGeom();
+    if (e.shiftKey) { G1.za *= e.deltaY < 0 ? 1.25 : 0.8; drawTrace(); return; }
+    g1Zoom(e.deltaY < 0 ? 0.8 : 1.25, G.tAt(px(e))); }, { passive: false });
+  c.addEventListener('dblclick', () => { if (!on()) return; G1.zt = null; G1.za = 1; drawTrace(); });
+  c.style.touchAction = 'none';
+  $('zIn').onclick = () => g1Zoom(0.5); $('zOut').onclick = () => g1Zoom(2);
+  $('zAmpUp').onclick = () => { G1.za *= 1.5; drawTrace(); }; $('zAmpDn').onclick = () => { G1.za /= 1.5; drawTrace(); };
+  $('zFit').onclick = () => { G1.zt = null; G1.za = 1; drawTrace(); };
+}
+// --- right (nu): perfect-detector counts per direction
+const NUCOL = ['#1f4fe0', '#e08a00', '#8e3ccb'];
+function drawNu() {
+  const c = cvs.CONV, g = c.getContext('2d'), A = g1Axes(c); g.fillStyle = '#fff'; g.fillRect(0, 0, A.W, A.H);
+  if (!G1.nu) return;
+  const { counts, ref, nb } = G1.nu, base = G1.nuRef, ymax = Math.max(...ref[1]) * 1.15;
+  const X = cz => A.L + (cz + 1) / 2 * (A.W - A.L - A.Rm), Y = v => A.H - A.B - v / ymax * (A.H - A.B - A.Tm);
+  const rc = E1D.cmb(G1.E), czCore = rc > 0 ? -Math.sqrt(1 - (rc / G1.E.R) ** 2) : -1;
+  g.fillStyle = 'rgba(224,138,0,.10)'; g.fillRect(X(-1), A.Tm, X(czCore) - X(-1), A.H - A.B - A.Tm);
+  g.font = `${11 * A.dpr}px "Red Hat Text",sans-serif`; g.fillStyle = '#8a6a00'; g.fillText(T('n_core'), X(-1) + 4 * A.dpr, A.Tm + 12 * A.dpr);
+  const bw = (X(1) - X(-1)) / nb;
+  for (let b = 0; b < nb; b++) for (let f = 0; f < 3; f++) {
+    const x0 = X(-1) + b * bw + bw * (0.12 + 0.26 * f), w = bw * 0.24;
+    g.fillStyle = NUCOL[f]; g.globalAlpha = b === G1.nuSel ? 1 : 0.8; g.fillRect(x0, Y(counts[f][b]), w, Y(0) - Y(counts[f][b])); g.globalAlpha = 1;
+    g.strokeStyle = '#16181d'; g.setLineDash([3 * A.dpr, 2 * A.dpr]); g.lineWidth = 1; g.strokeRect(x0, Y(ref[f][b]), w, Y(0) - Y(ref[f][b])); g.setLineDash([]);
+    if (base) { g.strokeStyle = '#16181d'; g.lineWidth = 2 * A.dpr; g.beginPath(); g.moveTo(x0, Y(base.counts[f][b])); g.lineTo(x0 + w, Y(base.counts[f][b])); g.stroke(); }
+  }
+  g.strokeStyle = '#16181d'; g.lineWidth = 1.5 * A.dpr; g.strokeRect(X(-1) + G1.nuSel * bw, A.Tm, bw, A.H - A.B - A.Tm);
+  g.fillStyle = '#5b616b'; g.font = `${11 * A.dpr}px "Red Hat Text",sans-serif`; g.textAlign = 'center';
+  for (const cz of [-1, -0.5, 0, 0.5, 1]) g.fillText(cz, X(cz), A.H - 8 * A.dpr);
+  g.textAlign = 'start'; [['ν_e', 0], ['ν_μ', 1], ['ν_τ', 2]].forEach(([l, f], i) => { g.fillStyle = NUCOL[f]; g.fillRect(A.L + i * 60 * A.dpr, 6 * A.dpr, 10 * A.dpr, 10 * A.dpr); g.fillStyle = '#16181d'; g.fillText(l, A.L + i * 60 * A.dpr + 14 * A.dpr, 15 * A.dpr); });
+  g.fillStyle = '#5b616b'; g.fillText(T('n_legend'), A.L + 190 * A.dpr, 15 * A.dpr);
+}
+function drawNuPaper() {  // probabilities vs energy for the selected direction
+  const c = $('seis'), g = c.getContext('2d'), W = c.width, H = c.height, dpr = devicePixelRatio || 1; g.clearRect(0, 0, W, H);
+  if (!G1.nu) return;
+  const nb = G1.nu.nb, cz = -1 + (G1.nuSel + 0.5) * 2 / nb, L = 40 * dpr, B = 22 * dpr, [E0, E1] = G1.Er;
+  const X = E => L + Math.log(E / E0) / Math.log(E1 / E0) * (W - L - 10 * dpr), Y = p => H - B - p * (H - B - 20 * dpr);
+  g.font = `${12 * dpr}px "Red Hat Text",sans-serif`; g.fillStyle = '#5b616b'; g.fillText(T('n_paper', { c: cz.toFixed(2) }), L, 14 * dpr);
+  for (const p of [0, 0.5, 1]) { g.textAlign = 'right'; g.fillText(p, L - 4 * dpr, Y(p) + 4 * dpr); }
+  g.textAlign = 'center'; for (const E of [1, 2, 5, 10, 20, 50, 100]) if (E >= E0 && E <= E1) g.fillText(E + ' GeV', X(E), H - 6 * dpr); g.textAlign = 'start';
+  const N = 300, Es = Array.from({ length: N }, (_, i) => E0 * (E1 / E0) ** (i / (N - 1)));
+  for (const [Ea, dash] of [[G1.E0, [4, 3]], [G1.E, []]]) {
+    const P = Es.map(E => E1D.nuProb(Ea, E, cz, E1D.hvac(E)));
+    for (let f = 0; f < 3; f++) { g.strokeStyle = NUCOL[f]; g.lineWidth = (dash.length ? 1 : 2) * dpr; g.setLineDash(dash.map(x => x * dpr)); g.beginPath();
+      P.forEach((p, i) => { const x = X(Es[i]), y = Y(p[1][f]); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); }
+  }
+  g.setLineDash([]);
+}
+function g1Draw() {
+  if (!(st.eq === 'globe' || st.eq === 'nu') || !G1.E) return;
+  drawProfile();
+  if (st.eq === 'globe') { drawSection(); drawTrace(); } else { drawNu(); drawNuPaper(); }
+}
+function g1Tap(e, c) {
+  const r = c.getBoundingClientRect(), A = g1Axes(c), px = (e.clientX - r.left) / r.width * c.width, py = (e.clientY - r.top) / r.height * c.height;
+  if (c === cvs.OPT) { g1Push(); G1.drag = true; G1.last = null; c.setPointerCapture(e.pointerId); g1Drag(e, c); return; }
+  if (st.eq === 'globe') { G1.sel = Math.max(2, Math.min(178, Math.round(((py - A.Tm) / (A.H - A.Tm - A.B) * 180) / 2) * 2)); g1Draw(); }
+  else if (G1.nu) { G1.nuSel = Math.max(0, Math.min(G1.nu.nb - 1, Math.floor((px - A.L) / (A.W - A.L - A.Rm) * G1.nu.nb))); g1Draw(); }
+}
+function g1Drag(e, c) {
+  const r = c.getBoundingClientRect(), A = g1Axes(c), px = (e.clientX - r.left) / r.width * c.width, py = (e.clientY - r.top) / r.height * c.height;
+  const depth = (py - A.Tm) / (A.H - A.Tm - A.B) * G1.E.R, val = (px - A.L) / (A.W - A.L - A.Rm) * g1Xmax();
+  if (depth < 0 || depth > G1.E.R) { G1.last = null; return; }
+  if (G1.last) E1D.stroke(G1.E, G1.key, G1.last[0], G1.last[1], depth, val, G1.width, G1.shape);   // fill the gap since the last event
+  else E1D.edit(G1.E, G1.key, depth, val, G1.width, G1.shape);
+  G1.last = [depth, val]; drawProfile();
+}
+const setKey = k => { G1.key = k; for (const [id, v] of [['gKvs', 'vs'], ['gKvp', 'vp'], ['gKrho', 'rho']]) $(id).setAttribute('aria-pressed', String(v === k)); drawProfile(); };
+$('gKvs').onclick = () => setKey('vs'); $('gKvp').onclick = () => setKey('vp'); $('gKrho').onclick = () => setKey('rho');
+const gR = (id, out, set, fmt = v => v) => { $(id).oninput = e => { set(+e.target.value); $(out).textContent = fmt(+e.target.value); }; $(out).textContent = fmt(+$(id).value); };
+gR('gW', 'ogW', v => { G1.width = v; });
+const g1Push = () => { (G1.undo ||= []).push(E1D.clone(G1.E)); if (G1.undo.length > 30) G1.undo.shift(); };
+$('gUndo').onclick = () => { if (G1.undo && G1.undo.length && G1.E) { G1.E = G1.undo.pop(); drawProfile(); g1Changed(); } };
+const setShape = k => { G1.shape = k; $('gBsm').setAttribute('aria-pressed', String(k === 'smooth')); $('gBsh').setAttribute('aria-pressed', String(k === 'sharp')); };
+$('gBsm').onclick = () => setShape('smooth'); $('gBsh').onclick = () => setShape('sharp');
+$('gRough').onclick = () => { g1Push(); E1D.roughen(G1.E, G1.key, +$('gRamp').value, Math.max(20, G1.width)); drawProfile(); g1Changed(); };
+gR('gP', 'ogP', v => { G1.ppw = v; }); $('gP').onchange = g1Compute;
+gR('gD', 'ogD', v => { G1.depth = v; }); $('gD').onchange = g1Compute;
+gR('gG', 'ogG', v => { G1.gain = v; g1Draw(); }, v => '×' + (10 ** v).toPrecision(2));
+$('gPlanet').onchange = () => g1Enter();
+$('gReset').onclick = () => { g1Push(); G1.E = E1D.clone(G1.E0); g1Compute(); };
+$('gT').onchange = e => { G1.T = +e.target.value; g1Compute(); };
+$('gTw').onchange = e => { G1.Tw = +e.target.value; g1Compute(); };
+$('gOp').onchange = e => { G1.op = e.target.value; g1Compute(); };
+$('gKind').onchange = e => { G1.kind = e.target.value;            // no recompute: only iω factors on the stored spectra
+  for (const r of [G1.res, G1.resOther, G1.resRef]) if (r) r.traces = E1D.toTime(r, G1.kind);
+  g1Draw(); };
+$('gOther').onchange = e => { G1.other = e.target.checked; g1Compute(); };
+$('gRef').onchange = e => { G1.ref = e.target.checked; g1Compute(); };
+$('gTT').onchange = e => { G1.tt = e.target.checked; g1Draw(); };
+$('nE').onchange = e => { G1.Er = e.target.value.split(',').map(Number); g1Compute(); };
+
+// sound: wave-like traces are played as sound waves (playback speed sets the pitch, ×2 per octave);
+// slow ones (heat, bumps) as a melody whose pitch follows the value (two octaves of range)
+let actx = null;
+$('listen').onclick = () => {
+  const s = sim;
+  if (!s.recs.length) { $('info').textContent = T('snd_first'); return; }
+  const k = s.recs.length - 1, a = s.F.OPT.tr[k], b = s.F.CONV.tr[k];
+  if (a.length < 10) { $('info').textContent = T('snd_wait'); return; }
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const Fs = actx.sampleRate, o2 = 2 ** st.oct;
+    let m = 1e-30; for (const v of a) m = Math.max(m, Math.abs(v)); for (const v of b) m = Math.max(m, Math.abs(v));
+    let A, B;
+    if (s.f0 > 0) {
+      const fdt = s.f0 * s.dt, R = Math.min(800 / fdt, Math.max(150 / fdt, a.length / 2)) * o2;
+      const rs = x => { const n = Math.min(20 * Fs, Math.max(2, Math.round(x.length * Fs / R))), y = new Float32Array(n);
+        for (let i = 0; i < n; i++) { const p = i * (x.length - 1) / (n - 1), i0 = Math.floor(p), w = p - i0; y[i] = 0.8 / m * (i0 >= x.length - 1 ? x[x.length - 1] : (1 - w) * x[i0] + w * x[i0 + 1]); } return y; };
+      A = rs(a); B = rs(b);
+    } else {
+      const dur = 3, f0 = 220 * o2;
+      const mel = x => { const n = Math.round(dur * Fs), y = new Float32Array(n); let ph = 0;
+        for (let i = 0; i < n; i++) { const p = i * (x.length - 1) / (n - 1), i0 = Math.floor(p), w = p - i0;
+          const v = Math.abs(i0 >= x.length - 1 ? x[x.length - 1] : (1 - w) * x[i0] + w * x[i0 + 1]) / m;
+          ph += 2 * Math.PI * f0 * 2 ** (2 * v) / Fs; const env = Math.min(1, i / 2000, (n - i) / 2000);
+          y[i] = env * (0.15 + 0.5 * v) * Math.sin(ph); } return y; };
+      A = mel(a); B = mel(b);
+    }
+    const gap = Math.round(Fs / 2), buf = actx.createBuffer(1, A.length + gap + B.length, Fs);
+    buf.getChannelData(0).set(A, 0); buf.getChannelData(0).set(B, A.length + gap);
+    const src = actx.createBufferSource(); src.buffer = buf; src.connect(actx.destination); src.start();
+    $('info').textContent = T(s.f0 > 0 ? 'snd_wave' : 'snd_pitch', { k: k + 1, oct: (st.oct > 0 ? '+' : '') + st.oct });
+  } catch (err) { $('info').textContent = T('snd_none'); }
+};
+const setOct = d => { st.oct = Math.max(-4, Math.min(4, st.oct + d)); $('oOct').textContent = (st.oct > 0 ? '+' : '') + st.oct; };
+$('octDown').onclick = () => setOct(-1); $('octUp').onclick = () => setOct(1);
+
+// ---------- inside a planet: convection and dynamo (deep.js)
+const isDeep = () => st.eq === 'convect' || st.eq === 'dynamo';
+const DS = { Ra: 648, NC: 4, Dn: 200, ND: 10, q: 0 };
+function deepReset() {
+  const cv = st.eq === 'convect';
+  $('dN').min = cv ? 3 : 4; $('dN').max = cv ? 24 : 48; $('dN').value = cv ? DS.NC : DS.ND;
+  DEEP.setup(st.eq, cv ? { N: DS.NC, Ra: DS.Ra } : { N: DS.ND, Dn: DS.Dn, quench: DS.q });
+  dvLast = 0; labels(); info(); deepSize(); deepDraw();
+}
+function deepSize() {
+  const dpr = devicePixelRatio || 1, a = DEEP.aspect();
+  for (const c of Object.values(cvs)) { const w = c.clientWidth || 300; c.style.height = (w * a) + 'px'; c.width = Math.round(w * dpr); c.height = Math.round(w * a * dpr); }
+  const p = $('seis'); p.width = Math.round(p.clientWidth * dpr); p.height = Math.round(p.clientHeight * dpr);
+}
+let dvLast = 0;
+function deepDraw() {
+  DEEP.draw(cvs, $('seis'));
+  const now = performance.now(); if (now - dvLast < 400) return; dvLast = now;
+  if (st.eq === 'dynamo' && DS.q) { $('dMsg').textContent = T('dy_brake_msg'); $('dMsg').className = 'msg'; return; }
+  const s = DEEP.sigma('REF'), o = DEEP.sigma('OPT'), c = DEEP.sigma('CONV'), key = st.eq === 'convect' ? 'cv' : 'dy';
+  if (![s, o, c].every(Number.isFinite)) { $('dMsg').textContent = ''; return; }
+  let txt = T(key + (s > 0 ? '_grows' : '_dies'));
+  if (c > 0 !== s > 0) txt += ' ' + T(key + '_conv_wrong');
+  if (o > 0 !== s > 0) txt += ' ' + T(key + '_opt_wrong');
+  $('dMsg').textContent = txt; $('dMsg').className = c > 0 !== s > 0 ? 'msg bad' : 'msg';
+}
+function deepInfo() {
+  const cv = st.eq === 'convect';
+  $('info').textContent = cv ? T('info_convect', { ra: Math.round(DS.Ra), rac: Number(DEEP.RA_C.toPrecision(4)), n: DS.NC }) : T('info_dynamo', { d: Math.round(DS.Dn), n: DS.ND });
+  $('oRa').textContent = Math.round(DS.Ra); $('oDn').textContent = Math.round(DS.Dn); $('oDN').textContent = cv ? DS.NC : DS.ND;
+}
+$('dRa').oninput = e => { DS.Ra = 10 ** +e.target.value; deepReset(); };
+$('dDn').oninput = e => { DS.Dn = 10 ** +e.target.value; deepReset(); };
+$('dN').oninput = e => { if (st.eq === 'convect') DS.NC = +e.target.value; else DS.ND = +e.target.value; deepReset(); };
+$('dQ').onchange = e => { DS.q = +e.target.value; deepReset(); };
+$('dPlay').onclick = () => { $('play').click(); labels(); };
+$('dRestart').onclick = deepReset;
+
+// languages
+function applyLang(l) {
+  LANG = l; try { localStorage.setItem('playground-lang', l); } catch (e) {}
+  const root = document.documentElement; root.lang = l; root.dir = T('_dir') === 'rtl' ? 'rtl' : 'ltr';
+  for (const el of document.querySelectorAll('[data-i18n]')) el.innerHTML = rich(T(el.dataset.i18n));
+  for (const el of document.querySelectorAll('[data-i18n-aria]')) el.setAttribute('aria-label', T(el.dataset.i18nAria));
+  for (const el of document.querySelectorAll('[data-i18n-title]')) el.title = T(el.dataset.i18nTitle);
+  document.title = T('title');
+  $('home').href = 'https://seismobassoon.github.io/' + ({ en: '', ja: 'jp/', zh: 'cn/' }[l] ?? l + '/');
+  for (const o of $('model').options) o.textContent = libLabel(o.value);
+  EXAMPLES.forEach(([lab, eq], i) => { $('eqEx').options[i].textContent = T(lab) + ':  ' + eq; });
+  if (!$('eqMsg').classList.contains('bad')) $('eqMsg').textContent = T('eq_help');
+  if (st.eq === 'globe' || st.eq === 'nu') { labels(); info(); g1Draw(); } else if (isDeep() && DEEP.kind) { labels(); info(); deepDraw(); } else if (st.eq === 'tomo' && TS.g) { labels(); info(); tomoDraw(); } else if (sim) { labels(); info(); draw(); }
+}
+for (const [code, d] of Object.entries(I18N)) $('lang').add(new Option(d._name || code, code));
+$('lang').onchange = e => applyLang(e.target.value);
+LANG = pickLang(); $('lang').value = LANG; applyLang(LANG);
+
+addEventListener('keydown', e => { if (e.code === 'Space' && e.target === document.body) { e.preventDefault(); $('play').click(); } });
+new ResizeObserver(() => { if (st.eq === 'globe' || st.eq === 'nu') { sizeCanvases(); g1Draw(); } else if (isDeep()) { if (DEEP.kind) { deepSize(); deepDraw(); } } else if (st.eq === 'tomo' && TS.g) { sizeCanvases(); tomoDraw(); } else if (sim) { sizeCanvases(); draw(); } }).observe(document.querySelector('.screens'));
+
+selectModel('box').then(() => requestAnimationFrame(frame));
+}
+</script>
+</body>
+</html>

@@ -3,7 +3,11 @@ title = "Problema inverso linearizzato"
 draft = false
 +++
 
-📖 **[Vedi il manuale di tomografia globale](ebook/)**
+📖 **Manuale online (adatto allo smartphone):** [Imaging sismologico, problemi inversi e strumenti](ebook/)
+
+{{< coursePI >}}
+
+{{< courseTomo >}}
 
 Qui metterò i notebook e le dispense dei miei corsi.
 

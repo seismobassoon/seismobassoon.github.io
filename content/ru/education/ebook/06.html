@@ -8,7 +8,7 @@ part = "1.2 Обратная задача"
 <p>Напомним уравнение данных сейсмических волновых форм (уравнение 1.30) для <span class="math inline">\(\alpha\)</span>-го землетрясения, <span class="math inline">\(\beta\)</span>-го приёмника и <span class="math inline">\(n\)</span>-го временного отсчёта:</p>
 <p><span class="math display">\[\mathbf{d}_{\textrm{true}} = \mathcal{S}_{\textrm{true}} (\mathbf{p}_{\textrm{true}})
 \quad 
-\textrm{with}
+\textrm{причём}
 \quad 
 \{\mathbf{d}^m_{\beta,\alpha}\}_n = \mathcal{T}_n\mathcal{E}^{m}_\beta \mathcal{L}^{\mathbf{p} \textrm{true} \dagger} \mathcal{E}_\alpha \mathbf{1}. \tag{1.32}\]</span></p>
 <p>Цель сейсмической визуализации — найти <span class="math inline">\(\mathbf{p}\)</span> такое, чтобы <span class="math inline">\(\mathcal{S}(\mathbf{p})\)</span> было близко к <span class="math inline">\(\mathbf{d}\)</span>. Как обсуждалось в подразделе 1.1.5, подгонять, возможно, следует не само <span class="math inline">\(\mathbf{d}\)</span>, а скорее <span class="math inline">\(\mathcal{F}(\mathbf{d})\)</span> с некоторым фильтром <span class="math inline">\(\mathcal{F}\)</span>. Поскольку эта обратная задача, как правило, некорректна, мы ищем <span class="math inline">\(\tilde{\mathbf{p}}\)</span>, минимизирующее следующий функционал:</p>
@@ -17,9 +17,9 @@ part = "1.2 Обратная задача"
 \dfrac{1}{r}  \left \| \mathbf{C}_p^{-1/2} \left [ \tilde{\mathbf{p}} - \mathbf{p}_{\textrm{prior}}  \right ] \right \|_r^r. \tag{1.33}\]</span></p>
 <p><span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> — <em>априорная</em> модель: наши знания/представления до анализа данных. Эта априорная модель может быть неверной, но она нужна нам, потому что <span class="math inline">\(\mathcal{S}\)</span> нелинеен; она может повлиять на итоговую модель <span class="math inline">\(\tilde{\mathbf{p}}\)</span>, и в этом опасность обратных задач вообще: поэтому лучше проверить несколько <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> (которые меняют <span class="math inline">\(\mathcal{L}^\mathbf{p}\)</span>). <span class="math inline">\(s\)</span> и <span class="math inline">\(r\)</span> — показатели, задающие нормы (<span class="math inline">\(\|\cdot\|_s\)</span>: норма L<span class="math inline">\(_s\)</span>), а <span class="math inline">\(\mathbf{C}_d\)</span> и <span class="math inline">\(\mathbf{C}_p\)</span> — ковариационные матрицы ошибок данных и априорных ошибок соответственно. Минимизация функции стоимости уравнения 1.33 эквивалентна максимизации <em>апостериорной</em> плотности вероятности (её логарифма, с точностью до знака) <span class="citation" data-cites="Tarantola_2005">(Tarantola 2005)</span>. Если взять норму L<span class="math inline">\(_2\)</span> (<span class="math inline">\(s=r=2\)</span>, самый распространённый выбор), мы <em>требуем</em>, чтобы:</p>
 <p><span class="math display">\begin{align}
-\textrm{the error distributions of}\
-    \mathcal{F}(\mathbf{d}), \mathbf{p} \ \textrm{and}\ \mathcal{F}\circ \mathcal{S}  \
-    \textrm{are Gaussian.} \tag{1.34}
+\textrm{распределения ошибок}\
+    \mathcal{F}(\mathbf{d}), \mathbf{p} \ \textrm{и}\ \mathcal{F}\circ \mathcal{S}  \
+    \textrm{гауссовы.} \tag{1.34}
 \end{align}</span></p>
 <p>Это очень сильное предположение, и нужно спросить себя, разумно ли оно. (При <span class="math inline">\(s=r=1\)</span> мы предполагаем распределения Лапласа, менее чувствительные к выбросам.)</p>
 <h3 id="scales-and-parameterisation">1.2.1 Масштабы и параметризация</h3>

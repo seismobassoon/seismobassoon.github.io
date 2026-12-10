@@ -9,7 +9,7 @@ level = 3
 <p>私たちは自然地震を震源として使うことがよくあります（パッシブ震源）。地震は主にプレート境界で起こるため、地球上の震源分布は不均一です（図 1.1）。地震が大きいほど破壊は複雑になり、震源はもはや空間的にも時間的にも点とはみなせません。さらに自然地震は断層のすべりによるもので（その詳細はここでは論じません）、震源を一方向の力（シングルフォース）よりも偶力の組（ダブルカップル：発震機構）で表すほうが現実的です。断層上のせん断すべりでは震源で体積変化がなく、等方成分（地震モーメントテンソルのトレース）はゼロになります。一部の深発地震、火山性地震、誘発地震、そして爆発ではこれが成り立ちません。世界の地震の震央、発震機構、継続時間、マグニチュードは、いくつかの機関が波形インバージョンで求めています：<a href="https://www.globalcmt.org">Global CMT</a>、<a href="http://scardec.projects.sismo.ipgp.fr/">SCARDEC-IPGP</a>。これらのカタログは<em>先験的な</em>構造に依存しているので、<em>トモグラファー</em>は構造インバージョンの反復の途中でこれらの地震を再決定しなければならないこともあります。科学にはいつもデータとモデル（理論）の間の行き来が必要なのです。</p>
 <p>自然の震源と違って、能動的な地震探査の震源は人間が制御します。海上や陸上の探査では爆薬やエアガンが使われます。この場合、震源はよく分かっており、モーメントテンソルのトレースはゼロではありません。ハンマーで地面をたたく野外実験では、震源はシングルフォースとみなされます。</p>
 <p>ここでは、空間的に（<span class="math inline">\(\mathbf{x}_\alpha\)</span> で）も時間的に（<span class="math inline">\(t=t_0\)</span> で）も点である震源を考えます：</p>
-<p><span class="math display">\[\mathbf{f}_\alpha = \mathcal{E}_\alpha \mathbf{1} \quad  \textrm{where}\quad  \mathcal{E}_\alpha \propto\delta(\mathbf{x}-\mathbf{x}_\alpha)\delta(t-t_0) \tag{1.13}\]</span></p>
+<p><span class="math display">\[\mathbf{f}_\alpha = \mathcal{E}_\alpha \mathbf{1} \quad  \textrm{ただし}\quad  \mathcal{E}_\alpha \propto\delta(\mathbf{x}-\mathbf{x}_\alpha)\delta(t-t_0) \tag{1.13}\]</span></p>
 <p><span class="math inline">\(\mathcal{E}_\alpha\)</span> はシングルフォース、ダブルカップル、その他の震源タイプ（ダイポール、クアドルポールなど）を表す局所的な演算子、<span class="math inline">\(\delta\)</span> はディラックのデルタ関数（文脈によってはクロネッカーのデルタ）、<span class="math inline">\(\{\mathbf{1}\}_{i=1,2,3;\mathbf{x} \in V; t \in \left]-\infty, +\infty \right[ }\)</span> はすべての成分が 1 のベクトルです。</p>
 <figure>
 <div class="center">

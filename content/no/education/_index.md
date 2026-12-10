@@ -3,7 +3,11 @@ title = "Linearisert inverst problem"
 draft = false
 +++
 
-📖 **[Se læreboken om global tomografi](ebook/)**
+📖 **Nettlærebok (mobilvennlig):** [Seismologisk avbildning, inverse problemer og verktøy](ebook/)
+
+{{< coursePI >}}
+
+{{< courseTomo >}}
 
 Her legger jeg ut notebooks og kompendier fra kursene mine.
 

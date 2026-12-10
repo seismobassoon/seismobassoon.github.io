@@ -18,6 +18,7 @@
   <div class="ebook-body">
     {{ .Content }}
   </div>
+  <p class="ebook-orig">{{ $ui.orig }}{{ with site.Data.courses.ebook_pdf_fr }} · <a href="{{ . }}">PDF</a>{{ end }}{{ range .Translations }}{{ if eq .Lang "fr" }} · <a href="{{ .RelPermalink }}">FR web</a>{{ end }}{{ end }}</p>
   <nav class="ebook-pager">
     {{- if gt $i 0 }}{{ with index $all (sub $i 1) }}<a class="prev" href="{{ .RelPermalink }}"><small>← {{ $ui.prev }}</small><span>{{ .Title }}</span></a>{{ end }}{{ else }}<span></span>{{ end }}
     {{- if lt (add $i 1) $n }}{{ with index $all (add $i 1) }}<a class="next" href="{{ .RelPermalink }}"><small>{{ $ui.next }} →</small><span>{{ .Title }}</span></a>{{ end }}{{ end }}

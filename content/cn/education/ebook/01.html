@@ -11,8 +11,8 @@ part = "1.1 對地球音樂的理論理解：𝒮(𝐩)"
 <p><span class="math display">\[\mathcal{L}\mathbf{u}=\left [\mathcal{L}_s + \mathcal{L}_g + \mathcal{L}_c \right ] \mathbf{u} = \mathbf{f}. \tag{1.3}\]</span></p>
 <p>你可以用量子力學的 bra-ket 記號來讀這個方程，但我比較喜歡把它寫成<em>準</em>矩陣方程（雖然 <span class="math inline">\(\mathcal{L}\)</span> 是微分算子），因為每當我們模擬物理現象時，無論是弱形式或強形式、時間域或頻率域，最後總是把方程寫成矩陣形式。這個方程基於拉格朗日描述，追蹤位移足夠小（粒子停留在平衡位置附近）的粒子 <span class="math inline">\(\mathbf{u} := \{u_i (\mathbf{x}, t)\}_{i=1,2,3; \mathbf{x} \in V ; t \in \left]-\infty, +\infty \right[}\)</span>，它位於（非）彈性介質 <span class="math inline">\(V\)</span> 中的點 <span class="math inline">\(\mathbf{x}\)</span>、時間 <span class="math inline">\(t\)</span>。<span class="math inline">\(\mathbf{f}:=\{ f_i(\mathbf{x}, t) \}_{i=1,2,3; \mathbf{x} \in V ; t \in \left]-\infty, +\infty \right[}\)</span> 是震源（外力）。如你所見，由於介質和時間都是連續的，向量 <span class="math inline">\(\mathbf{u}\)</span> 和 <span class="math inline">\(\mathbf{f}\)</span> 的長度是無限的。我們也可以在傅立葉域（如頻率和波數）中工作，這會簡化數學討論，特別是在寫摺積和互相關的時候。本章在時間域（必要時在頻率域）中引入算子 <span class="math inline">\(\mathcal{L}\)</span>。我們將函數 <span class="math inline">\(f\)</span> 的（時間–頻率）傅立葉轉換定義如下：</p>
 <p><span class="math display">\begin{align}
-\dfrac{1}{\sqrt{2\pi}} \int_{-\infty}^\infty  dt \exp(\mp i\omega t)  f(t)   &amp; \quad   \textrm{from time to frequency} \tag{1.4} \\
-\dfrac{1}{\sqrt{2\pi}} \int_{-\infty}^\infty d\omega \exp(\pm i \omega t) f(\omega)  &amp;\quad   \textrm{from frequency to time} \tag{1.5}
+\dfrac{1}{\sqrt{2\pi}} \int_{-\infty}^\infty  dt \exp(\mp i\omega t)  f(t)   &amp; \quad   \textrm{由時間到頻率} \tag{1.4} \\
+\dfrac{1}{\sqrt{2\pi}} \int_{-\infty}^\infty d\omega \exp(\pm i \omega t) f(\omega)  &amp;\quad   \textrm{由頻率到時間} \tag{1.5}
 \end{align}</span></p>
 <p>其中 <span class="math inline">\(t\)</span> 是時間，<span class="math inline">\(\omega\)</span> 是角頻率。本章中一切都是符號化的，不需要固定慣例，但請注意：傅立葉轉換有好幾種慣例（正負號的選擇以及 <span class="math inline">\(2\pi\)</span> 因子的分配）。彈性動力學算子 <span class="math inline">\(\mathcal{L}_s\)</span> 例如可以用強形式寫成：</p>
 <p><span class="math display">\begin{align}

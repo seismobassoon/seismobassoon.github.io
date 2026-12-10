@@ -8,7 +8,7 @@ part = "1.2 Problema inverso"
 <p>Recordemos a equação dos dados de formas de onda sísmicas (equação 1.30) para o <span class="math inline">\(\alpha\)</span>-ésimo sismo, o <span class="math inline">\(\beta\)</span>-ésimo recetor e a <span class="math inline">\(n\)</span>-ésima amostra temporal:</p>
 <p><span class="math display">\[\mathbf{d}_{\textrm{true}} = \mathcal{S}_{\textrm{true}} (\mathbf{p}_{\textrm{true}})
 \quad 
-\textrm{with}
+\textrm{com}
 \quad 
 \{\mathbf{d}^m_{\beta,\alpha}\}_n = \mathcal{T}_n\mathcal{E}^{m}_\beta \mathcal{L}^{\mathbf{p} \textrm{true} \dagger} \mathcal{E}_\alpha \mathbf{1}. \tag{1.32}\]</span></p>
 <p>O objetivo do imageamento sísmico é encontrar um <span class="math inline">\(\mathbf{p}\)</span> tal que <span class="math inline">\(\mathcal{S}(\mathbf{p})\)</span> seja próximo de <span class="math inline">\(\mathbf{d}\)</span>. Como se discutiu na subsecção 1.1.5, talvez não seja <span class="math inline">\(\mathbf{d}\)</span> propriamente dito que devamos ajustar, mas antes <span class="math inline">\(\mathcal{F}(\mathbf{d})\)</span>, com um filtro <span class="math inline">\(\mathcal{F}\)</span>. Como este problema inverso é em geral mal posto, procuramos um <span class="math inline">\(\tilde{\mathbf{p}}\)</span> que minimize o seguinte funcional:</p>
@@ -17,9 +17,9 @@ part = "1.2 Problema inverso"
 \dfrac{1}{r}  \left \| \mathbf{C}_p^{-1/2} \left [ \tilde{\mathbf{p}} - \mathbf{p}_{\textrm{prior}}  \right ] \right \|_r^r. \tag{1.33}\]</span></p>
 <p><span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> é o modelo <em>a priori</em>: o nosso conhecimento/imaginação antes de analisar os dados. Este modelo a priori pode estar errado, mas precisamos dele porque <span class="math inline">\(\mathcal{S}\)</span> é não linear; pode influenciar o modelo final <span class="math inline">\(\tilde{\mathbf{p}}\)</span>, e esse é o perigo dos problemas inversos em geral: é portanto preferível testar vários <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> (que alteram <span class="math inline">\(\mathcal{L}^\mathbf{p}\)</span>). <span class="math inline">\(s\)</span> e <span class="math inline">\(r\)</span> são os expoentes que definem as normas (<span class="math inline">\(\|\cdot\|_s\)</span>: norma L<span class="math inline">\(_s\)</span>), e <span class="math inline">\(\mathbf{C}_d\)</span> e <span class="math inline">\(\mathbf{C}_p\)</span> são as matrizes de covariância dos erros dos dados e dos erros a priori, respetivamente. Minimizar a função de custo da equação 1.33 equivale a maximizar a densidade de probabilidade <em>a posteriori</em> (o seu logaritmo, a menos do sinal) <span class="citation" data-cites="Tarantola_2005">(Tarantola 2005)</span>. Se tomarmos a norma L<span class="math inline">\(_2\)</span> (<span class="math inline">\(s=r=2\)</span>, a escolha mais comum), <em>impomos</em> que:</p>
 <p><span class="math display">\begin{align}
-\textrm{the error distributions of}\
-    \mathcal{F}(\mathbf{d}), \mathbf{p} \ \textrm{and}\ \mathcal{F}\circ \mathcal{S}  \
-    \textrm{are Gaussian.} \tag{1.34}
+\textrm{as distribuições de erro de}\
+    \mathcal{F}(\mathbf{d}), \mathbf{p} \ \textrm{e}\ \mathcal{F}\circ \mathcal{S}  \
+    \textrm{são gaussianas.} \tag{1.34}
 \end{align}</span></p>
 <p>Esta é uma hipótese muito forte, e temos de perguntar se é razoável. (Com <span class="math inline">\(s=r=1\)</span>, supomos distribuições de Laplace, menos sensíveis a valores atípicos.)</p>
 <h3 id="scales-and-parameterisation">1.2.1 Escalas e parametrização</h3>

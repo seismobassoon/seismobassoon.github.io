@@ -3,7 +3,11 @@ title = "Problème inverse linéarisé"
 draft = false
 +++
 
-📖 **[Voir le manuel de tomographie globale](ebook/)**
+📖 **Manuel en ligne (lisible sur téléphone):** [Imagerie sismologique, problème inverse et outils](ebook/)
+
+{{< coursePI >}}
+
+{{< courseTomo >}}
 
 Je vais mettre ici les notebooks et polys que je donne lors de mes cours.
 

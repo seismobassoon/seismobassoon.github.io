@@ -8,7 +8,7 @@ part = "1.2 Inverses Problem"
 <p>Erinnern wir uns an die Gleichung seismischer Wellenformdaten (Gleichung 1.30) für das <span class="math inline">\(\alpha\)</span>-te Erdbeben, den <span class="math inline">\(\beta\)</span>-ten Empfänger und den <span class="math inline">\(n\)</span>-ten Zeitabtastwert:</p>
 <p><span class="math display">\[\mathbf{d}_{\textrm{true}} = \mathcal{S}_{\textrm{true}} (\mathbf{p}_{\textrm{true}})
 \quad 
-\textrm{with}
+\textrm{mit}
 \quad 
 \{\mathbf{d}^m_{\beta,\alpha}\}_n = \mathcal{T}_n\mathcal{E}^{m}_\beta \mathcal{L}^{\mathbf{p} \textrm{true} \dagger} \mathcal{E}_\alpha \mathbf{1}. \tag{1.32}\]</span></p>
 <p>Ziel der seismischen Abbildung ist es, ein <span class="math inline">\(\mathbf{p}\)</span> zu finden, sodass <span class="math inline">\(\mathcal{S}(\mathbf{p})\)</span> nahe bei <span class="math inline">\(\mathbf{d}\)</span> liegt. Wie in Unterabschnitt 1.1.5 besprochen, sollten wir vielleicht nicht <span class="math inline">\(\mathbf{d}\)</span> selbst anpassen, sondern eher <span class="math inline">\(\mathcal{F}(\mathbf{d})\)</span> mit einem Filter <span class="math inline">\(\mathcal{F}\)</span>. Da dieses inverse Problem im Allgemeinen schlecht gestellt ist, suchen wir ein <span class="math inline">\(\tilde{\mathbf{p}}\)</span>, das folgendes Funktional minimiert:</p>
@@ -17,9 +17,9 @@ part = "1.2 Inverses Problem"
 \dfrac{1}{r}  \left \| \mathbf{C}_p^{-1/2} \left [ \tilde{\mathbf{p}} - \mathbf{p}_{\textrm{prior}}  \right ] \right \|_r^r. \tag{1.33}\]</span></p>
 <p><span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> ist das <em>A-priori</em>-Modell: unser Wissen bzw. unsere Vorstellung vor der Analyse der Daten. Dieses Vorabmodell kann falsch sein, aber wir brauchen es, weil <span class="math inline">\(\mathcal{S}\)</span> nichtlinear ist; es kann das Endmodell <span class="math inline">\(\tilde{\mathbf{p}}\)</span> beeinflussen, und darin liegt die Gefahr inverser Probleme im Allgemeinen: Es ist daher ratsam, mehrere <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> zu testen (die <span class="math inline">\(\mathcal{L}^\mathbf{p}\)</span> verändern). <span class="math inline">\(s\)</span> und <span class="math inline">\(r\)</span> sind die Exponenten, die die Normen festlegen (<span class="math inline">\(\|\cdot\|_s\)</span>: L<span class="math inline">\(_s\)</span>-Norm), und <span class="math inline">\(\mathbf{C}_d\)</span> und <span class="math inline">\(\mathbf{C}_p\)</span> sind die Kovarianzmatrizen der Datenfehler bzw. der A-priori-Fehler. Die Minimierung der Kostenfunktion aus Gleichung 1.33 ist gleichbedeutend mit der Maximierung der <em>A-posteriori</em>-Wahrscheinlichkeitsdichte (ihres Logarithmus, bis auf das Vorzeichen) <span class="citation" data-cites="Tarantola_2005">(Tarantola 2005)</span>. Nehmen wir die L<span class="math inline">\(_2\)</span>-Norm (<span class="math inline">\(s=r=2\)</span>, die häufigste Wahl), so <em>fordern</em> wir:</p>
 <p><span class="math display">\begin{align}
-\textrm{the error distributions of}\
-    \mathcal{F}(\mathbf{d}), \mathbf{p} \ \textrm{and}\ \mathcal{F}\circ \mathcal{S}  \
-    \textrm{are Gaussian.} \tag{1.34}
+\textrm{die Fehlerverteilungen von}\
+    \mathcal{F}(\mathbf{d}), \mathbf{p} \ \textrm{und}\ \mathcal{F}\circ \mathcal{S}  \
+    \textrm{sind gaußförmig.} \tag{1.34}
 \end{align}</span></p>
 <p>Das ist eine sehr starke Annahme, und wir müssen fragen, ob sie vernünftig ist. (Mit <span class="math inline">\(s=r=1\)</span> nehmen wir Laplace-Verteilungen an, die weniger empfindlich gegenüber Ausreißern sind.)</p>
 <h3 id="scales-and-parameterisation">1.2.1 Skalen und Parametrisierung</h3>

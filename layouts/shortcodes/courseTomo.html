@@ -1,0 +1,9 @@
+{{- $d := site.Data.courses -}}
+{{- $T := dict "fr" (dict "h" "Tomographie globale (M2) — diapos" "l" "Cours") "en" (dict "h" "Global tomography (M2) — slides" "l" "Lecture") "de" (dict "h" "Globale Tomographie (M2) — Folien" "l" "Vorlesung") "es" (dict "h" "Tomografía global (M2) — diapositivas" "l" "Clase") "it" (dict "h" "Tomografia globale (M2) — diapositive" "l" "Lezione") "pt" (dict "h" "Tomografia global (M2) — diapositivos" "l" "Aula") "no" (dict "h" "Global tomografi (M2) — lysbilder" "l" "Forelesning") "ru" (dict "h" "Глобальная томография (M2) — слайды" "l" "Лекция") "jp" (dict "h" "全球トモグラフィー（M2）— スライド" "l" "講義") "cn" (dict "h" "全球層析成像（M2）— 投影片" "l" "講次") -}}
+{{- $t := index $T .Page.Language.Lang | default (index $T "en") -}}
+{{- if or $d.tomo_L1 $d.tomo_L2 $d.tomo_L3 $d.tomo_L4 $d.tomo_L5 }}
+<h2>{{ $t.h }}</h2>
+<ul>
+{{- range $i := slice 1 2 3 4 5 }}{{ with index $d (printf "tomo_L%d" $i) }}<li>🖥️ <a href="{{ . }}">{{ $t.l }} {{ $i }} (PDF)</a></li>{{ end }}{{ end }}
+</ul>
+{{- end }}

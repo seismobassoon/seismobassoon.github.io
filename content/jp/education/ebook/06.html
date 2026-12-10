@@ -8,7 +8,7 @@ part = "1.2 逆問題"
 <p><span class="math inline">\(\alpha\)</span> 番目の地震、<span class="math inline">\(\beta\)</span> 番目の受振点、<span class="math inline">\(n\)</span> 番目の時間サンプルについて、地震波形データの式（式 1.30）を思い出しましょう：</p>
 <p><span class="math display">\[\mathbf{d}_{\textrm{true}} = \mathcal{S}_{\textrm{true}} (\mathbf{p}_{\textrm{true}})
 \quad 
-\textrm{with}
+\textrm{ただし}
 \quad 
 \{\mathbf{d}^m_{\beta,\alpha}\}_n = \mathcal{T}_n\mathcal{E}^{m}_\beta \mathcal{L}^{\mathbf{p} \textrm{true} \dagger} \mathcal{E}_\alpha \mathbf{1}. \tag{1.32}\]</span></p>
 <p>地震イメージングの目的は、<span class="math inline">\(\mathcal{S}(\mathbf{p})\)</span> が <span class="math inline">\(\mathbf{d}\)</span> に近くなるような <span class="math inline">\(\mathbf{p}\)</span> を見つけることです。1.1.5 小節で論じたように、合わせるべきなのは <span class="math inline">\(\mathbf{d}\)</span> そのものではなく、何らかのフィルター <span class="math inline">\(\mathcal{F}\)</span> をかけた <span class="math inline">\(\mathcal{F}(\mathbf{d})\)</span> かもしれません。この逆問題は一般に非適切（ill-posed）なので、次の汎関数を最小化する <span class="math inline">\(\tilde{\mathbf{p}}\)</span> を探します：</p>
@@ -17,9 +17,9 @@ part = "1.2 逆問題"
 \dfrac{1}{r}  \left \| \mathbf{C}_p^{-1/2} \left [ \tilde{\mathbf{p}} - \mathbf{p}_{\textrm{prior}}  \right ] \right \|_r^r. \tag{1.33}\]</span></p>
 <p><span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> は<em>先験的</em>モデル、つまりデータを解析する前の私たちの知識／想像です。この事前モデルは間違っているかもしれませんが、<span class="math inline">\(\mathcal{S}\)</span> が非線形なので必要です。事前モデルは最終モデル <span class="math inline">\(\tilde{\mathbf{p}}\)</span> に影響を与えるかもしれず、これが逆問題一般の危うさです。したがって複数の <span class="math inline">\(\mathbf{p}_{\textrm{prior}}\)</span> を試す（<span class="math inline">\(\mathcal{L}^\mathbf{p}\)</span> が変わります）のが望ましいのです。<span class="math inline">\(s\)</span> と <span class="math inline">\(r\)</span> はノルムを定める指数（<span class="math inline">\(\|\cdot\|_s\)</span>：L<span class="math inline">\(_s\)</span> ノルム）、<span class="math inline">\(\mathbf{C}_d\)</span> と <span class="math inline">\(\mathbf{C}_p\)</span> はそれぞれデータ誤差と事前誤差の共分散行列です。式 1.33 のコスト関数を最小化することは、<em>事後</em>確率密度（の対数の符号を変えたもの）を最大化することと同値です <span class="citation" data-cites="Tarantola_2005">(Tarantola 2005)</span>。L<span class="math inline">\(_2\)</span> ノルム（<span class="math inline">\(s=r=2\)</span>、最も一般的な選択）をとると、次のことを<em>課す</em>ことになります：</p>
 <p><span class="math display">\begin{align}
-\textrm{the error distributions of}\
-    \mathcal{F}(\mathbf{d}), \mathbf{p} \ \textrm{and}\ \mathcal{F}\circ \mathcal{S}  \
-    \textrm{are Gaussian.} \tag{1.34}
+\textrm{誤差分布}\
+    \mathcal{F}(\mathbf{d}), \mathbf{p} \ \textrm{かつ}\ \mathcal{F}\circ \mathcal{S}  \
+    \textrm{がガウス分布} \tag{1.34}
 \end{align}</span></p>
 <p>これは非常に強い仮定であり、妥当かどうかを問わなければなりません。（<span class="math inline">\(s=r=1\)</span> ならラプラス分布を仮定することになり、外れ値に対して鈍感になります。）</p>
 <h3 id="scales-and-parameterisation">1.2.1 スケールとパラメータ化</h3>
