@@ -26,8 +26,9 @@ FILES = {   # key in data/courses.json : file under shared_for_website/
     "tomo_L1": "slides/GlobalTomo_M2_L1.pdf", "tomo_L2": "slides/GlobalTomo_M2_L2.pdf",
     "tomo_L3": "slides/GlobalTomo_M2_L3.pdf", "tomo_L4": "slides/GlobalTomo_M2_L4.pdf",
     "tomo_L5": "slides/GlobalTomo_M2_L5.pdf",
-    "pi_pluto": "polys/flexOPT_Lab_Pluto.zip",
 }
+# not on Dropbox: the Pluto version of the lab lives in the public flexOPT repository
+FIXED = {"pi_pluto": "https://github.com/seismobassoon/flexOPT.jl/tree/HEAD/application/InverseLab"}
 
 def api(endpoint, payload, token):
     req = urllib.request.Request("https://api.dropboxapi.com/2/sharing/" + endpoint, data=json.dumps(payload).encode(),
@@ -56,7 +57,7 @@ def main():
         if not os.path.exists(os.path.join(root, rel)):
             print(f"-- {key}: {rel} not found, left empty"); data.setdefault(key, ""); continue
         data[key] = share_link(f"{API_PREFIX}/{rel}", token); print(f"ok {key}")
-    data.setdefault("pi_pluto", "")
+    data.update(FIXED)
     with open(JSON_OUT, "w") as f: json.dump(data, f, indent=2, ensure_ascii=False)
     print("✅ data/courses.json written")
 

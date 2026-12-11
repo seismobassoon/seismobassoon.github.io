@@ -12,5 +12,5 @@
   "tomo_L3": "https://www.dropbox.com/scl/fi/iwmifvfja7pkl9349qr6r/GlobalTomo_M2_L3.pdf?rlkey=550f23p5dcdbfrep0kiskhxjh&raw=1",
   "tomo_L4": "https://www.dropbox.com/scl/fi/i6155y3lbs6pn71gakf7w/GlobalTomo_M2_L4.pdf?rlkey=h3iq0xo3t8v188dd7q1l2r1p9&raw=1",
   "tomo_L5": "https://www.dropbox.com/scl/fi/2rz9ksbga66mhv5f87b9r/GlobalTomo_M2_L5.pdf?rlkey=movzkfi3tepjmfasq9wem8qnn&raw=1",
-  "pi_pluto": "https://www.dropbox.com/scl/fi/wperz8c51vd8nj5mv444x/flexOPT_Lab_Pluto.zip?rlkey=jxx2a10bg9lvc7zzx89mlpgyo&raw=1"
+  "pi_pluto": "https://github.com/seismobassoon/flexOPT.jl/tree/HEAD/application/InverseLab"
 }

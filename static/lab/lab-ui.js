@@ -44,8 +44,8 @@
   // ------------------------------------------------------------------ state
   const st = { task: 'sim', pde: 'SH', form: 'div', scheme: 'OPT', nx: 100, nz: 60, shape: 'circle', view: null, mode: 'src',
     srcs: [[20, 12]], recs: [[80, 12], [60, 40]], lineStep: 3, lineStart: null,
-    img: null, word: 'IPGP', seed: 1, fLo: 0.7, fHi: 1.4, invert: false, hidden: false, invModel: 'preset', invAcq: 'preset', user: null,
-    fsum: false, wmin: 0.05, wmax: 1.9, nw: 120, fdisc: true, paintVal: 1.2, omega: 0.5, prob: 'fwi_ac', iters: 12, checker: 12, noise: 0.03, hetero: false, insarData: 'ana',
+    img: null, word: 'IPGP', seed: 1, fLo: 0.7, fHi: 1.4, invert: false, hidden: false, invModel: 'preset', invAcq: 'preset', user: null, acqEdit: {},
+    fsum: false, wmin: 0.05, wmax: 1.9, nw: 120, fdisc: true, kerMode: 'energy', kerRec: 0, win: [0.25, 0.55], winAuto: true, nFrames: 40, paintVal: 1.2, omega: 0.5, prob: 'fwi_ac', iters: 12, checker: 12, noise: 0.03, hetero: false, insarData: 'ana',
     busy: false, last: null };
   Object.defineProperty(st, 'src', { get() { return this.srcs[0]; }, set(v) { if (this.srcs.length) this.srcs[0] = v; else this.srcs.push(v); } });
   let G = null, M = null;               // grid, model (padded)
@@ -154,7 +154,7 @@
   new ResizeObserver(() => { for (const c of document.querySelectorAll('#view .cv canvas:not(.ov)')) overlayMarks(c); }).observe(document.getElementById('view'));
   const fmt = (v) => { const a = Math.abs(v); return a === 0 ? '0' : a >= 1e3 || a < 1e-2 ? v.toExponential(2) : v.toPrecision(3); };
   // wiggle traces: raw amplitudes, one common gain (no per-trace normalisation)
-  function drawWiggles(cv, traces, dt, { labels = [], colors = [], overlay = null, title = '' } = {}) {
+  function drawWiggles(cv, traces, dt, { labels = [], colors = [], overlay = null, title = '', win = null, cursor = null } = {}) {
     if (traces.length > 24) { const k = Math.ceil(traces.length / 24), keep = (_, r) => r % k === 0;   // too many: show one trace in k (the CSV has them all)
       labels = (labels.length ? labels : traces.map((_, r) => `#${r + 1}`)).filter(keep); colors = colors.filter(keep); overlay = overlay && overlay.filter(keep); traces = traces.filter(keep);
       title += Tt(` — 1 trace sur ${k}`, ` — 1 trace in ${k}`); }
@@ -163,6 +163,8 @@
     const all = overlay ? traces.concat(overlay) : traces; let am = 0; for (const t of all) for (const v of t) am = Math.max(am, Math.abs(v));
     const L = 60, R = 12, top = 22, bot = 26, n = traces[0] ? traces[0].length : 1, gap = (H - top - bot) / Math.max(1, nT), gain = am ? 0.9 * gap / am : 1;
     const X = (k) => L + (W - L - R) * k / Math.max(1, n - 1);
+    if (win) { ctx.fillStyle = 'rgba(255,184,77,.22)'; ctx.fillRect(X(win[0]), top - 4, X(win[1]) - X(win[0]), H - top - bot + 4); }
+    if (cursor !== null) { ctx.strokeStyle = '#ff5c8a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(cursor), top - 4); ctx.lineTo(X(cursor), H - bot); ctx.stroke(); ctx.lineWidth = 1; }
     ctx.fillStyle = css.color; ctx.font = '13px Hanken Grotesk, sans-serif'; ctx.fillText(title, L, 15);
     ctx.strokeStyle = '#9aa7b8'; ctx.beginPath(); ctx.moveTo(L, H - bot); ctx.lineTo(W - R, H - bot); ctx.stroke();
     for (let q = 0; q <= 4; q++) { const k = Math.round(q * (n - 1) / 4); ctx.fillText(fmt(k * dt), X(k) - 10, H - 8); }
@@ -254,6 +256,7 @@
     const cv = ev.currentTarget, r = cv.getBoundingClientRect(), g = cv._g || G;
     const i = Math.floor((ev.clientX - r.left) / r.width * g.nx), j = Math.floor((ev.clientY - r.top) / r.height * g.nz);
     if (cv._onPick) return cv._onPick(i, j);
+    if (st.task === 'inv' || st.task === 'val') { st.last = null; renderCtl(); return; }   // back to the editable acquisition
     if (st.mode === 'src') { st.srcs.push([i, j]); if (st.srcs.length > 60) st.srcs.shift(); }
     else if (st.mode === 'rec') { st.recs.push([i, j]); if (st.recs.length > 400) st.recs.shift(); }
     else if (st.mode === 'line') {
@@ -462,6 +465,7 @@
   async function taskKer() {
     const P = E.PDES[st.pde], v = st.view; if (!st.recs.length) st.recs = [[Math.round(G.nx * 0.8), Math.round(G.nz * 0.3)]];
     let K, Jf;
+    if (P.kind === 'time' && st.kerMode !== 'energy') return kerTimeWindow();
     if (P.kind === 'time') {
       const S = makeTimeSim(), recK = recIdx(st.recs);
       const fw = await runTime(S, allSrc(S), recK, { store: true, every: 50 });
@@ -501,6 +505,83 @@
       renderDownloads(); } };
     st.last.redraw(); setStatus(Tt('noyau calculé', 'kernel computed'));
   }
+
+  // ------------------------------------------------------------------ task 3b: partial-derivative movie and travel-time kernel
+  // Both use one receiver r and a time window [n1, n2] of its trace u_r(t).
+  //  movie:  K_n(x) = ∂u_r(t_n)/∂m(x)   (adjoint source = a discrete delta at t_n, one adjoint run per frame)
+  //  travel time (cross-correlation, Marquering et al. 1999, Tromp et al. 2005):
+  //     δT = −Σ_n w_n u̇_n δu_n Δt / Σ_n w_n u̇_n² Δt   ⇒   K_T(x) = Σ_n a_n K_n(x),  a_n = −w_n u̇_n / Σ w u̇² Δt
+  //     i.e. the window integral of the movie weighted by the velocity, obtained with ONE adjoint run (source a_n).
+  async function kerTimeWindow() {
+    const v = st.view, S = makeTimeSim(), r = Math.min(st.kerRec, st.recs.length - 1), recK = recIdx([st.recs[r]]);
+    const fw = await runTime(S, allSrc(S), recK, { store: true, every: 50 });
+    const u = fw.traces[0], nt = u.length, dt = S.dt;
+    if (st.winAuto) {   // default window: around the first arrival (onset − 1 period, onset + 2 periods)
+      let am = 0; for (const x of u) am = Math.max(am, Math.abs(x)); let n0 = 0; while (n0 < nt - 1 && Math.abs(u[n0]) < 0.05 * am) n0++;
+      const Pn = S.f0 ? Math.round(1 / (S.f0 * dt)) : Math.round(0.1 * nt);
+      st.win = [Math.max(1, n0 - Pn) / (nt - 1), Math.min(nt - 2, n0 + 2 * Pn) / (nt - 1)];
+      for (const [id, x] of [['w1', st.win[0]], ['w2', st.win[1]]]) { const el = $('#' + id + 's'); if (el) { el.value = Math.round(100 * x); $('#' + id + 'v').textContent = Math.round(100 * x); } }
+    }
+    const n1 = Math.max(1, Math.floor(st.win[0] * (nt - 1))), n2 = Math.min(nt - 2, Math.max(n1 + 2, Math.floor(st.win[1] * (nt - 1))));
+    const w = new Float64Array(nt); for (let n = n1; n <= n2; n++) { const x = (n - n1) / (n2 - n1); w[n] = Math.sin(Math.PI * x) ** 2; }   // Hann taper
+    const ud = new Float64Array(nt); for (let n = 1; n < nt - 1; n++) ud[n] = (u[n + 1] - u[n - 1]) / (2 * dt);
+    const adjRun = async (src, nEnd, label) => { const gen = E.adjointGen(S, [{ k: recK[0], w: src }], nEnd, dt, fw.hist, [v], null, 100); let q = gen.next();
+      while (!q.done) { setStatus(label + ` · ${q.value}`); await tick(); q = gen.next(); } return q.value[v]; };
+    const tLabel = Tt('fenêtre', 'window') + ` [${fmt(n1 * dt)}, ${fmt(n2 * dt)}]`;
+    if (st.kerMode === 'tt') {
+      let Nn = 0; for (let n = 0; n < nt; n++) Nn += w[n] * ud[n] * ud[n] * dt;
+      if (!(Nn > 0)) { setStatus(Tt('fenêtre vide : déplacez-la sur une arrivée', 'empty window: move it onto an arrival')); return; }
+      const a = new Float64Array(nt); for (let n = 0; n < nt; n++) a[n] = -w[n] * ud[n] * dt / Nn;
+      const KT = await adjRun(a, nt - 1, Tt('adjoint (temps de trajet)', 'adjoint (travel time)'));
+      const dT = (tr) => { let s = 0; for (let n = 0; n < nt; n++) s += a[n] * (tr[n] - u[n]); return s; };     // linearised δT of a perturbed trace
+      const runP = async (mm) => { const S2 = E.makeSim(st.pde, G, mm, { form: st.form, scheme: st.scheme, decayAmp: S.opts.decayAmp, spongeAmp: S.opts.spongeAmp }); S2.wav = S.wav; S2.nt = S.nt; S2.dt = S.dt;
+        return (await runTime(S2, allSrc(S2, S.wav), recK, { every: 400 })).traces[0]; };
+      const born = [];
+      st.last = { kind: 'kerT', K: KT, traces: [u], dt, csvLabels: [`u_rec${r + 1}`], redraw() {
+        view([{ id: 'cvA', kind: 'cv' }, { id: 'cvB', kind: 'cv' }, { id: 'tr', kind: 'plot' }]);
+        $('#vtitle').innerHTML = T(`Noyau de temps de trajet ∂T/∂${v} (corrélation croisée), récepteur ${r + 1}`, `Travel-time kernel ∂T/∂${v} (cross-correlation), receiver ${r + 1}`);
+        let am = 0; for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) am = Math.max(am, Math.abs(KT[G.idx(i, j)]));
+        drawField($('#cvA'), M[v], { label: v, secret: true });
+        const cvB = $('#cvB'); cvB._recs = [st.recs[r]]; drawField(cvB, KT, { diverging: true, clip: 0.4 * am, label: Tt('∂T/∂m (cliquez : test)', '∂T/∂m (click: test)') });
+        cvB._onPick = async (i, j) => { if (st.busy) return; st.busy = true; try {
+          const k = G.idx(i, j), eps = 1e-4 * BASE[st.pde][v]; const mp = E.cloneModel(M), mn = E.cloneModel(M); mp[v][k] += eps; mn[v][k] -= eps;
+          const fd = (dT(await runP(mp)) - dT(await runP(mn))) / (2 * eps); born.push({ i, j, adj: KT[k], fd }); this.redraw(); } finally { st.busy = false; } };
+        drawWiggles($('#tr'), [u], dt, { labels: [`#${r + 1}`], win: [n1, n2], title: Tt(`Trace du récepteur ${r + 1} et ${tLabel} (Hann)`, `Trace of receiver ${r + 1} and ${tLabel} (Hann)`) });
+        setOut(`<p>${T('δT = −∫ w(t) u̇(t) δu(t) dt / ∫ w(t) u̇(t)² dt : un retard est positif. Le noyau est l\'intégrale, sur la fenêtre, du film des dérivées partielles pondéré par −w u̇ / N — calculée ici en une seule simulation adjointe.', 'δT = −∫ w(t) u̇(t) δu(t) dt / ∫ w(t) u̇(t)² dt: a delay is positive. The kernel is the window integral of the partial-derivative movie weighted by −w u̇ / N — computed here with a single adjoint simulation.')}</p>` +
+          (born.length ? `<table><tr><th>${T('point', 'point')}</th><th>${T('adjoint', 'adjoint')}</th><th>${T('différences finies', 'finite differences')}</th><th>${T('rapport', 'ratio')}</th></tr>` + born.map(b => `<tr><td>(${b.i}, ${b.j})</td><td>${fmt(b.adj)}</td><td>${fmt(b.fd)}</td><td>${(b.adj / b.fd).toFixed(6)}</td></tr>`).join('') + '</table>'
+            : `<p class="status">${T('Cliquez sur le noyau : δT linéarisé par différences finies contre le noyau adjoint.', 'Click on the kernel: linearised δT by finite differences against the adjoint kernel.')}</p>`));
+        renderDownloads(); } };
+      st.last.redraw(); setStatus(Tt('noyau de temps de trajet calculé', 'travel-time kernel computed'));
+      return;
+    }
+    // partial-derivative movie
+    const nf = Math.max(4, st.nFrames), ns = [...new Set(Array.from({ length: nf }, (_, q) => Math.round(n1 + (n2 - n1) * q / (nf - 1))))];
+    const frames = []; let am = 0;
+    for (let q = 0; q < ns.length; q++) {
+      const d = new Float64Array(nt); d[ns[q]] = 1;
+      const Kn = await adjRun(d, ns[q], `${Tt('film', 'movie')} ${q + 1}/${ns.length}`);
+      const f = new Float32Array(G.nx * G.nz); for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) { const x = Kn[G.idx(i, j)]; f[i + j * G.nx] = x; am = Math.max(am, Math.abs(x)); }
+      frames.push(f);
+    }
+    st.last = { kind: 'kerMovie', frames, amax: am, traces: [u], dt, csvLabels: [`u_rec${r + 1}`], redraw() {
+      view([{ id: 'cvA', kind: 'cv' }, { id: 'tr', kind: 'plot' }]);
+      $('#vtitle').innerHTML = T(`Film des dérivées partielles ∂u<sub>${r + 1}</sub>(t)/∂${v}(x)`, `Movie of the partial derivatives ∂u<sub>${r + 1}</sub>(t)/∂${v}(x)`);
+      const cv = $('#cvA'); cv._recs = [st.recs[r]];
+      setOut(moviePlayerHTML(frames.length) + `<p>${T('Chaque image est la dérivée de la trace au temps t par rapport au modèle en chaque point : une simulation adjointe dont la source est un Dirac en t au récepteur. Les zones de Fresnel s\'élargissent avec t ; l\'intégrale sur la fenêtre, pondérée par −w u̇ / N, donne le noyau de temps de trajet.', 'Each image is the derivative of the trace at time t with respect to the model at each point: an adjoint simulation whose source is a Dirac at t at the receiver. The Fresnel zones widen with t; the window integral, weighted by −w u̇ / N, gives the travel-time kernel.')}</p>`);
+      const fr = $('#mfr'), pl = $('#mpl');
+      const show = (f) => { drawField(cv, frames[f], { inner: true, diverging: true, clip: 0.4 * am, label: `∂u/∂${v}` }); fr.value = f; $('#mpt').textContent = ` t = ${fmt(ns[f] * dt)}`;
+        drawWiggles($('#tr'), [u], dt, { labels: [`#${r + 1}`], win: [n1, n2], cursor: ns[f], title: Tt(`Trace du récepteur ${r + 1} : ${tLabel}, curseur = instant de l'image`, `Trace of receiver ${r + 1}: ${tLabel}, cursor = time of the image`) }); };
+      let timer = null; const stop = () => { if (timer) clearInterval(timer); timer = null; pl.innerHTML = '▶ ' + T('Lire', 'Play'); };
+      fr.oninput = () => { stop(); show(+fr.value); };
+      pl.onclick = () => { if (timer) return stop(); let f = +fr.value >= frames.length - 1 ? 0 : +fr.value; pl.innerHTML = '⏸ ' + T('Pause', 'Pause');
+        timer = setInterval(() => { if (!cv.isConnected) return stop(); show(f); if (++f >= frames.length) stop(); }, 1000 / (8 * (st.playSpeed || 0.5) * 2)); };
+      $('#msp').onchange = (e) => { st.playSpeed = +e.target.value; };
+      show(0); renderDownloads(); } };
+    st.last.redraw(); setStatus(`${ns.length} ${Tt('simulations adjointes', 'adjoint simulations')}`);
+  }
+  const moviePlayerHTML = (n) => `<div class="player"><button class="btn alt" id="mpl">▶ ${T('Lire', 'Play')}</button>
+    <label>${T('vitesse', 'speed')} <select id="msp">${[0.25, 0.5, 1, 2, 4].map(x => `<option value="${x}" ${x === (st.playSpeed || 0.5) ? 'selected' : ''}>${x}×</option>`).join('')}</select></label>
+    <input id="mfr" type="range" min="0" max="${n - 1}" value="0" aria-label="${Tt('image', 'frame')}"><span id="mpt"></span></div>`;
 
   // ------------------------------------------------------------------ task 4/5: inverse problems
   const INV = {};
@@ -562,11 +643,53 @@
     p[G.idx(i, j)] = p[G.idx(Math.min(G.nx - 1, Math.max(0, i)), Math.min(G.nz - 1, Math.max(0, j)))]; return p; }
 
   async function taskInv(checker = false) {
-    const cfg = invSetup(checker); renderCtl();
+    const cfg = invSetup(checker);
+    if (cfg.p !== 'insar') { const A = chosenAcq(cfg); cfg.acq = A;
+      if (cfg.p !== 'sar' && cfg.p !== 'methane' && (!A.shots.length || !A.recs.length)) { setStatus(Tt('il faut au moins une ★ et un ▲', 'at least one ★ and one ▲ are needed')); return; }
+      if (cfg.p === 'sar' && !A.shots.length) { setStatus(Tt('placez au moins une position d\'antenne ★', 'place at least one antenna position ★')); return; }
+      if (cfg.p === 'methane' && !A.recs.length) { setStatus(Tt('placez au moins un capteur ▲', 'place at least one sensor ▲')); return; } }
+    renderCtl();
     if (cfg.p === 'insar') return invInSAR(cfg);
     if (cfg.p === 'methane') return invMethane(cfg, checker);
     if (cfg.p === 'sar') return invSAR(cfg);
     return invFWI(cfg, checker);
+  }
+  // the acquisition the inversion will use, on the inversion grid
+  function defaultAcq(p) {
+    if (p === 'sar') { const shots = []; for (let i = 2; i < G.nx - 2; i += 4) shots.push([i, 1]); return { shots, recs: [] }; }
+    if (p === 'methane') { const recs = []; for (let j = 3; j < G.nz - 3; j += 4) recs.push([Math.round(G.nx * 0.75), j]); return { shots: [], recs }; }
+    return acquisition(p);
+  }
+  function chosenAcq(cfg) {
+    if (st.invAcq === 'edit') { if (!st.acqEdit[cfg.p]) st.acqEdit[cfg.p] = JSON.parse(JSON.stringify(cfg.acq || defaultAcq(cfg.p))); return st.acqEdit[cfg.p]; }
+    return cfg.acq || defaultAcq(cfg.p);
+  }
+  // before running: the true model (or "hidden") with the acquisition, editable by clicking
+  function invPreview() {
+    if (st.busy || !(st.task === 'inv' || st.task === 'val') || st.prob === 'insar') return;
+    const cfg = invSetup(st.task === 'val'), A = chosenAcq(cfg);
+    view([{ id: 'cvA', kind: 'cv' }]); $('#vtitle').innerHTML = T('Avant l\'inversion : modèle vrai et acquisition', 'Before the inversion: true model and acquisition');
+    const cv = $('#cvA'); cv._srcs = A.shots; cv._recs = A.recs; drawField(cv, M[st.view], { label: st.view, secret: true });
+    cv._onPick = (i, j) => {
+      if (st.invAcq !== 'edit') { st.acqEdit[st.prob] = JSON.parse(JSON.stringify(A)); st.invAcq = 'edit'; }
+      const E2 = st.acqEdit[st.prob];
+      if (st.mode === 'src' && st.prob !== 'methane') E2.shots.push([i, j]);
+      else if (st.mode === 'rec' && st.prob !== 'sar') E2.recs.push([i, j]);
+      else if (st.mode === 'line' && st.prob !== 'sar') {
+        if (!st.lineStart) { st.lineStart = [i, j]; overlayMarks(cv); return; }
+        const [i0, j0] = st.lineStart, n = Math.max(1, Math.floor(Math.hypot(i - i0, j - j0) / st.lineStep));
+        for (let q = 0; q <= n; q++) { const p = [Math.round(i0 + (i - i0) * q / n), Math.round(j0 + (j - j0) * q / n)]; if (!E2.recs.some(r => r[0] === p[0] && r[1] === p[1])) E2.recs.push(p); }
+        st.lineStart = null; }
+      else if (st.mode === 'del') { let best = null, bd = 6;
+        for (const name of ['shots', 'recs']) E2[name].forEach((p, n) => { const d = Math.hypot(p[0] - i, p[1] - j); if (d < bd) { bd = d; best = [name, n]; } });
+        if (best) E2[best[0]].splice(best[1], 1); }
+      E2.shots = E2.shots.slice(-40); E2.recs = E2.recs.slice(-400);
+      renderCtl();
+    };
+    const nS = A.shots.length, nR = A.recs.length, cost = st.prob === 'sar' ? nS : st.prob === 'methane' ? 2 : 2 * Math.max(1, nS);
+    setOut(`<p>${T(`${nS} ★ · ${nR} ▲ — environ ${cost} simulations par itération.`, `${nS} ★ · ${nR} ▲ — about ${cost} simulations per iteration.`)}</p>` +
+      (st.prob !== 'sar' && st.prob !== 'methane' && (!nS || !nR) ? `<p class="bad">${T('Il faut au moins une ★ et un ▲.', 'At least one ★ and one ▲ are needed.')}</p>` : ''));
+    st.last = { kind: 'invprev', redraw: invPreview }; renderDownloads();
   }
   function acquisition(p) {
     const nS = p === 'fwi_el' ? 3 : 5, shots = [...Array(nS)].map((_, s) => [Math.round((s + 0.5) * G.nx / nS), 2]);
@@ -838,7 +961,8 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
   // ------------------------------------------------------------------ controls
   function renderCtl() {
     $('#tabs').innerHTML = TASKS.map(([k, fr, en]) => `<button role="tab" aria-selected="${st.task === k}" data-t="${k}">${LANG === 'en' ? en : fr}</button>`).join('');
-    for (const b of document.querySelectorAll('#tabs button')) b.onclick = () => { st.task = b.dataset.t; renderCtl(); };
+    for (const b of document.querySelectorAll('#tabs button')) b.onclick = () => { const was = st.task; st.task = b.dataset.t;
+      if ((st.task === 'inv' || st.task === 'val') && was !== st.task) st.last = null; renderCtl(); };
     const P = E.PDES[st.pde], forms = P.kind === 'static' ? ['div'] : P.elastic ? ['div', 'frozen'] : ['div', 'expanded', 'frozen'];
     const opt = (arr, cur) => arr.map(([v, l]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${l}</option>`).join('');
     const inv = st.task === 'inv' || st.task === 'val';
@@ -869,6 +993,12 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
       <div class="f"><label>${T('Clic sur la carte', 'Click on the map')}</label><div class="mode">${[['src', lt('+ source ★', '+ source ★')], ['rec', lt('+ récepteur ▲', '+ receiver ▲')], ['line', lt('ligne de ▲', 'line of ▲')], ['del', lt('retirer', 'remove')], ['paint', lt('peindre', 'paint')]].map(([k, l]) => `<button data-m="${k}" aria-pressed="${st.mode === k}">${l}</button>`).join('')}<button id="clrall">${T('tout effacer', 'clear all')}</button></div></div>
       ${st.mode === 'line' ? `<div class="f"><label for="lst">${T('Deux clics : début et fin de la ligne ; pas', 'Two clicks: start and end of the line; spacing')} = <b id="lstv">${st.lineStep}</b></label><input id="lst" type="range" min="1" max="12" step="1" value="${st.lineStep}"></div>` : ''}
       <div class="f"><label for="pv">${T('Valeur peinte', 'Painted value')} = <b id="pvv">${st.paintVal}</b> × ${T('fond', 'background')}</label><input id="pv" type="range" min="0.3" max="3" step="0.05" value="${st.paintVal}"></div>`;
+      if (st.task === 'ker' && E.PDES[st.pde].kind === 'time') h += `<div class="f"><label for="kmode">${T('Quantité', 'Quantity')}</label><select id="kmode">${opt([['energy', lt('énergie J = ½ Σ u² (tous les ▲)', 'energy J = ½ Σ u² (all ▲)')], ['movie', lt('film des dérivées partielles ∂u(t)/∂m', 'movie of the partial derivatives ∂u(t)/∂m')], ['tt', lt('temps de trajet (corrélation croisée)', 'travel time (cross-correlation)')]], st.kerMode)}</select></div>` +
+        (st.kerMode !== 'energy' ? `<div class="f"><label for="krec">${T('Récepteur', 'Receiver')}</label><select id="krec">${opt(st.recs.map((_, n) => [n, '▲ ' + (n + 1)]), st.kerRec)}</select></div>
+        <div class="two"><div class="f"><label for="w1s">${T('fenêtre : début', 'window: start')} = <b id="w1v">${Math.round(100 * st.win[0])}</b> %</label><input id="w1s" type="range" min="0" max="95" step="1" value="${Math.round(100 * st.win[0])}"></div>
+        <div class="f"><label for="w2s">${T('fin', 'end')} = <b id="w2v">${Math.round(100 * st.win[1])}</b> %</label><input id="w2s" type="range" min="5" max="100" step="1" value="${Math.round(100 * st.win[1])}"></div></div>
+        <p class="hint">${st.winAuto ? T('Fenêtre automatique : autour de la première arrivée. Déplacez les curseurs pour en choisir une autre.', 'Automatic window: around the first arrival. Move the sliders to choose another one.') : `<button class="btn alt" id="wauto">${T('Fenêtre automatique', 'Automatic window')}</button>`}</p>` +
+        (st.kerMode === 'movie' ? `<div class="f"><label for="nfr">${T('Images (une simulation adjointe chacune)', 'Frames (one adjoint simulation each)')} = <b id="nfrv">${st.nFrames}</b></label><input id="nfr" type="range" min="8" max="120" step="4" value="${st.nFrames}"></div>` : '') : '');
       const help = { sim: ['Autant de ★ et de ▲ que vous voulez : toutes les sources tirent ensemble (superposition). Retirer : cliquez près d\'un symbole.', 'As many ★ and ▲ as you like: all sources fire together (superposition). Remove: click near a symbol.'],
         rec: ['A = la dernière ★ placée, B = le dernier ▲ placé : A → B puis B → A, pour les trois formes.', 'A = the last ★ placed, B = the last ▲ placed: A → B then B → A, for the three forms.'],
         ker: ['J = ½ Σ<sub>r</sub> Σ<sub>t</sub> u<sub>r</sub>² sur tous les ▲, toutes les ★ ensemble ; noyau ∂J/∂m par l\'adjoint (deux simulations), puis test de Born en cliquant sur le noyau.', 'J = ½ Σ<sub>r</sub> Σ<sub>t</sub> u<sub>r</sub>² over all ▲, all ★ together; kernel ∂J/∂m by the adjoint (two simulations), then a Born test by clicking on the kernel.'] }[st.task];
@@ -881,7 +1011,10 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
       <div class="f"><label for="nz2">${T('Bruit', 'Noise')} = <b id="nzv">${Math.round(st.noise * 100)} %</b></label><input id="nz2" type="range" min="0" max="0.2" step="0.01" value="${st.noise}"></div>
       ${st.prob === 'insar' ? `<div class="f"><label for="idat">${T('Données synthétiques', 'Synthetic data')}</label><select id="idat">${opt([['ana', lt('formule analytique (théorie exacte)', 'analytic formula (exact theory)')], ['num', lt('solveur numérique, homogène', 'numerical solver, homogeneous')], ['numHet', lt('solveur numérique, couche molle', 'numerical solver, soft layer')]], st.insarData)}</select></div>` : ''}
       ${st.prob !== 'insar' ? `<div class="f"><label for="imod">${T('Modèle vrai', 'True model')}</label><select id="imod" ${st.task === 'val' ? 'disabled' : ''}>${opt([['preset', lt('préréglé', 'preset')], ['mine', lt('le mien (tâche 1 : peint, photo, mot, mystère)', 'mine (task 1: painted, photo, word, mystery)')]], st.task === 'val' ? 'preset' : st.invModel)}</select></div>
-        <div class="f"><label for="iacq">${T('Acquisition', 'Acquisition')}</label><select id="iacq">${opt([['preset', lt('préréglée', 'preset')], ['mine', lt(`la mienne (★ = tirs successifs, ▲ = récepteurs : ${st.user ? st.user.srcs.length + ' ★, ' + st.user.recs.length + ' ▲' : '—'})`, `mine (★ = successive shots, ▲ = receivers: ${st.user ? st.user.srcs.length + ' ★, ' + st.user.recs.length + ' ▲' : '—'})`)]], st.invAcq)}</select></div>` : ''}
+        <div class="f"><label for="iacq">${T('Acquisition', 'Acquisition')}</label><select id="iacq">${opt([['preset', lt('préréglée', 'preset')], ['edit', lt(`placée ici, sur la carte (${st.acqEdit[st.prob] ? st.acqEdit[st.prob].shots.length + ' ★, ' + st.acqEdit[st.prob].recs.length + ' ▲' : '—'})`, `placed here, on the map (${st.acqEdit[st.prob] ? st.acqEdit[st.prob].shots.length + ' ★, ' + st.acqEdit[st.prob].recs.length + ' ▲' : '—'})`)], ['mine', lt(`la mienne (★ = tirs successifs, ▲ = récepteurs : ${st.user ? st.user.srcs.length + ' ★, ' + st.user.recs.length + ' ▲' : '—'})`, `mine (★ = successive shots, ▲ = receivers: ${st.user ? st.user.srcs.length + ' ★, ' + st.user.recs.length + ' ▲' : '—'})`)]], st.invAcq)}</select></div>` : ''}
+      ${st.prob !== 'insar' ? `<div class="f"><label>${T('Clic sur la carte : acquisition', 'Click on the map: acquisition')}</label><div class="mode">${[['src', lt(st.prob === 'methane' ? '★ (sans objet)' : '+ tir ★', st.prob === 'methane' ? '★ (n/a)' : '+ shot ★')], ['rec', lt(st.prob === 'sar' ? '▲ (sans objet)' : '+ récepteur ▲', st.prob === 'sar' ? '▲ (n/a)' : '+ receiver ▲')], ['line', lt('ligne de ▲', 'line of ▲')], ['del', lt('retirer', 'remove')]].map(([k, l]) => `<button data-m="${k}" aria-pressed="${st.mode === k}">${l}</button>`).join('')}<button id="aclr">${T('tout effacer', 'clear all')}</button><button id="areset">${T('préréglée', 'preset')}</button></div></div>
+        ${st.mode === 'line' ? `<div class="f"><label for="lst">${T('Deux clics : début et fin ; pas', 'Two clicks: start and end; spacing')} = <b id="lstv">${st.lineStep}</b></label><input id="lst" type="range" min="1" max="12" step="1" value="${st.lineStep}"></div>` : ''}
+        <p class="hint">${T(st.prob === 'sar' ? 'SAR : chaque ★ est une position de l\'antenne (émet et reçoit).' : st.prob === 'methane' ? 'Méthane : la source est l\'inconnue ; placez les capteurs ▲.' : '★ = tirs successifs, ▲ = récepteurs communs à tous les tirs. Plus de tirs et de récepteurs = plus de données… et plus de calcul.', st.prob === 'sar' ? 'SAR: each ★ is an antenna position (emits and receives).' : st.prob === 'methane' ? 'Methane: the source is the unknown; place the ▲ sensors.' : '★ = successive shots, ▲ = receivers shared by all shots. More shots and receivers = more data… and more computing.')}</p>` : ''}
       <div class="f"><label class="ck"><input type="checkbox" id="hid" ${st.hidden ? 'checked' : ''}> ${T('Cacher le modèle vrai (décochez pour révéler)', 'Hide the true model (untick to reveal)')}</label></div>
       ${st.task === 'val' ? `<div class="f"><label for="ck">${T('Taille des cases', 'Square size')} = <b id="ckv">${st.checker}</b></label><input id="ck" type="range" min="4" max="24" step="1" value="${st.checker}"></div>` : ''}
       <p class="hint">${T(...(st.task === 'val' ? ['Même acquisition, même inversion, mais un modèle vrai en damier : ce qui est retrouvé est résolu.', 'Same acquisition, same inversion, but a checkerboard true model: what is recovered is resolved.']
@@ -899,13 +1032,19 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
     on('shape', 'onchange', e => { st.shape = e.target.value; buildModel(); renderCtl(); showModel(); });
     on('vw', 'onchange', e => { st.view = e.target.value; showModel(); });
     on('pv', 'oninput', e => { st.paintVal = +e.target.value; $('#pvv').textContent = st.paintVal; });
-    on('prob', 'onchange', e => { st.prob = e.target.value; renderCtl(); });
+    on('prob', 'onchange', e => { st.prob = e.target.value; st.last = null; renderCtl(); });
     on('it', 'oninput', e => { st.iters = +e.target.value; $('#itv').textContent = st.iters; });
     on('nz2', 'oninput', e => { st.noise = +e.target.value; $('#nzv').textContent = Math.round(st.noise * 100) + ' %'; });
     on('ck', 'oninput', e => { st.checker = +e.target.value; $('#ckv').textContent = st.checker; });
     on('idat', 'onchange', e => { st.insarData = e.target.value; });
     on('reset', 'onclick', () => { buildModel(); showModel(); });
     on('fsum', 'onchange', e => { st.fsum = e.target.checked; renderCtl(); });
+    on('kmode', 'onchange', e => { st.kerMode = e.target.value; renderCtl(); });
+    on('krec', 'onchange', e => { st.kerRec = +e.target.value; });
+    on('wauto', 'onclick', () => { st.winAuto = true; renderCtl(); });
+    on('w1s', 'oninput', e => { st.winAuto = false; st.win[0] = Math.min(+e.target.value / 100, st.win[1] - 0.03); $('#w1v').textContent = Math.round(100 * st.win[0]); });
+    on('w2s', 'oninput', e => { st.winAuto = false; st.win[1] = Math.max(+e.target.value / 100, st.win[0] + 0.03); $('#w2v').textContent = Math.round(100 * st.win[1]); });
+    on('nfr', 'oninput', e => { st.nFrames = +e.target.value; $('#nfrv').textContent = st.nFrames; });
     on('w0', 'oninput', e => { st.wmin = +e.target.value; $('#w0v').textContent = st.wmin; });
     on('w1', 'oninput', e => { st.wmax = +e.target.value; $('#w1v').textContent = st.wmax; });
     on('nw', 'oninput', e => { st.nw = +e.target.value; $('#nwv').textContent = st.nw; });
@@ -919,8 +1058,10 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
     on('hid', 'onchange', e => { st.hidden = e.target.checked; redrawAll(); renderDownloads(); });
     on('lst', 'oninput', e => { st.lineStep = +e.target.value; $('#lstv').textContent = st.lineStep; });
     on('clrall', 'onclick', () => { st.srcs = []; st.recs = []; st.lineStart = null; st.last = null; snapUser(); showModel(); });
-    on('imod', 'onchange', e => { st.invModel = e.target.value; });
-    on('iacq', 'onchange', e => { st.invAcq = e.target.value; });
+    on('imod', 'onchange', e => { st.invModel = e.target.value; invPreview(); });
+    on('iacq', 'onchange', e => { st.invAcq = e.target.value; invPreview(); });
+    on('aclr', 'onclick', () => { st.acqEdit[st.prob] = { shots: [], recs: [] }; st.invAcq = 'edit'; renderCtl(); });
+    on('areset', 'onclick', () => { delete st.acqEdit[st.prob]; st.invAcq = 'preset'; renderCtl(); });
     for (const b of document.querySelectorAll('[data-m]')) b.onclick = () => { st.mode = b.dataset.m; st.lineStart = null; renderCtl(); };
     on('go', 'onclick', async () => {
       if (st.busy) return; st.busy = true; const btn = $('#go'); btn.disabled = true;
@@ -931,6 +1072,7 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
       catch (err) { setStatus('Erreur / error: ' + err.message); console.error(err); }
       finally { st.busy = false; const b2 = $('#go'); if (b2) b2.disabled = false; }
     });
+    if ((st.task === 'inv' || st.task === 'val') && !st.busy && (!st.last || st.last.kind === 'invprev')) invPreview();
   }
 
   applyStatic(); buildModel(); renderCtl(); showModel();
