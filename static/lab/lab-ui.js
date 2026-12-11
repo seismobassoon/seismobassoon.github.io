@@ -43,15 +43,18 @@
 
   // ------------------------------------------------------------------ state
   const st = { task: 'sim', pde: 'SH', form: 'div', scheme: 'OPT', nx: 100, nz: 60, shape: 'circle', view: null, mode: 'src',
-    src: [20, 12], recs: [[80, 12], [60, 40]], paintVal: 1.2, omega: 0.5, prob: 'fwi_ac', iters: 12, checker: 12, noise: 0.03, hetero: false, insarData: 'ana',
+    srcs: [[20, 12]], recs: [[80, 12], [60, 40]], lineStep: 3, lineStart: null,
+    img: null, word: 'IPGP', seed: 1, fLo: 0.7, fHi: 1.4, invert: false, hidden: false, invModel: 'preset', invAcq: 'preset', user: null,
+    fsum: false, wmin: 0.05, wmax: 1.9, nw: 120, fdisc: true, paintVal: 1.2, omega: 0.5, prob: 'fwi_ac', iters: 12, checker: 12, noise: 0.03, hetero: false, insarData: 'ana',
     busy: false, last: null };
+  Object.defineProperty(st, 'src', { get() { return this.srcs[0]; }, set(v) { if (this.srcs.length) this.srcs[0] = v; else this.srcs.push(v); } });
   let G = null, M = null;               // grid, model (padded)
   const physMat = () => E.PDES[st.pde].vars;
 
   function makeGridFor(pde) { const P = E.PDES[pde].kind === 'static' ? 0 : 15; return E.makeGrid(st.nx, st.nz, 1, P); }
   function buildModel() {
     G = makeGridFor(st.pde); M = E.uniformModel(G, BASE[st.pde]);
-    const [v, f] = ANOM[st.pde];
+    const [v, f] = ANOM[st.pde], pic = picture(G.nx, G.nz);
     for (let j = -G.P; j < G.nz + G.P; j++) for (let i = -G.P; i < G.nx + G.P; i++) {
       const k = G.idx(i, j), ii = Math.min(G.nx - 1, Math.max(0, i)), jj = Math.min(G.nz - 1, Math.max(0, j));
       let on = false;
@@ -60,13 +63,38 @@
       if (st.shape === 'topLayer') on = jj < G.nz * 0.25;
       if (st.shape === 'checker') on = (Math.floor(ii / st.checker) + Math.floor(jj / st.checker)) % 2 === 0;
       if (on) M[v][k] *= f;
+      if (pic) M[v][k] *= st.fLo + (st.fHi - st.fLo) * pic[ii + jj * G.nx];
     }
-    if (st.pde === 'static') { st.src = [Math.round(G.nx * 0.55), Math.round(G.nz * 0.3)]; st.recs = [[Math.round(G.nx * 0.3), 0]]; }
+    if (st.pde === 'static') { st.srcs = [[Math.round(G.nx * 0.55), Math.round(G.nz * 0.3)]]; st.recs = [[Math.round(G.nx * 0.3), 0]]; }
     else if (st.recs.length === 0) st.recs = [[Math.round(G.nx * 0.8), Math.round(G.nz * 0.2)]];
     st.view = st.view && physMat().includes(st.view) ? st.view : ANOM[st.pde][0];
-    st.last = null;
+    st.last = null; snapUser();
   }
-  function clampPts() { const c = ([i, j]) => [Math.min(G.nx - 1, Math.max(0, i)), Math.min(G.nz - 1, Math.max(0, j))]; st.src = c(st.src); st.recs = st.recs.map(c); }
+  // picture-based models: photo, word or random "mystery" blobs → grey level in [0, 1] on the nx × nz grid
+  function picture(nx, nz) {
+    if (!['photo', 'text', 'blobs'].includes(st.shape)) return null;
+    const c = document.createElement('canvas'); c.width = nx; c.height = nz; const x = c.getContext('2d', { willReadFrequently: true });
+    x.fillStyle = '#000'; x.fillRect(0, 0, nx, nz);
+    if (st.shape === 'photo') { if (!st.img) return null; const im = st.img, r = Math.max(nx / im.width, nz / im.height), w = im.width * r, h = im.height * r; x.drawImage(im, (nx - w) / 2, (nz - h) / 2, w, h); }
+    if (st.shape === 'text') { x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; let fs = nz * 0.7; x.font = `800 ${fs}px Hanken Grotesk, sans-serif`;
+      const tw = x.measureText(st.word || ' ').width; if (tw > nx * 0.9) { fs *= nx * 0.9 / tw; x.font = `800 ${fs}px Hanken Grotesk, sans-serif`; } x.fillText(st.word || ' ', nx / 2, nz * 0.55); }
+    if (st.shape === 'blobs') { let sd = st.seed * 9301 + 49297; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+      const n = 3 + Math.floor(rnd() * 4); for (let q = 0; q < n; q++) { const cx = nx * (0.15 + 0.7 * rnd()), cz = nz * (0.2 + 0.7 * rnd()), rr = Math.min(nx, nz) * (0.06 + 0.12 * rnd());
+        const gr = x.createRadialGradient(cx, cz, 0, cx, cz, rr); const lv = Math.round(120 + 135 * rnd()); gr.addColorStop(0, `rgb(${lv},${lv},${lv})`); gr.addColorStop(0.7, `rgba(${lv},${lv},${lv},.9)`); gr.addColorStop(1, 'rgba(0,0,0,0)');
+        x.fillStyle = gr; x.fillRect(cx - rr, cz - rr, 2 * rr, 2 * rr); }
+      if (rnd() < 0.6) { const z0 = nz * (0.55 + 0.35 * rnd()); x.fillStyle = 'rgba(160,160,160,.8)'; x.beginPath(); x.moveTo(0, z0); for (let i = 0; i <= nx; i += 4) x.lineTo(i, z0 + nz * 0.08 * Math.sin(i / nx * 6.28 * (1 + 2 * rnd()))); x.lineTo(nx, nz); x.lineTo(0, nz); x.fill(); } }
+    const d = x.getImageData(0, 0, nx, nz).data, out = new Float64Array(nx * nz);
+    for (let k = 0; k < nx * nz; k++) { const L = (0.2126 * d[4 * k] + 0.7152 * d[4 * k + 1] + 0.0722 * d[4 * k + 2]) / 255; out[k] = st.invert ? 1 - L : L; }
+    return out;
+  }
+  // the student's own model and acquisition (tasks 1–3), kept for the inverse problems ("my model", "my acquisition")
+  function snapUser() {
+    if (!G || !M || st.task === 'inv' || st.task === 'val') return;
+    const v = st.view || ANOM[st.pde][0], b = BASE[st.pde][v], fac = new Float64Array(G.nx * G.nz);
+    for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) fac[i + j * G.nx] = M[v][G.idx(i, j)] / b;
+    st.user = { fac, nx: G.nx, nz: G.nz, srcs: st.srcs.map(p => p.slice()), recs: st.recs.map(p => p.slice()) };
+  }
+  function clampPts() { const c = ([i, j]) => [Math.min(G.nx - 1, Math.max(0, i)), Math.min(G.nz - 1, Math.max(0, j))]; st.srcs = st.srcs.map(c); st.recs = st.recs.map(c); }
 
   // ------------------------------------------------------------------ drawing
   function sizeCanvas(cv, w, h) { cv.width = w; cv.height = h; return cv.getContext('2d'); }
@@ -77,8 +105,14 @@
   function seq(t) { t = Math.min(1, Math.max(0, t)) * (SEQ.length - 1); const i = Math.min(SEQ.length - 2, Math.floor(t)), f = t - i; return SEQ[i].map((a, k) => a + f * (SEQ[i + 1][k] - a)); }
   function div(t) { t = Math.max(-1, Math.min(1, t)); return t < 0 ? [255 + t * (255 - 33), 255 + t * (255 - 102), 255 + t * (255 - 172)] : [255 - t * (255 - 178), 255 - t * (255 - 24), 255 - t * (255 - 43)]; }
   // draw an inner (physical) field; arr on padded grid (or inner if inner=true)
-  function drawField(cv, arr, { diverging = false, clip = null, label = '', inner = false, g = G, marks = true, vmin = null, vmax = null } = {}) {
+  function drawField(cv, arr, { diverging = false, clip = null, label = '', inner = false, g = G, marks = true, vmin = null, vmax = null, secret = false } = {}) {
     const W = g.nx, H = g.nz, ctx = sizeCanvas(cv, W, H), img = ctx.createImageData(W, H);
+    if (secret && st.hidden) {   // "mystery mode": the true model is not shown
+      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const o = 4 * (i + j * W), c = ((i + j) >> 2) % 2 ? 70 : 84; img.data[o] = c; img.data[o + 1] = c + 6; img.data[o + 2] = c + 16; img.data[o + 3] = 255; }
+      ctx.putImageData(img, 0, 0); cv._marks = marks; cv._g = g;
+      const tag = cv.parentElement.querySelector('.tag'); if (tag) tag.textContent = Tt('? modèle caché', '? hidden model');
+      overlayMarks(cv); return;
+    }
     const at = (i, j) => inner ? arr[i + j * W] : arr[g.idx(i, j)];
     let lo = Infinity, hi = -Infinity, am = 0;
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const v = at(i, j); lo = Math.min(lo, v); hi = Math.max(hi, v); am = Math.max(am, Math.abs(v)); }
@@ -91,20 +125,39 @@
     ctx.putImageData(img, 0, 0);
     cv._marks = marks; cv._g = g;
     const tag = cv.parentElement.querySelector('.tag'); if (tag) tag.textContent = label + (diverging ? `  ±${fmt(sc)}` : `  ${fmt(lo)} … ${fmt(hi)}`);
-    if (marks) overlayMarks(cv);
+    overlayMarks(cv);
   }
-  function overlayMarks(cv) {
-    const ctx = cv.getContext('2d'); ctx.save(); ctx.lineWidth = 0.6;
-    const star = ([i, j]) => { ctx.fillStyle = '#ff5c8a'; ctx.beginPath(); for (let a = 0; a < 10; a++) { const r = a % 2 ? 1.2 : 3, t = a * Math.PI / 5 - Math.PI / 2; ctx.lineTo(i + 0.5 + r * Math.cos(t), j + 0.5 + r * Math.sin(t)); } ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.stroke(); };
-    const tri = ([i, j], n) => { ctx.fillStyle = '#8fd3ff'; ctx.beginPath(); ctx.moveTo(i + 0.5, j - 2); ctx.lineTo(i + 2.5, j + 2); ctx.lineTo(i - 1.5, j + 2); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#0a2540'; ctx.stroke();
-      ctx.fillStyle = '#fff'; ctx.font = '5px sans-serif'; ctx.fillText(n, i + 3, j + 1); };
-    for (const s of (cv._srcs || [st.src])) star(s);
-    (cv._recs || st.recs).forEach((r, n) => tri(r, n + 1));
+  // source ★ and receivers ▲ are drawn on a transparent overlay canvas at screen resolution (crisp at any zoom)
+  function drawMarksOn(ctx, g, W, H, srcs, recs, px = 1) {
+    const sx = W / g.nx, sy = H / g.nz, X = (i) => (i + 0.5) * sx, Y = (j) => (j + 0.5) * sy;
+    ctx.save(); ctx.lineJoin = 'round';
+    const many = srcs.length > 1, every = recs.length > 20 ? 5 : 1;
+    srcs.forEach(([i, j], n) => { const x = X(i), y = Y(j), R = 11 * px, r = 4.6 * px; ctx.beginPath();
+      for (let a = 0; a < 10; a++) { const rr = a % 2 ? r : R, t = a * Math.PI / 5 - Math.PI / 2; ctx.lineTo(x + rr * Math.cos(t), y + rr * Math.sin(t)); }
+      ctx.closePath(); ctx.fillStyle = '#ff5c8a'; ctx.fill(); ctx.lineWidth = 1.6 * px; ctx.strokeStyle = '#fff'; ctx.stroke();
+      if (many) { ctx.font = `600 ${11 * px}px Hanken Grotesk, sans-serif`; ctx.textBaseline = 'middle'; ctx.lineWidth = 3 * px; ctx.strokeStyle = 'rgba(10,37,64,.85)'; ctx.strokeText(String(n + 1), x - R - 9 * px, y); ctx.fillStyle = '#ffd1df'; ctx.fillText(String(n + 1), x - R - 9 * px, y); } });
+    if (st.lineStart && st.mode === 'line') { ctx.strokeStyle = '#8fd3ff'; ctx.lineWidth = 2 * px; ctx.beginPath(); ctx.arc(X(st.lineStart[0]), Y(st.lineStart[1]), 7 * px, 0, 7); ctx.stroke(); }
+    ctx.font = `600 ${12 * px}px Hanken Grotesk, sans-serif`; ctx.textBaseline = 'middle';
+    recs.forEach(([i, j], n) => { const x = X(i), y = Y(j), s = (recs.length > 40 ? 5.5 : 7.5) * px; ctx.beginPath(); ctx.moveTo(x, y - s); ctx.lineTo(x + s * 0.95, y + s * 0.7); ctx.lineTo(x - s * 0.95, y + s * 0.7); ctx.closePath();
+      ctx.fillStyle = '#8fd3ff'; ctx.fill(); ctx.lineWidth = 1.4 * px; ctx.strokeStyle = '#0a2540'; ctx.stroke();
+      if ((n + 1) % every && n) return; const lab = String(n + 1), tx = x + s + 3 * px; ctx.lineWidth = 3 * px; ctx.strokeStyle = 'rgba(10,37,64,.85)'; ctx.strokeText(lab, tx, y); ctx.fillStyle = '#fff'; ctx.fillText(lab, tx, y); });
     ctx.restore();
   }
+  function overlayMarks(cv) {
+    const ov = cv.parentElement && cv.parentElement.querySelector('canvas.ov'); if (!ov) return;
+    const w = cv.clientWidth, h = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+    if (!w || !h) { requestAnimationFrame(() => cv.isConnected && overlayMarks(cv)); return; }
+    ov.width = Math.round(w * dpr); ov.height = Math.round(h * dpr); const ctx = ov.getContext('2d'); ctx.clearRect(0, 0, ov.width, ov.height);
+    if (!cv._marks) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); drawMarksOn(ctx, cv._g || G, w, h, cv._srcs || st.srcs, cv._recs || st.recs);
+  }
+  new ResizeObserver(() => { for (const c of document.querySelectorAll('#view .cv canvas:not(.ov)')) overlayMarks(c); }).observe(document.getElementById('view'));
   const fmt = (v) => { const a = Math.abs(v); return a === 0 ? '0' : a >= 1e3 || a < 1e-2 ? v.toExponential(2) : v.toPrecision(3); };
   // wiggle traces: raw amplitudes, one common gain (no per-trace normalisation)
   function drawWiggles(cv, traces, dt, { labels = [], colors = [], overlay = null, title = '' } = {}) {
+    if (traces.length > 24) { const k = Math.ceil(traces.length / 24), keep = (_, r) => r % k === 0;   // too many: show one trace in k (the CSV has them all)
+      labels = (labels.length ? labels : traces.map((_, r) => `#${r + 1}`)).filter(keep); colors = colors.filter(keep); overlay = overlay && overlay.filter(keep); traces = traces.filter(keep);
+      title += Tt(` — 1 trace sur ${k}`, ` — 1 trace in ${k}`); }
     const W = 900, nT = traces.length, H = Math.max(160, 40 + 34 * nT), ctx = sizeCanvas(cv, W, H), TC = themeColors(), css = { color: TC.ink };
     ctx.fillStyle = TC.bg; ctx.fillRect(0, 0, W, H);
     const all = overlay ? traces.concat(overlay) : traces; let am = 0; for (const t of all) for (const v of t) am = Math.max(am, Math.abs(v));
@@ -158,7 +211,7 @@
   // ------------------------------------------------------------------ view scaffolding
   function view(layout) {   // layout: list of {id, kind:'cv'|'plot', tag}
     const v = $('#view'); v.className = 'view' + (layout.filter(l => l.kind === 'cv').length > 1 ? ' pair' : '');
-    v.innerHTML = layout.map(l => l.kind === 'cv' ? `<div class="cv"><canvas id="${l.id}"></canvas><span class="tag"></span></div>` : `<div class="plot" style="grid-column:1/-1"><canvas id="${l.id}"></canvas></div>`).join('');
+    v.innerHTML = layout.map(l => l.kind === 'cv' ? `<div class="cv"><canvas id="${l.id}"></canvas><canvas class="ov" aria-hidden="true"></canvas><span class="tag"></span></div>` : `<div class="plot" style="grid-column:1/-1"><canvas id="${l.id}"></canvas></div>`).join('');
     for (const l of layout) if (l.kind === 'cv') $('#' + l.id).addEventListener('click', onCanvasClick);
   }
   const setStatus = (s) => { $('#status').textContent = s; };
@@ -168,18 +221,27 @@
     const cv = ev.currentTarget, r = cv.getBoundingClientRect(), g = cv._g || G;
     const i = Math.floor((ev.clientX - r.left) / r.width * g.nx), j = Math.floor((ev.clientY - r.top) / r.height * g.nz);
     if (cv._onPick) return cv._onPick(i, j);
-    if (st.mode === 'src') st.src = [i, j];
-    else if (st.mode === 'rec') { st.recs.push([i, j]); if (st.recs.length > 12) st.recs.shift(); }
-    else if (st.mode === 'clr') st.recs = [];
+    if (st.mode === 'src') { st.srcs.push([i, j]); if (st.srcs.length > 60) st.srcs.shift(); }
+    else if (st.mode === 'rec') { st.recs.push([i, j]); if (st.recs.length > 400) st.recs.shift(); }
+    else if (st.mode === 'line') {
+      if (!st.lineStart) { st.lineStart = [i, j]; overlayMarks(cv); return; }
+      const [i0, j0] = st.lineStart, L = Math.hypot(i - i0, j - j0), n = Math.max(1, Math.floor(L / st.lineStep));
+      for (let q = 0; q <= n; q++) { const p = [Math.round(i0 + (i - i0) * q / n), Math.round(j0 + (j - j0) * q / n)]; if (!st.recs.some(r => r[0] === p[0] && r[1] === p[1])) st.recs.push(p); }
+      st.recs = st.recs.slice(-400); st.lineStart = null; }
+    else if (st.mode === 'del') { let best = null, bd = 6;
+      for (const [arr, name] of [[st.srcs, 'srcs'], [st.recs, 'recs']]) arr.forEach((p, n) => { const d = Math.hypot(p[0] - i, p[1] - j); if (d < bd) { bd = d; best = [name, n]; } });
+      if (best) st[best[0]].splice(best[1], 1); }
+    else if (st.mode === 'clr') { st.recs = []; st.srcs = []; }
     else if (st.mode === 'paint') { const v = st.view, R = 4;
       for (let jj = j - R; jj <= j + R; jj++) for (let ii = i - R; ii <= i + R; ii++) if ((ii - i) ** 2 + (jj - j) ** 2 <= R * R && ii >= 0 && jj >= 0 && ii < G.nx && jj < G.nz) M[v][G.idx(ii, jj)] = BASE[st.pde][v] * st.paintVal; extendPad(M[v]); }
-    st.last = null; showModel();
+    st.last = null; snapUser(); showModel();
   }
   function extendPad(a) { for (let j = -G.P; j < G.nz + G.P; j++) for (let i = -G.P; i < G.nx + G.P; i++) if (i < 0 || j < 0 || i >= G.nx || j >= G.nz)
     a[G.idx(i, j)] = a[G.idx(Math.min(G.nx - 1, Math.max(0, i)), Math.min(G.nz - 1, Math.max(0, j)))]; }
   function showModel() {
     view([{ id: 'cvA', kind: 'cv' }]); $('#vtitle').innerHTML = T('Modèle', 'Model') + ` — ${st.view}`;
-    drawField($('#cvA'), M[st.view], { label: st.view }); setOut(''); renderDownloads();
+    drawField($('#cvA'), M[st.view], { label: st.view, secret: true });
+    setOut(`<p class="status">${T(`${st.srcs.length} source(s) ★ · ${st.recs.length} récepteur(s) ▲`, `${st.srcs.length} source(s) ★ · ${st.recs.length} receiver(s) ▲`)}</p>`); renderDownloads();
   }
   function redrawAll() { if (st.last && st.last.redraw) st.last.redraw(); else showModel(); }
 
@@ -188,20 +250,21 @@
     if (S.P.elastic && S.P.kind === 'time') for (let k = 0; k < S.g.n; k++) vmin = Math.min(vmin, Math.sqrt(m.mu[k] / m.rho[k]));
     else if (S.P.wave) for (let k = 0; k < S.g.n; k++) vmin = Math.min(vmin, Math.sqrt(m[S.P.coef][k] / m[S.P.a][k]));
     return (Number.isFinite(vmin) ? vmin : v) / (10 * S.g.h); };
-  function makeTimeSim(model = M, form = st.form) {
-    const S = E.makeSim(st.pde, G, model, { form, scheme: st.scheme });
+  function makeTimeSim(model = M, form = st.form, pde = st.pde) {
+    const S = E.makeSim(pde, G, model, { form, scheme: st.scheme });
     const dt = 0.9 * E.stableDt(S); S.opts.decayAmp = 0.3 / dt;
     S.opts.spongeAmp = st.fixedSponge || 3 * E.vmaxOf(S) / (G.P * G.h); S.setModel(model);
     const diag = Math.hypot(G.nx, G.nz) * G.h; let nt;
     if (S.P.wave) { const f0 = pickF0(S); S.f0 = f0; let vmin = Infinity; for (let k = 0; k < G.n; k++) { const m = S.model; const c = S.P.elastic ? Math.sqrt(m.mu[k] / m.rho[k]) : Math.sqrt(m[S.P.coef][k] / m[S.P.a][k]); vmin = Math.min(vmin, c); }
       nt = Math.ceil((1.1 * diag / vmin + 1.5 / f0) / dt); S.wav = E.wavelet(nt, dt, f0); }
-    else if (st.pde === 'advdiff') { nt = Math.ceil(1.2 * G.nx / Math.max(0.1, BASE.advdiff.vx) / dt); S.wav = new Float64Array(nt).fill(1); }
+    else if (pde === 'advdiff') { nt = Math.ceil(1.2 * G.nx / Math.max(0.1, BASE.advdiff.vx) / dt); S.wav = new Float64Array(nt).fill(1); }
     else { const K = BASE.diffusion.K; nt = Math.ceil(((0.5 * G.nx) ** 2 / (4 * K)) / dt); S.f0 = 4 / (nt * dt); S.wav = E.wavelet(nt, dt, S.f0, 'gauss'); }
     nt = Math.min(nt, 6000); S.dt = dt; S.nt = nt; S.wav = S.wav.subarray(0, nt);
     return S;
   }
   const comp = () => (E.PDES[st.pde].fields > 1 ? G.n : 0);     // vertical component for elastic
   const srcList = (S, at = st.src, w = S.wav) => [{ k: comp() + G.idx(...at), w }];
+  const allSrc = (S, w = S.wav) => st.srcs.map(p => ({ k: comp() + G.idx(...p), w }));      // all ★ fire together
   const recIdx = (recs = st.recs) => Int32Array.from(recs.map(r => comp() + G.idx(...r)));
 
   async function runTime(S, src, rec, { store = false, show = null, every = 10, frames = null } = {}) {
@@ -216,7 +279,7 @@
   // ------------------------------------------------------------------ task 1: simulation
   async function taskSim() {
     const P = E.PDES[st.pde];
-    if (P.kind === 'freq') return simFreq();
+    if (P.kind === 'freq') return st.fsum ? simFreqSum() : simFreq();
     if (P.kind === 'static') return simStatic();
     view([{ id: 'cvA', kind: 'cv' }, { id: 'tr', kind: 'plot' }]);
     $('#vtitle').innerHTML = T('Propagation du champ', 'Field propagation') + ` — ${PDE_TXT[st.pde][2]}`;
@@ -224,7 +287,7 @@
     const frames = [], every = Math.max(1, Math.round(S.nt / 240)), N0 = comp();
     let amax = 0; const fieldOf = (u) => { const f = new Float32Array(G.nx * G.nz); for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) { const v = u[N0 + G.idx(i, j)]; f[i + j * G.nx] = v; amax = Math.max(amax, Math.abs(v)); } return f; };
     let lastU = null;
-    const gen = E.forwardGen(S, srcList(S), rec, S.nt, S.dt, false, (n, u) => { if (n % every === 0) { frames.push(fieldOf(u)); lastU = u; } }, every * 2);
+    const gen = E.forwardGen(S, allSrc(S), rec, S.nt, S.dt, false, (n, u) => { if (n % every === 0) { frames.push(fieldOf(u)); lastU = u; } }, every * 2);
     let r = gen.next();
     while (!r.done) { const f = frames[frames.length - 1]; if (f) drawField(cv, f, { inner: true, diverging: true, clip: 0.15 * amax, label: Tt('champ', 'field') });
       setStatus(`${Tt('pas', 'step')} ${r.value} / ${S.nt}`); await tick(); r = gen.next(); }
@@ -237,7 +300,7 @@
   }
   function simFreq() {
     const S = E.makeSim('helmholtz', G, M, { form: st.form, scheme: st.scheme });
-    const LP = E.assembleBand(S, st.omega, false), u = E.bandSolve(LP, S, [{ k: G.idx(...st.src), re: 1 }]);
+    const LP = E.assembleBand(S, st.omega, false), u = E.bandSolve(LP, S, st.srcs.map(p => ({ k: G.idx(...p), re: 1 })));
     st.last = { kind: 'freq', u, redraw() {
       view([{ id: 'cvA', kind: 'cv' }, { id: 'cvB', kind: 'cv' }]); $('#vtitle').innerHTML = T('Champ monochromatique', 'Monochromatic field') + ` — ω = ${st.omega}`;
       drawField($('#cvA'), u.re, { diverging: true, label: 'Re u' }); const ab = u.re.map((v, i) => Math.hypot(v, u.im[i]));
@@ -246,16 +309,52 @@
       renderDownloads(); } };
     st.last.redraw(); setStatus(Tt('résolu (LU bande)', 'solved (banded LU)'));
   }
+  // Fourier synthesis: u(x,t) = (1/π) Re Σ_ω U(x,ω) W(ω) e^{iωt} Δω, compared with the time-domain solution of the same model
+  async function simFreqSum() {
+    const St = makeTimeSim(M, st.form, 'SH'), nt = St.nt, dt = St.dt, wav = St.wav, spAmp = St.opts.spongeAmp, rec = recIdx(st.recs.length ? st.recs : [st.src]);
+    setStatus(Tt('domaine temporel…', 'time domain…'));
+    const tt = (await runTime(St, allSrc(St, wav), rec, { every: 100 })).traces;
+    const Sf = E.makeSim('helmholtz', G, M, { form: st.form, scheme: st.scheme });
+    const nw = Math.max(2, st.nw), w0 = Math.max(1e-3, Math.min(st.wmin, st.wmax - 1e-3)), w1 = Math.max(st.wmax, w0 + 1e-3), dw = (w1 - w0) / (nw - 1);
+    const fs = [...rec].map(() => new Float64Array(nt + 1));
+    const spec = [], ws = [];
+    for (let q = 0; q < nw; q++) {
+      const om = w0 + q * dw, wq = (q === 0 || q === nw - 1 ? 0.5 : 1) * dw;     // trapezoid weights
+      let Wr = 0, Wi = 0; for (let n = 0; n < nt; n++) { Wr += wav[n] * Math.cos(om * n * dt) * dt; Wi -= wav[n] * Math.sin(om * n * dt) * dt; }
+      ws.push(om); spec.push(Math.hypot(Wr, Wi));
+      const ext = st.fdisc ? { w2: (2 * Math.sin(om * dt / 2) / dt) ** 2, w1: Math.sin(om * dt) / dt, spAmp } : { w2: om * om, w1: om, spAmp };
+      const u = E.bandSolve(E.assembleBand(Sf, om, false, ext), Sf, st.srcs.map(p => ({ k: G.idx(...p), re: Wr, im: Wi })));
+      [...rec].forEach((k, r) => { const a = u.re[k], b = u.im[k]; for (let n = 0; n <= nt; n++) { const c = Math.cos(om * n * dt), sn = Math.sin(om * n * dt); fs[r][n] += (a * c - b * sn) * wq / Math.PI; } });
+      if (q % 4 === 0) { setStatus(`ω ${q + 1} / ${nw}`); await tick(); }
+    }
+    // reference spectrum on a fine axis, to show which part of the band was kept
+    const wf = [], sf = []; for (let q = 0; q <= 200; q++) { const om = q * 2.5 * Math.max(w1, 6 * St.f0) / 200; let Wr = 0, Wi = 0; for (let n = 0; n < nt; n++) { Wr += wav[n] * Math.cos(om * n * dt) * dt; Wi -= wav[n] * Math.sin(om * n * dt) * dt; } wf.push(om); sf.push(Math.hypot(Wr, Wi)); }
+    const Trec = nt * dt, Tper = 2 * Math.PI / dw, mis = tt.map((t, r) => { let d = 0, a = 0; for (let n = 0; n <= nt; n++) { d = Math.max(d, Math.abs(t[n] - fs[r][n])); a = Math.max(a, Math.abs(t[n])); } return d / (a || 1); });
+    const labels = [...rec].map((_, r) => `#${r + 1}`);
+    st.last = { kind: 'fsum', traces: tt.concat(fs), csvLabels: labels.map(l => l + '_time').concat(labels.map(l => l + '_freqsum')), dt, redraw() {
+      view([{ id: 'cvA', kind: 'cv' }, { id: 'tr', kind: 'plot' }, { id: 'tr2', kind: 'plot' }]);
+      $('#vtitle').innerHTML = T('Somme de fréquences contre domaine temporel', 'Frequency sum versus time domain') + ` — ${nw} ω`;
+      drawField($('#cvA'), M[st.view], { label: st.view, secret: true });
+      drawWiggles($('#tr'), tt, dt, { labels, overlay: fs, title: Tt('Temporel (noir) et somme de Helmholtz (rose)', 'Time domain (black) and Helmholtz sum (pink)') });
+      const inBand = wf.map((w, k) => (w >= w0 && w <= w1 ? sf[k] : NaN));
+      drawCurves($('#tr2'), wf, [{ y: sf, c: '#9aa7b8' }, { y: inBand, c: '#ff5c8a', w: 3 }], { title: Tt('|W(ω)| de l\'ondelette : bande sommée en rose, points = fréquences calculées', '|W(ω)| of the wavelet: summed band in pink, dots = computed frequencies'), xl: 'ω', points: ws.map((w, k) => [w, spec[k]]) });
+      setOut(`<table><tr><th>${T('récepteur', 'receiver')}</th><th>max|u<sub>t</sub> − u<sub>ω</sub>| / max|u<sub>t</sub>|</th></tr>${(mis.length > 8 ? [[T('médiane', 'median'), [...mis].sort((a, b) => a - b)[mis.length >> 1]], [T('pire', 'worst'), Math.max(...mis)]] : mis.map((m, r) => [`#${r + 1}`, m])).map(([l, m]) => `<tr><td>${l}</td><td class="${m < 0.02 ? 'good' : 'bad'}">${m.toExponential(2)}</td></tr>`).join('')}</table>` +
+        `<p>${T(`Δω = ${fmt(dw)} : la somme est périodique de période 2π/Δω = ${fmt(Tper)} ; durée enregistrée ${fmt(Trec)}.`, `Δω = ${fmt(dw)}: the sum is periodic with period 2π/Δω = ${fmt(Tper)}; recorded length ${fmt(Trec)}.`)} ` +
+        (Tper < Trec ? `<b class="bad">${T('Période trop courte : repliement temporel (les arrivées tardives reviennent au début).', 'Period too short: time aliasing (late arrivals wrap around to the start).')}</b>` : `<span class="good">${T('Pas de repliement temporel.', 'No time aliasing.')}</span>`) + `</p>` +
+        `<p class="status">${T(st.fdisc ? 'ω « numérique » : −ω² → −(2 sin(ωΔt/2)/Δt)², iω → i sin(ωΔt)/Δt, la même équation discrète que le schéma saute-mouton : l\'écart restant ne vient que de la bande de fréquences coupée.' : 'ω continu : la dispersion numérique du schéma temporel n\'est pas la même, un léger décalage de phase s\'accumule avec le temps.', st.fdisc ? '"Numerical" ω: −ω² → −(2 sin(ωΔt/2)/Δt)², iω → i sin(ωΔt)/Δt, the same discrete equation as the leapfrog scheme: the remaining misfit only comes from the truncated frequency band.' : 'Continuous ω: the numerical dispersion of the time scheme differs, a small phase shift builds up with time.')}</p>`);
+      renderDownloads(); } };
+    st.last.redraw(); setStatus(`${nw} ${Tt('résolutions de Helmholtz', 'Helmholtz solves')} + 1 ${Tt('simulation temporelle', 'time simulation')}`);
+  }
   function mogiRHS(g, at, P = 1) { const [i0, j0] = at; return [{ k: g.idx(i0 + 1, j0), re: P }, { k: g.idx(i0 - 1, j0), re: -P }, { k: g.n + g.idx(i0, j0 + 1), re: P }, { k: g.n + g.idx(i0, j0 - 1), re: -P }]; }
   function simStatic() {
     const S = E.makeSim('static', G, M, { form: st.form }); const LP = E.assembleBand(S, 0, false);
-    const src = [Math.min(G.nx - 2, Math.max(1, st.src[0])), Math.min(G.nz - 2, Math.max(1, st.src[1]))];
-    const u = E.bandSolve(LP, S, mogiRHS(G, src));
+    const srcs = st.srcs.map(p => [Math.min(G.nx - 2, Math.max(1, p[0])), Math.min(G.nz - 2, Math.max(1, p[1]))]), src = srcs[0];
+    const u = E.bandSolve(LP, S, srcs.flatMap(q => mogiRHS(G, q)));
     const xs = [...Array(G.nx).keys()], uz = xs.map(i => -u.re[G.n + G.idx(i, 0)]), ux = xs.map(i => u.re[G.idx(i, 0)]);
-    const sc = uz[src[0]] / E.mogi2D(0, 0, src[1], 1).uz, ana = xs.map(i => sc * E.mogi2D(i, src[0], src[1], 1).uz), anx = xs.map(i => sc * E.mogi2D(i, src[0], src[1], 1).ux);
+    const sc = uz[src[0]] / E.mogi2D(0, 0, src[1], 1).uz, ana = xs.map(i => srcs.reduce((a, q) => a + sc * E.mogi2D(i, q[0], q[1], 1).uz, 0)), anx = xs.map(i => srcs.reduce((a, q) => a + sc * E.mogi2D(i, q[0], q[1], 1).ux, 0));
     st.last = { kind: 'static', u, xs, uz, ux, redraw() {
       view([{ id: 'cvA', kind: 'cv' }, { id: 'tr', kind: 'plot' }]); $('#vtitle').innerHTML = T('Déplacement statique (source dilatante)', 'Static displacement (dilating source)');
-      const cvA = $('#cvA'); cvA._srcs = [src]; cvA._recs = [];
+      const cvA = $('#cvA'); cvA._srcs = srcs; cvA._recs = [];
       drawField(cvA, u.re.subarray(G.n).map(v => -v), { diverging: true, label: Tt('soulèvement −uz', 'uplift −uz') });
       drawCurves($('#tr'), xs, [{ y: uz, c: themeColors().ink }, { y: ux, c: '#2b5c9e' }, { y: ana, c: '#ff5c8a', dash: [6, 4] }, { y: anx, c: '#ff5c8a', dash: [2, 4] }],
         { title: Tt('Surface : uz (noir), ux (bleu) ; tirets : Mogi 2-D analytique (milieu homogène infini)', 'Surface: uz (black), ux (blue); dashed: analytic 2-D Mogi (infinite homogeneous)'), xl: 'x' });
@@ -266,7 +365,7 @@
   // ------------------------------------------------------------------ task 2: reciprocity
   async function taskRec() {
     const P = E.PDES[st.pde]; if (!st.recs.length) st.recs = [[Math.round(G.nx * 0.8), Math.round(G.nz * 0.3)]];
-    const A = st.src, B = st.recs[0], rows = [];
+    const A = st.srcs[st.srcs.length - 1], B = st.recs[st.recs.length - 1], rows = [];   // the most recently placed ★ and ▲
     for (const form of (P.kind === 'static' ? ['div'] : P.elastic ? ['div', 'frozen'] : ['div', 'expanded', 'frozen'])) {
       let ab, ba, rel, ratio = null;
       if (P.kind === 'time') {
@@ -290,7 +389,7 @@
       const time = P.kind === 'time';
       view(time ? [{ id: 'cvA', kind: 'cv' }, { id: 'tr', kind: 'plot' }] : [{ id: 'cvA', kind: 'cv' }]);
       $('#vtitle').innerHTML = T('Réciprocité : A → B contre B → A', 'Reciprocity: A → B versus B → A');
-      const cvA = $('#cvA'); drawField(cvA, M[st.view], { label: st.view });
+      const cvA = $('#cvA'); cvA._srcs = [A]; cvA._recs = [B]; drawField(cvA, M[st.view], { label: st.view, secret: true });
       if (time && st.recTr) drawWiggles($('#tr'), [st.recTr.ab], st.recTr.dt, { labels: ['A→B'], overlay: [st.recTr.ba], title: Tt(`Forme ${st.form} : noir A→B, rose B→A`, `Form ${st.form}: black A→B, pink B→A`) });
       setOut(`<table><tr><th>${T('forme', 'form')}</th><th>max|AB − BA| / max|AB|</th><th></th></tr>` + rows.map(([f, r]) =>
         `<tr><td>${T(...FORMS[f])}</td><td>${r.toExponential(2)}</td><td class="${ok(r) ? 'good' : 'bad'}">${ok(r) ? T('réciproque', 'reciprocal') : T('non réciproque', 'not reciprocal')}</td></tr>`).join('') + '</table>' +
@@ -304,33 +403,32 @@
   // ------------------------------------------------------------------ task 3: kernels, Born vs adjoint
   async function taskKer() {
     const P = E.PDES[st.pde], v = st.view; if (!st.recs.length) st.recs = [[Math.round(G.nx * 0.8), Math.round(G.nz * 0.3)]];
-    const B = st.recs[0];
     let K, Jf;
     if (P.kind === 'time') {
-      const S = makeTimeSim(), recK = recIdx([B]);
-      const fw = await runTime(S, srcList(S), recK, { store: true, every: 50 });
+      const S = makeTimeSim(), recK = recIdx(st.recs);
+      const fw = await runTime(S, allSrc(S), recK, { store: true, every: 50 });
       const tr = fw.traces[0];
-      // J = ½ Σ u_B(t)²  (energy of the trace at B): adjoint source = u_B(t)
-      const gen = E.adjointGen(S, [{ k: recK[0], w: tr }], S.nt, S.dt, fw.hist, [v], null, 50); let r = gen.next();
+      // J = ½ Σ_r Σ_t u_r(t)²  (energy at all receivers): adjoint source at receiver r = u_r(t)
+      const gen = E.adjointGen(S, [...recK].map((k, r) => ({ k, w: fw.traces[r] })), S.nt, S.dt, fw.hist, [v], null, 50); let r = gen.next();
       while (!r.done) { setStatus(`${Tt('adjoint, pas', 'adjoint, step')} ${r.value}`); await tick(); r = gen.next(); }
       K = r.value[v];
       Jf = async (mm) => { const S2 = E.makeSim(st.pde, G, mm, { form: st.form, scheme: st.scheme, decayAmp: S.opts.decayAmp, spongeAmp: S.opts.spongeAmp }); S2.wav = S.wav; S2.nt = S.nt; S2.dt = S.dt;
-        const t = (await runTime(S2, srcList(S2, st.src, S.wav), recK, { every: 400 })).traces[0]; let j = 0; for (const x of t) j += 0.5 * x * x; return { j, t }; };
+        const ts = (await runTime(S2, allSrc(S2, S.wav), recK, { every: 400 })).traces; let j = 0; for (const t of ts) for (const x of t) j += 0.5 * x * x; return { j, t: ts[0] }; };
       st.kerTr = { tr, dt: S.dt };
     } else {
-      const S = E.makeSim(st.pde, G, M, { form: st.form }), c = comp(), kB = c + G.idx(...B);
-      const rhs = P.kind === 'static' ? mogiRHS(G, st.src) : [{ k: c + G.idx(...st.src), re: 1 }];
+      const S = E.makeSim(st.pde, G, M, { form: st.form }), c = comp(), kB = st.recs.map(r => c + G.idx(...r));
+      const rhs = P.kind === 'static' ? st.srcs.flatMap(q => mogiRHS(G, q)) : st.srcs.map(q => ({ k: c + G.idx(...q), re: 1 }));
       const u = E.bandSolve(E.assembleBand(S, st.omega, false), S, rhs);
-      const lam = E.bandSolve(E.assembleBand(S, st.omega, true), S, [{ k: kB, re: u.re[kB], im: -u.im[kB] }]);
+      const lam = E.bandSolve(E.assembleBand(S, st.omega, true), S, kB.map(k => ({ k, re: u.re[k], im: -u.im[k] })));
       K = E.gradBand(S, st.omega, u, lam, [v])[v];
-      Jf = async (mm) => { const S2 = E.makeSim(st.pde, G, mm, { form: st.form }); const w = E.bandSolve(E.assembleBand(S2, st.omega, false), S2, rhs); return { j: 0.5 * (w.re[kB] ** 2 + w.im[kB] ** 2) }; };
+      Jf = async (mm) => { const S2 = E.makeSim(st.pde, G, mm, { form: st.form }); const w = E.bandSolve(E.assembleBand(S2, st.omega, false), S2, rhs); return { j: kB.reduce((a, k) => a + 0.5 * (w.re[k] ** 2 + w.im[k] ** 2), 0) }; };
     }
     const born = [];
     st.last = { kind: 'ker', K, born, redraw() {
       view([{ id: 'cvA', kind: 'cv' }, { id: 'cvB', kind: 'cv' }].concat(P.kind === 'time' ? [{ id: 'tr', kind: 'plot' }] : []));
-      $('#vtitle').innerHTML = T(`Noyau ∂J/∂${v}, J = ½ Σ u_B²`, `Kernel ∂J/∂${v}, J = ½ Σ u_B²`);
+      $('#vtitle').innerHTML = T(`Noyau ∂J/∂${v}, J = ½ Σ<sub>r</sub> Σ<sub>t</sub> u<sub>r</sub>²`, `Kernel ∂J/∂${v}, J = ½ Σ<sub>r</sub> Σ<sub>t</sub> u<sub>r</sub>²`);
       let am = 0; for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) am = Math.max(am, Math.abs(K[G.idx(i, j)]));
-      drawField($('#cvA'), M[v], { label: v });
+      drawField($('#cvA'), M[v], { label: v, secret: true });
       const cvB = $('#cvB'); drawField(cvB, K, { diverging: true, clip: 0.3 * am, label: Tt('noyau adjoint (cliquez : test de Born)', 'adjoint kernel (click: Born test)') });
       cvB._onPick = async (i, j) => { if (st.busy) return; st.busy = true; try {
         const k = G.idx(i, j), eps = 1e-4 * BASE[st.pde][v]; const mp = E.cloneModel(M), mn = E.cloneModel(M); mp[v][k] += eps; mn[v][k] -= eps;
@@ -338,7 +436,7 @@
         born.push({ i, j, adj: K[k], fd, dtr: a.t ? a.t.map((x, n) => (x - b.t[n]) / (2 * eps)) : null }); this.redraw(); } finally { st.busy = false; } };
       if (P.kind === 'time' && st.kerTr) { const last = born[born.length - 1];
         drawWiggles($('#tr'), [st.kerTr.tr].concat(last && last.dtr ? [last.dtr.map(x => x * BASE[st.pde][v] * 0.1)] : []), st.kerTr.dt,
-          { labels: ['u_B', 'δu_B'], colors: ['#0e1726', '#2b5c9e'], title: Tt('Trace en B et sismogramme de Born δu_B pour δm = 10 % au point cliqué', 'Trace at B and Born seismogram δu_B for a 10 % δm at the clicked point') }); }
+          { labels: ['u₁', 'δu₁'], colors: [themeColors().ink, '#2b5c9e'], title: Tt('Trace au récepteur 1 et sismogramme de Born δu₁ pour δm = 10 % au point cliqué', 'Trace at receiver 1 and Born seismogram δu₁ for a 10 % δm at the clicked point') }); }
       setOut(born.length ? `<table><tr><th>${T('point', 'point')}</th><th>${T('adjoint', 'adjoint')}</th><th>${T('Born (différences finies)', 'Born (finite differences)')}</th><th>${T('rapport', 'ratio')}</th></tr>` +
         born.map(b => `<tr><td>(${b.i}, ${b.j})</td><td>${fmt(b.adj)}</td><td>${fmt(b.fd)}</td><td>${(b.adj / b.fd).toFixed(6)}</td></tr>`).join('') + '</table>'
         : T('Cliquez sur le noyau pour comparer, en un point, le gradient adjoint et la dérivée par perturbation (Born) — sans aucun facteur empirique.', 'Click on the kernel to compare, at one point, the adjoint gradient and the perturbation (Born) derivative — no empirical factor.'));
@@ -361,9 +459,24 @@
     if (p === 'gpr') { set(mTrue, 'eps', checker ? (i, j) => chk(i, j) ** -2 : (i, j) => (((i - 28) ** 2 + (j - 20) ** 2 < 9) ? 3 : ((i - 54) ** 2 + (j - 26) ** 2 < 9) ? 0.6 : 1)); }
     if (p === 'sar') { set(mTrue, 'mu', (i, j) => ([[25, 20], [40, 30], [58, 22]].some(([a, b]) => (i - a) ** 2 + (j - b) ** 2 <= 2) ? 1.5 : 1)); }
     if (p === 'insar' && st.insarData === 'numHet') { set(mTrue, 'mu', (i, j) => (j < 12 ? 0.4 : 1)); set(mTrue, 'lam', (i, j) => (j < 12 ? 0.4 : 1)); }
+    // the student's own model (painted, photo, word, mystery) and acquisition from tasks 1–3, resampled on this grid
+    const U = st.user, cfg = { p, pde, mTrue, m0, acq: null, userPat: null, mine: false };
+    if (U && !checker && st.invModel === 'mine' && p !== 'insar') {
+      const fu = (i, j) => U.fac[Math.min(U.nx - 1, Math.floor(i * U.nx / G.nx)) + Math.min(U.nz - 1, Math.floor(j * U.nz / G.nz)) * U.nx];
+      const v = { fwi_ac: 'mu', fwi_el: 'mu', gpr: 'eps', sar: 'mu' }[p];
+      if (v) { mTrue[v] = Float64Array.from(m0[v]); set(mTrue, v, fu); }
+      else { let lo = Infinity, hi = -Infinity; for (const x of U.fac) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
+        if (hi > lo) { cfg.userPat = new Float64Array(G.n); for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) cfg.userPat[G.idx(i, j)] = (fu(i, j) - lo) / (hi - lo); } }
+      cfg.mine = true;
+    }
+    if (U && st.invAcq === 'mine' && p !== 'insar') {
+      const sc = ([i, j]) => [Math.min(G.nx - 1, Math.max(0, Math.round(i * (G.nx - 1) / Math.max(1, U.nx - 1)))), Math.min(G.nz - 1, Math.max(0, Math.round(j * (G.nz - 1) / Math.max(1, U.nz - 1))))];
+      const shots = U.srcs.map(sc), recs = U.recs.map(sc);
+      if ((shots.length || p === 'methane') && (recs.length || p === 'sar')) cfg.acq = { shots, recs };
+    }
     if (p === 'fwi_el') { mTrue.lam = mTrue.rho.map((r, k) => r * 3 - 2 * mTrue.mu[k]); m0.lam = m0.rho.map((r, k) => r * 3 - 2 * m0.mu[k]); }   // vp fixed = √3
     M = mTrue; st.view = { fwi_ac: 'mu', fwi_el: 'mu', gpr: 'eps', sar: 'mu', insar: 'mu', methane: 'K' }[p];
-    return { p, pde, mTrue, m0 };
+    return cfg;
   }
   function smooth(a, g, sig = 1.5) {   // separable Gaussian on the physical grid (padded array, pad untouched)
     const R = Math.ceil(2.5 * sig), w = [...Array(2 * R + 1)].map((_, q) => Math.exp(-((q - R) ** 2) / (2 * sig * sig))), out = Float64Array.from(a), tmp = Float64Array.from(a);
@@ -403,32 +516,38 @@
     return { shots, recs };
   }
   async function invFWI(cfg, checker) {
-    const { pde, mTrue, m0, p } = cfg, acq = acquisition(p);
-    const S = makeTimeSim(mTrue); const nt = S.nt, dt = S.dt, wav = S.wav, decay = S.opts.decayAmp;
+    const { pde, mTrue, m0, p } = cfg, acq = cfg.acq || acquisition(p);
+    const S = makeTimeSim(mTrue, 'div'); const nt = S.nt, dt = S.dt, wav = S.wav, decay = S.opts.decayAmp;
     const rec = recIdx(acq.recs), obs = [];
     for (const s of acq.shots) obs.push((await runTime(S, srcList(S, s, wav), rec, { every: 200 })).traces);
     const sponge = S.opts.spongeAmp, sim = (m) => E.makeSim(pde, G, m, { form: st.form, scheme: st.scheme, decayAmp: decay, spongeAmp: sponge });
     async function evalJ(m, grad) {
-      const Sx = sim(m); let J = 0; const gsum = {}; let synth0 = null;
+      const Sx = sim(m); let J = 0; const gsum = {}; let synth0 = null; const synth = [];
       for (let s = 0; s < acq.shots.length; s++) {
         const fw = await runTime(Object.assign(Sx, { nt, dt, wav }), srcList(Sx, acq.shots[s], wav), rec, { store: grad, every: 200 });
-        if (s === 0) synth0 = fw.traces;
+        if (s === 0) synth0 = fw.traces; synth.push(fw.traces);
         const adj = [...rec].map((k, r) => ({ k, w: fw.traces[r].map((v, n) => v - obs[s][r][n]) }));
         for (const a of adj) for (const x of a.w) J += 0.5 * x * x;
         if (grad) { const gen = E.adjointGen(Sx, adj, nt, dt, fw.hist, E.PDES[pde].vars.filter(v => v !== 'rho' && v !== 'sig' && v !== 'nu'), null, 200); let r = gen.next();
           while (!r.done) { await tick(); r = gen.next(); } for (const [v, a] of Object.entries(r.value)) { gsum[v] = gsum[v] || new Float64Array(G.n); for (let k = 0; k < G.n; k++) gsum[v][k] += a[k]; } }
       }
-      return { J, g: gsum, synth0 };
+      return { J, g: gsum, synth0, synth };
     }
     let pcur = fromModel(m0, pde); const pTrue = fromModel(mTrue, pde), hist = [], mem = [];
     let cur = await evalJ(toModel(pcur, pde, m0), true); hist.push(cur.J);
     const J0 = cur.J; let gp = null, step = null;
+    const v0 = { SH: 'mu', elastic: 'mu', GPR: 'eps' }[pde];
+    const H = histMeta({ problem: p, pde, form_inversion: st.form, form_data: 'div', dt, shots: acq.shots, receivers: acq.recs, parameter: Tt('vitesse', 'velocity'),
+      observed: obs.map(sh => sh.map(rt)), true_velocity: st.hidden ? null : inner(pTrue), my_model: !!cfg.mine, my_acquisition: !!cfg.acq });
+    const record = (it, alpha) => H.iterations.push({ iter: it, J: r5(cur.J), J_over_J0: r5(cur.J / J0), step: alpha === null ? null : r5(alpha), velocity: inner(pcur),
+      [v0]: inner(toModel(pcur, pde, m0)[v0]), gradient: inner(smooth(chain(cur.g, pcur, toModel(pcur, pde, m0), pde), G, 1.5)), synthetic: cur.synth.map(sh => sh.map(rt)) });
+    record(0, null);
     const draw = () => { st.last.redraw(); };
-    st.last = { kind: 'inv', redraw() {
+    st.last = { kind: 'inv', history: H, redraw() {
       view([{ id: 'cvA', kind: 'cv' }, { id: 'cvB', kind: 'cv' }, { id: 'tr', kind: 'plot' }, { id: 'tr2', kind: 'plot' }]);
       $('#vtitle').innerHTML = T(...PROBS[p]) + (checker ? T(' — test en damier', ' — checkerboard test') : '');
       const lo = Math.min(...pTrue), hi = Math.max(...pTrue), a = $('#cvA'), b = $('#cvB'); a._srcs = b._srcs = acq.shots; a._recs = b._recs = acq.recs;
-      drawField(a, pTrue, { label: Tt('vitesse vraie', 'true velocity'), vmin: lo, vmax: hi }); drawField(b, pcur, { label: Tt('vitesse inversée', 'inverted velocity'), vmin: lo, vmax: hi });
+      drawField(a, pTrue, { label: Tt('vitesse vraie', 'true velocity'), vmin: lo, vmax: hi, secret: true }); drawField(b, pcur, { label: Tt('vitesse inversée', 'inverted velocity'), vmin: lo, vmax: hi });
       drawCurves($('#tr'), hist.map((_, k) => k), [{ y: hist.map(v => v / J0), c: '#ff5c8a' }], { title: Tt('Coût J / J₀ (log)', 'Misfit J / J₀ (log)'), xl: Tt('itération', 'iteration'), logy: true, points: hist.map((v, k) => [k, v / J0]) });
       drawWiggles($('#tr2'), obs[0].filter((_, r) => r % 4 === 0), dt, { overlay: cur.synth0.filter((_, r) => r % 4 === 0), labels: acq.recs.filter((_, r) => r % 4 === 0).map(r => `x=${r[0]}`), title: Tt('Tir 1 : observé (noir), calculé (rose)', 'Shot 1: observed (black), computed (pink)') });
       renderDownloads(); } };
@@ -452,23 +571,31 @@
       const sv = pnew.map((x, k) => x - pcur[k]), gnew = smooth(chain(trial.g, pnew, toModel(pnew, pde, m0), pde), G, 1.5);
       for (let j = 0; j < Math.min(5, G.nz); j++) for (let i = 0; i < G.nx; i++) gnew[G.idx(i, j)] *= j / 5;
       const yv = gnew.map((x, k) => x - g[k]), sy = dot(sv, yv); if (sy > 0) { mem.push({ s: sv, y: yv, r: 1 / sy }); if (mem.length > 5) mem.shift(); }
-      pcur = pnew; cur = trial; hist.push(cur.J); draw(); await tick();
+      pcur = pnew; cur = trial; hist.push(cur.J); record(it + 1, alpha); draw(); await tick();
     }
     st.last.model = pcur; st.last.truth = pTrue; setStatus(`${Tt('fini', 'done')} · J/J₀ = ${fmt(cur.J / J0)}`);
   }
+  // per-iteration export helpers (physical grid only, 5 significant digits)
+  const r5 = (x) => (Number.isFinite(x) ? +(+x).toPrecision(5) : null);
+  const rt = (t) => Array.from(t, r5);
+  function inner(a) { const out = new Array(G.nx * G.nz); for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) out[i + j * G.nx] = r5(a[G.idx(i, j)]); return out; }
+  function histMeta(meta) { return { about: Tt('flexOPT Lab — historique de l\'inversion. Tableaux de modèle : nx × nz, indice i + j·nx (i horizontal, j profondeur), Δx = 1. Traces : [tir][récepteur][pas de temps].', 'flexOPT Lab — inversion history. Model arrays: nx × nz, index i + j·nx (i horizontal, j depth), Δx = 1. Traces: [shot][receiver][time step].'),
+    nx: G.nx, nz: G.nz, noise: st.noise, ...meta, iterations: [] }; }
   const dot = (a, b) => { let s = 0; for (let k = 0; k < a.length; k++) s += a[k] * b[k]; return s; };
   const axpy = (a, x, y) => { for (let k = 0; k < y.length; k++) y[k] += a * x[k]; };
 
   async function invSAR(cfg) {
     const { mTrue, m0 } = cfg; const S = makeTimeSim(mTrue), nt = S.nt, dt = S.dt, wav = S.wav;
     const S0 = E.makeSim('SH', G, m0, { form: st.form, scheme: st.scheme, decayAmp: S.opts.decayAmp, spongeAmp: S.opts.spongeAmp });
-    const pos = []; for (let i = 2; i < G.nx - 2; i += 4) pos.push([i, 1]);
+    const pos = cfg.acq ? cfg.acq.shots : []; if (!pos.length) for (let i = 2; i < G.nx - 2; i += 4) pos.push([i, 1]);
+    const H = histMeta({ problem: 'sar', dt, positions: pos, true_mu: st.hidden ? null : inner(mTrue.mu) });
     const Kimg = new Float64Array(G.nx * G.nz), grad = new Float64Array(G.n); const data = [];
     for (let q = 0; q < pos.length; q++) {
       setStatus(`${Tt('position', 'position')} ${q + 1} / ${pos.length}`);
       const r1 = recIdx([pos[q]]), obs = (await runTime(S, srcList(S, pos[q], wav), r1, { every: 400 })).traces[0];
       const fw = await runTime(Object.assign(S0, { nt, dt, wav }), srcList(S0, pos[q], wav), r1, { store: true, every: 400 });
       const res = fw.traces[0].map((v, n) => v - obs[n]); data.push(res.map(x => -x));
+      H.iterations.push({ position: pos[q], observed: rt(obs), background: rt(fw.traces[0]), scattered: rt(res.map(x => -x)) });
       const gen = E.adjointGen(S0, [{ k: r1[0], w: res }], nt, dt, fw.hist, ['mu'], null, 400); let r = gen.next(); while (!r.done) { await tick(); r = gen.next(); }
       for (let k = 0; k < G.n; k++) grad[k] += r.value.mu[k];
       // Kirchhoff back-projection of the scattered trace (two-way time, c = 1): I(x) = Σ s(t = 2|x − x_k|)
@@ -479,10 +606,11 @@
     }
     const gimg = new Float64Array(G.nx * G.nz); for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) gimg[i + j * G.nx] = -grad[G.idx(i, j)];
     for (let j = 0; j < 4; j++) for (let i = 0; i < G.nx; i++) { Kimg[i + j * G.nx] = 0; gimg[i + j * G.nx] = 0; }
-    st.last = { kind: 'sar', redraw() {
+    H.backprojection = Array.from(Kimg, r5); H.adjoint_image = Array.from(gimg, r5);
+    st.last = { kind: 'sar', history: H, redraw() {
       view([{ id: 'cvA', kind: 'cv' }, { id: 'cvB', kind: 'cv' }, { id: 'cvC', kind: 'cv' }, { id: 'tr', kind: 'plot' }]);
       $('#vtitle').innerHTML = T(...PROBS.sar);
-      const a = $('#cvA'); a._srcs = pos; a._recs = []; drawField(a, mTrue.mu, { label: Tt('μ vrai (3 diffractants)', 'true μ (3 scatterers)') });
+      const a = $('#cvA'); a._srcs = pos; a._recs = []; drawField(a, mTrue.mu, { label: cfg.mine ? Tt('μ vrai (le vôtre)', 'true μ (yours)') : Tt('μ vrai (3 diffractants)', 'true μ (3 scatterers)'), secret: true });
       const amx = (x) => x.reduce((s, v) => Math.max(s, Math.abs(v)), 0);
       drawField($('#cvB'), Kimg, { inner: true, diverging: true, clip: 0.6 * amx(Kimg), label: Tt('rétroprojection Σ s(2|x−xₖ|)', 'back-projection Σ s(2|x−xₖ|)'), marks: false });
       drawField($('#cvC'), gimg, { inner: true, diverging: true, clip: 0.6 * amx(gimg), label: Tt('−∂J/∂μ (adjoint) = Aᵀδd', '−∂J/∂μ (adjoint) = Aᵀδd'), marks: false });
@@ -520,8 +648,11 @@
       const dp = solve3(A, b); let lam = 1; let pn; do { pn = p.map((v, k) => v + lam * dp[k]); lam *= 0.5; } while ((pn[1] <= 1 || pn[2] <= 0) && lam > 1e-3);
       p = pn; path.push(p.slice());
     }
+    const H = histMeta({ problem: 'insar', x: xs, uz_observed: uzO.map(r5), ux_observed: uxO.map(r5), sigma: r5(sig), data: st.insarData, truth: st.hidden ? null : { x0: x0t, d: dTrue, dA: 1 } });
+    H.mh_chain = chain.map(q => q.map(r5)); H.mh_acceptance = r5(acc / N);
+    H.iterations = path.map((q, it) => ({ iter: it, x0: r5(q[0]), d: r5(q[1]), dA: r5(q[2]), uz_predicted: xs.map(x => r5(E.mogi2D(x, q[0], q[1], q[2]).uz)), ux_predicted: xs.map(x => r5(E.mogi2D(x, q[0], q[1], q[2]).ux)) }));
     const burn = chain.slice(chain.length >> 2), mean = [0, 1, 2].map(c => burn.reduce((s, q) => s + q[c], 0) / burn.length), sd = [0, 1, 2].map(c => Math.sqrt(burn.reduce((s, q) => s + (q[c] - mean[c]) ** 2, 0) / burn.length));
-    st.last = { kind: 'insar', xs, uzO, uxO, redraw() {
+    st.last = { kind: 'insar', xs, uzO, uxO, history: H, redraw() {
       view([{ id: 'cvA', kind: 'cv' }, { id: 'sc', kind: 'plot' }, { id: 'tr', kind: 'plot' }]);
       $('#vtitle').innerHTML = T(...PROBS.insar);
       const a = $('#cvA'); a._srcs = [[x0t, dTrue]]; a._recs = []; drawField(a, u.re.subarray(g.n).map(v => -v / kap), { diverging: true, label: Tt('soulèvement −uz (solveur)', 'uplift −uz (solver)') + (st.insarData === 'numHet' ? Tt(' — couche molle z < 12', ' — soft layer z < 12') : '') });
@@ -545,7 +676,8 @@
       if (checker) v = (i > 10 && i < 50 && j > 8 && j < 42) ? ((Math.floor(i / st.checker) + Math.floor(j / st.checker)) % 2 ? 1 : 0) : 0;
       else v = Math.exp(-((i - 22) ** 2 + (j - 18) ** 2) / 8) + 0.6 * Math.exp(-((i - 34) ** 2 + (j - 34) ** 2) / 8);
       sTrue[G.idx(i, j)] = v; }
-    const sensors = []; for (let j = 3; j < G.nz - 3; j += 4) sensors.push([Math.round(G.nx * 0.75), j]);
+    if (cfg.userPat) for (let k = 0; k < G.n; k++) sTrue[k] = cfg.userPat[k];
+    const sensors = cfg.acq && cfg.acq.recs.length ? cfg.acq.recs : []; if (!sensors.length) for (let j = 3; j < G.nz - 3; j += 4) sensors.push([Math.round(G.nx * 0.75), j]);
     const rec = recIdx(sensors);
     // forward with a distributed, constant-in-time source: f^n = s
     async function forward(s, store) { return runTime(Object.assign(S, { nt, dt }), [{ vec: s, w: new Float64Array(nt).fill(1) }], rec, { store, every: 200 }); }
@@ -558,12 +690,15 @@
     // CGNR on A s = d with a small Tikhonov term ε‖s‖²
     let s = new Float64Array(G.n), r = obs.map(t => Float64Array.from(t)), z = await AT(r), pdir = Float64Array.from(z), zz = dot(z, z); const z0 = zz, hist = [1];
     const eps = 1e-3 * Math.sqrt(z0);
-    st.last = { kind: 'methane', redraw() {
+    const H = histMeta({ problem: 'methane', dt, sensors, observed: obs.map(rt), true_source: st.hidden ? null : inner(sTrue) });
+    const record = (it) => H.iterations.push({ iter: it, rel_grad: r5(zz / z0), source: inner(s), synthetic: obs.map((t, k) => rt(t.map((v, n) => v - r[k][n]))) });
+    record(0);
+    st.last = { kind: 'methane', history: H, redraw() {
       view([{ id: 'cvA', kind: 'cv' }, { id: 'cvB', kind: 'cv' }, { id: 'tr', kind: 'plot' }]);
       $('#vtitle').innerHTML = T(...PROBS.methane) + (checker ? T(' — damier', ' — checkerboard') : '');
       const a = $('#cvA'), b = $('#cvB'); a._srcs = b._srcs = []; a._recs = b._recs = sensors;
       const pos = Float64Array.from(s, v => Math.max(0, v));
-      drawField(a, sTrue, { label: Tt('source vraie (vent →)', 'true source (wind →)'), vmin: 0, vmax: 1 }); drawField(b, pos, { label: Tt('source inversée (≥ 0)', 'inverted source (≥ 0)'), vmin: 0, vmax: 1 });
+      drawField(a, sTrue, { label: Tt('source vraie (vent →)', 'true source (wind →)'), vmin: 0, vmax: 1, secret: true }); drawField(b, pos, { label: Tt('source inversée (≥ 0)', 'inverted source (≥ 0)'), vmin: 0, vmax: 1 });
       drawCurves($('#tr'), hist.map((_, k) => k), [{ y: hist, c: '#ff5c8a' }], { title: Tt('‖Aᵀ r‖² relatif (gradient conjugué)', 'relative ‖Aᵀ r‖² (conjugate gradient)'), xl: Tt('itération', 'iteration'), logy: true });
       setOut(T('Problème linéaire en la source : gradient conjugué, une simulation directe et une adjointe par itération. L\'adjoint transporte les résidus contre le vent : seules les zones en amont des capteurs sont vues.', 'Linear in the source: conjugate gradient, one forward and one adjoint simulation per iteration. The adjoint carries the residuals against the wind: only areas upwind of the sensors are seen.'));
       renderDownloads(); } };
@@ -572,7 +707,7 @@
       const q = (await forward(pdir, false)).traces; const qq = q.reduce((a, t) => a + dot(t, t), 0) + eps * dot(pdir, pdir);
       const alpha = zz / qq; axpy(alpha, pdir, s); r = r.map((t, k) => t.map((v, n) => v - alpha * q[k][n]));
       const zn = await AT(r); axpy(-eps, s, zn); const zzn = dot(zn, zn), beta = zzn / zz; zz = zzn; pdir = zn.map((v, k) => v + beta * pdir[k]);
-      hist.push(zz / z0); setStatus(`CG ${it + 1}`); st.last.redraw(); await tick();
+      hist.push(zz / z0); record(it + 1); setStatus(`CG ${it + 1}`); st.last.redraw(); await tick();
     }
     setStatus(Tt('fait', 'done'));
   }
@@ -585,10 +720,10 @@
   }
   const stamp = () => `${st.pde}_${st.form}`;
   function csvTraces() { const L = st.last; if (!L || !L.traces) return null; const n = L.traces[0].length;
-    let s = 't,' + L.traces.map((_, r) => `rec${r + 1}_x${st.recs[r][0]}_z${st.recs[r][1]}`).join(',') + '\n';
+    let s = 't,' + L.traces.map((_, r) => L.csvLabels ? L.csvLabels[r] : st.recs[r] ? `rec${r + 1}_x${st.recs[r][0]}_z${st.recs[r][1]}` : `trace${r + 1}`).join(',') + '\n';
     for (let k = 0; k < n; k++) s += (k * L.dt).toPrecision(6) + ',' + L.traces.map(t => t[k].toPrecision(7)).join(',') + '\n'; return s; }
   function modelJSON() { const inner = {}; for (const v of physMat()) { const a = []; for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) a.push(+M[v][G.idx(i, j)].toPrecision(6)); inner[v] = a; }
-    return JSON.stringify({ pde: st.pde, form: st.form, scheme: st.scheme, nx: G.nx, nz: G.nz, h: G.h, source: st.src, receivers: st.recs, omega: st.omega, model: inner }); }
+    return JSON.stringify({ pde: st.pde, form: st.form, scheme: st.scheme, nx: G.nx, nz: G.nz, h: G.h, source: st.src, sources: st.srcs, receivers: st.recs, omega: st.omega, model: inner }); }
   function juliaScript() {
     const time = E.PDES[st.pde].kind === 'time';
     return `# flexOPT.jl — ${PDE_TXT[st.pde][2]}  (${Tt('forme', 'form')} ${st.form})
@@ -608,17 +743,18 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
 `; }
   function renderDownloads() {
     const d = $('#dl'); if (!d) return;
-    const b = [['png', T('Figure (PNG)', 'Figure (PNG)')], ['csv', T('Données (CSV)', 'Data (CSV)')], ['json', T('Modèle (JSON)', 'Model (JSON)')], ['webm', T('Vidéo (WebM, ~20 s)', 'Video (WebM, ~20 s)')], ['jl', T('Script flexOPT.jl', 'flexOPT.jl script')]];
-    d.innerHTML = b.map(([k, l]) => `<button class="btn alt" data-dl="${k}" ${k === 'csv' && !(st.last && st.last.traces) ? 'disabled' : ''} ${k === 'webm' && !(st.last && st.last.frames) ? 'disabled' : ''}>${l}</button>`).join('');
+    const b = [['png', T('Figure (PNG)', 'Figure (PNG)')], ['csv', T('Données (CSV)', 'Data (CSV)')], ['json', T('Modèle (JSON)', 'Model (JSON)')], ['hist', T('Itérations : modèles + données (JSON)', 'Iterations: models + data (JSON)')], ['webm', T('Vidéo (WebM, ~20 s)', 'Video (WebM, ~20 s)')], ['jl', T('Script flexOPT.jl', 'flexOPT.jl script')]];
+    d.innerHTML = b.map(([k, l]) => `<button class="btn alt" data-dl="${k}" ${k === 'csv' && !(st.last && st.last.traces) ? 'disabled' : ''} ${k === 'webm' && !(st.last && st.last.frames) ? 'disabled' : ''} ${k === 'hist' && !(st.last && st.last.history) ? 'disabled' : ''} ${k === 'json' && st.hidden ? 'disabled' : ''}>${l}</button>`).join('');
     for (const el of d.querySelectorAll('[data-dl]')) el.onclick = () => doDownload(el.dataset.dl);
   }
   async function doDownload(k) {
     if (k === 'csv') { const c = csvTraces(); if (c) save(`traces_${stamp()}.csv`, c); }
     if (k === 'json') save(`model_${stamp()}.json`, modelJSON());
+    if (k === 'hist' && st.last && st.last.history) save(`iterations_${st.last.history.problem}_${st.form}.json`, JSON.stringify(st.last.history));
     if (k === 'jl') save(`run_${stamp()}.jl.txt`, juliaScript());
-    if (k === 'png') { const cvs = [...document.querySelectorAll('#view canvas')]; const W = 1200, parts = cvs.map(c => [c, W, Math.round(W * c.height / c.width)]); const H = parts.reduce((s, p) => s + p[2] + 10, 0);
+    if (k === 'png') { const cvs = [...document.querySelectorAll('#view canvas:not(.ov)')]; const W = 1200, parts = cvs.map(c => [c, W, Math.round(W * c.height / c.width)]); const H = parts.reduce((s, p) => s + p[2] + 10, 0);
       const out = document.createElement('canvas'); out.width = W; out.height = H; const ctx = out.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); ctx.imageSmoothingEnabled = false;
-      let y = 0; for (const [c, w, h] of parts) { ctx.drawImage(c, 0, y, w, h); y += h + 10; } out.toBlob(bl => save(`figure_${stamp()}.png`, bl), 'image/png'); }
+      let y = 0; for (const [c, w, h] of parts) { ctx.drawImage(c, 0, y, w, h); if (c._marks && c.closest('.cv')) { ctx.save(); ctx.translate(0, y); drawMarksOn(ctx, c._g || G, w, h, c._srcs || st.srcs, c._recs || st.recs, w / 600); ctx.restore(); } y += h + 10; } out.toBlob(bl => save(`figure_${stamp()}.png`, bl), 'image/png'); }
     if (k === 'webm') await recordVideo();
   }
   async function recordVideo() {
@@ -629,11 +765,18 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
     rec.ondataavailable = e => chunks.push(e.data); const done = new Promise(r => rec.onstop = r); rec.start();
     const per = 20000 / L.frames.length; const t0 = performance.now();
     for (let f = 0; f < L.frames.length; f++) { drawField(tmp, L.frames[f], { inner: true, diverging: true, clip: 0.15 * L.amax, marks: false });
-      ctx.drawImage(tmp, 0, 0, cv.width, cv.height); setStatus(`${Tt('vidéo', 'video')} ${Math.round(100 * f / L.frames.length)} %`);
+      ctx.drawImage(tmp, 0, 0, cv.width, cv.height); drawMarksOn(ctx, G, cv.width, cv.height, st.srcs, st.recs, cv.width / 600); setStatus(`${Tt('vidéo', 'video')} ${Math.round(100 * f / L.frames.length)} %`);
       const wait = t0 + (f + 1) * per - performance.now(); await new Promise(r => setTimeout(r, Math.max(0, wait))); }
     rec.stop(); await done; save(`movie_${stamp()}.webm`, new Blob(chunks, { type: 'video/webm' }));
   }
 
+  // ------------------------------------------------------------------ lab sheet (explanations, after the Colab notebook)
+  function renderGuide() {
+    const g = $('#guide'); if (!g || !window.LabGuide) return;
+    const n = TASKS.find(t => t[0] === st.task);
+    $('#gsum').innerHTML = T(`Fiche de TP — ${n[1]}`, `Lab sheet — ${n[2]}`);
+    $('#gbody').innerHTML = window.LabGuide.html(st.task, { T, pde: st.pde, form: st.form, prob: st.prob, fsum: st.fsum });
+  }
   // ------------------------------------------------------------------ controls
   function renderCtl() {
     $('#tabs').innerHTML = TASKS.map(([k, fr, en]) => `<button role="tab" aria-selected="${st.task === k}" data-t="${k}">${LANG === 'en' ? en : fr}</button>`).join('');
@@ -648,16 +791,29 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
       <div class="f"><label for="pde">${T('EDP', 'PDE')}</label><select id="pde">${opt(Object.keys(PDE_TXT).map(k => [k, `${lt(PDE_TXT[k][0], PDE_TXT[k][1])} — ${PDE_TXT[k][2]}`]), st.pde)}</select></div>
       <div class="f"><label for="form">${T('Forme des dérivées du matériau', 'Form of the material derivatives')}</label><select id="form">${opt(forms.map(f => [f, lt(...FORMS[f])]), st.form)}</select></div>
       ${P.elastic || P.kind !== 'time' ? '' : `<div class="f"><label for="scheme">${T('Schéma spatial', 'Spatial scheme')}</label><select id="scheme">${opt([['OPT', lt('OPT (3×3 isotrope)', 'OPT (isotropic 3×3)')], ['CONV', 'CONV (5 points)']], st.scheme)}</select></div>`}
-      ${P.kind === 'freq' ? `<div class="f"><label for="om">ω = <b id="omv">${st.omega}</b></label><input id="om" type="range" min="0.1" max="1.2" step="0.05" value="${st.omega}"></div>` : ''}
+      ${P.kind === 'freq' ? `<div class="f"><label class="ck"><input type="checkbox" id="fsum" ${st.fsum ? 'checked' : ''}> ${T('Sommer sur les fréquences → sismogrammes (comparés au domaine temporel)', 'Sum over frequencies → seismograms (compared with the time domain)')}</label></div>` +
+        (st.fsum ? `<div class="two"><div class="f"><label for="w0">ω<sub>min</sub> = <b id="w0v">${st.wmin}</b></label><input id="w0" type="range" min="0.01" max="1.5" step="0.01" value="${st.wmin}"></div>
+          <div class="f"><label for="w1">ω<sub>max</sub> = <b id="w1v">${st.wmax}</b></label><input id="w1" type="range" min="0.2" max="3" step="0.05" value="${st.wmax}"></div></div>
+          <div class="f"><label for="nw">${T('Nombre de fréquences', 'Number of frequencies')} = <b id="nwv">${st.nw}</b></label><input id="nw" type="range" min="8" max="400" step="4" value="${st.nw}"></div>
+          <div class="f"><label class="ck"><input type="checkbox" id="fdisc" ${st.fdisc ? 'checked' : ''}> ${T('ω « numérique » du schéma temporel (saute-mouton)', '"Numerical" ω of the time scheme (leapfrog)')}</label></div>`
+        : `<div class="f"><label for="om">ω = <b id="omv">${st.omega}</b></label><input id="om" type="range" min="0.1" max="1.2" step="0.05" value="${st.omega}"></div>`) : ''}
       <h2>${T('Modèle', 'Model')}</h2>
       <div class="two"><div class="f"><label for="nx">nx</label><input id="nx" type="number" min="30" max="160" value="${st.nx}"></div><div class="f"><label for="nz">nz</label><input id="nz" type="number" min="20" max="100" value="${st.nz}"></div></div>
-      <div class="f"><label for="shape">${T('Hétérogénéité', 'Heterogeneity')} (${ANOM[st.pde][0]} × ${ANOM[st.pde][1]})</label><select id="shape">${opt([['homog', lt('aucune (homogène)', 'none (homogeneous)')], ['circle', lt('disque', 'disc')], ['layer', lt('couche profonde', 'deep layer')], ['topLayer', lt('couche superficielle', 'top layer')], ['checker', lt('damier', 'checkerboard')]], st.shape)}</select></div>
+      <div class="f"><label for="shape">${T('Hétérogénéité', 'Heterogeneity')} (${ANOM[st.pde][0]})</label><select id="shape">${opt([['homog', lt('aucune (homogène)', 'none (homogeneous)')], ['circle', lt('disque', 'disc')], ['layer', lt('couche profonde', 'deep layer')], ['topLayer', lt('couche superficielle', 'top layer')], ['checker', lt('damier', 'checkerboard')], ['photo', lt('photo (la vôtre)', 'photo (yours)')], ['text', lt('un mot', 'a word')], ['blobs', lt('mystère (aléatoire)', 'mystery (random)')]], st.shape)}</select></div>
+      ${st.shape === 'photo' ? `<div class="f"><label for="img">${T('Image (niveaux de gris → modèle ; elle reste dans votre navigateur)', 'Image (grey levels → model; it stays in your browser)')}</label><input id="img" type="file" accept="image/*"></div>` : ''}
+      ${st.shape === 'text' ? `<div class="f"><label for="word">${T('Mot', 'Word')}</label><input id="word" type="text" maxlength="12" value="${(st.word || '').replace(/"/g, '&quot;')}"></div>` : ''}
+      ${st.shape === 'blobs' ? `<div class="row2"><button class="btn alt" id="reroll">${T('Nouveau tirage', 'New draw')}</button></div>` : ''}
+      ${['photo', 'text', 'blobs'].includes(st.shape) ? `<div class="two"><div class="f"><label for="flo">${T('noir', 'black')} = <b id="flov">${st.fLo}</b> × ${T('fond', 'bg')}</label><input id="flo" type="range" min="0.3" max="1.5" step="0.05" value="${st.fLo}"></div>
+        <div class="f"><label for="fhi">${T('blanc', 'white')} = <b id="fhiv">${st.fHi}</b> × ${T('fond', 'bg')}</label><input id="fhi" type="range" min="0.5" max="3" step="0.05" value="${st.fHi}"></div></div>
+        <div class="f"><label class="ck"><input type="checkbox" id="inv" ${st.invert ? 'checked' : ''}> ${T('inverser les niveaux', 'invert the levels')}</label></div>` : ''}
+      <div class="f"><label class="ck"><input type="checkbox" id="hid" ${st.hidden ? 'checked' : ''}> ${T('Cacher le modèle (mode énigme : à retrouver par l\'imagerie)', 'Hide the model (mystery mode: find it by imaging)')}</label></div>
       <div class="f"><label for="vw">${T('Variable affichée / peinte', 'Variable shown / painted')}</label><select id="vw">${opt(physMat().map(v => [v, v]), st.view)}</select></div>
-      <div class="f"><label>${T('Clic sur la carte', 'Click on the map')}</label><div class="mode">${[['src', lt('source ★', 'source ★')], ['rec', lt('récepteur ▲', 'receiver ▲')], ['clr', lt('effacer ▲', 'clear ▲')], ['paint', lt('peindre', 'paint')]].map(([k, l]) => `<button data-m="${k}" aria-pressed="${st.mode === k}">${l}</button>`).join('')}</div></div>
+      <div class="f"><label>${T('Clic sur la carte', 'Click on the map')}</label><div class="mode">${[['src', lt('+ source ★', '+ source ★')], ['rec', lt('+ récepteur ▲', '+ receiver ▲')], ['line', lt('ligne de ▲', 'line of ▲')], ['del', lt('retirer', 'remove')], ['paint', lt('peindre', 'paint')]].map(([k, l]) => `<button data-m="${k}" aria-pressed="${st.mode === k}">${l}</button>`).join('')}<button id="clrall">${T('tout effacer', 'clear all')}</button></div></div>
+      ${st.mode === 'line' ? `<div class="f"><label for="lst">${T('Deux clics : début et fin de la ligne ; pas', 'Two clicks: start and end of the line; spacing')} = <b id="lstv">${st.lineStep}</b></label><input id="lst" type="range" min="1" max="12" step="1" value="${st.lineStep}"></div>` : ''}
       <div class="f"><label for="pv">${T('Valeur peinte', 'Painted value')} = <b id="pvv">${st.paintVal}</b> × ${T('fond', 'background')}</label><input id="pv" type="range" min="0.3" max="3" step="0.05" value="${st.paintVal}"></div>`;
-      const help = { sim: ['Lance la simulation directe ; le premier récepteur ▲ sert de point B pour les tâches 2 et 3.', 'Runs the forward simulation; the first receiver ▲ is point B for tasks 2 and 3.'],
-        rec: ['Source en A (★), récepteur en B (premier ▲), puis l\'inverse, pour les trois formes.', 'Source at A (★), receiver at B (first ▲), then swapped, for the three forms.'],
-        ker: ['J = ½ Σ u_B(t)² ; noyau ∂J/∂m par l\'adjoint (deux simulations), puis test de Born en cliquant sur le noyau.', 'J = ½ Σ u_B(t)²; kernel ∂J/∂m by the adjoint (two simulations), then a Born test by clicking on the kernel.'] }[st.task];
+      const help = { sim: ['Autant de ★ et de ▲ que vous voulez : toutes les sources tirent ensemble (superposition). Retirer : cliquez près d\'un symbole.', 'As many ★ and ▲ as you like: all sources fire together (superposition). Remove: click near a symbol.'],
+        rec: ['A = la dernière ★ placée, B = le dernier ▲ placé : A → B puis B → A, pour les trois formes.', 'A = the last ★ placed, B = the last ▲ placed: A → B then B → A, for the three forms.'],
+        ker: ['J = ½ Σ<sub>r</sub> Σ<sub>t</sub> u<sub>r</sub>² sur tous les ▲, toutes les ★ ensemble ; noyau ∂J/∂m par l\'adjoint (deux simulations), puis test de Born en cliquant sur le noyau.', 'J = ½ Σ<sub>r</sub> Σ<sub>t</sub> u<sub>r</sub>² over all ▲, all ★ together; kernel ∂J/∂m by the adjoint (two simulations), then a Born test by clicking on the kernel.'] }[st.task];
       h += `<p class="hint">${T(...help)}</p><div class="row2"><button class="btn" id="go">${T(...{ sim: ['Lancer', 'Run'], rec: ['Tester la réciprocité', 'Test reciprocity'], ker: ['Calculer le noyau', 'Compute the kernel'] }[st.task])}</button><button class="btn alt" id="reset">${T('Réinitialiser', 'Reset')}</button></div>`;
     } else {
       h += `<h2>${st.task === 'val' ? T('Validation', 'Validation') : T('Problème inverse', 'Inverse problem')}</h2>
@@ -666,20 +822,23 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
       <div class="f"><label for="it">${T('Itérations', 'Iterations')} = <b id="itv">${st.iters}</b></label><input id="it" type="range" min="1" max="30" step="1" value="${st.iters}"></div>
       <div class="f"><label for="nz2">${T('Bruit', 'Noise')} = <b id="nzv">${Math.round(st.noise * 100)} %</b></label><input id="nz2" type="range" min="0" max="0.2" step="0.01" value="${st.noise}"></div>
       ${st.prob === 'insar' ? `<div class="f"><label for="idat">${T('Données synthétiques', 'Synthetic data')}</label><select id="idat">${opt([['ana', lt('formule analytique (théorie exacte)', 'analytic formula (exact theory)')], ['num', lt('solveur numérique, homogène', 'numerical solver, homogeneous')], ['numHet', lt('solveur numérique, couche molle', 'numerical solver, soft layer')]], st.insarData)}</select></div>` : ''}
+      ${st.prob !== 'insar' ? `<div class="f"><label for="imod">${T('Modèle vrai', 'True model')}</label><select id="imod" ${st.task === 'val' ? 'disabled' : ''}>${opt([['preset', lt('préréglé', 'preset')], ['mine', lt('le mien (tâche 1 : peint, photo, mot, mystère)', 'mine (task 1: painted, photo, word, mystery)')]], st.task === 'val' ? 'preset' : st.invModel)}</select></div>
+        <div class="f"><label for="iacq">${T('Acquisition', 'Acquisition')}</label><select id="iacq">${opt([['preset', lt('préréglée', 'preset')], ['mine', lt(`la mienne (★ = tirs successifs, ▲ = récepteurs : ${st.user ? st.user.srcs.length + ' ★, ' + st.user.recs.length + ' ▲' : '—'})`, `mine (★ = successive shots, ▲ = receivers: ${st.user ? st.user.srcs.length + ' ★, ' + st.user.recs.length + ' ▲' : '—'})`)]], st.invAcq)}</select></div>` : ''}
+      <div class="f"><label class="ck"><input type="checkbox" id="hid" ${st.hidden ? 'checked' : ''}> ${T('Cacher le modèle vrai (décochez pour révéler)', 'Hide the true model (untick to reveal)')}</label></div>
       ${st.task === 'val' ? `<div class="f"><label for="ck">${T('Taille des cases', 'Square size')} = <b id="ckv">${st.checker}</b></label><input id="ck" type="range" min="4" max="24" step="1" value="${st.checker}"></div>` : ''}
       <p class="hint">${T(...(st.task === 'val' ? ['Même acquisition, même inversion, mais un modèle vrai en damier : ce qui est retrouvé est résolu.', 'Same acquisition, same inversion, but a checkerboard true model: what is recovered is resolved.']
         : ['Données synthétiques calculées avec le modèle vrai, puis inversion depuis le modèle de départ. Chaque itération : une simulation directe et une adjointe par tir.', 'Synthetic data computed with the true model, then inversion from the starting model. Each iteration: one forward and one adjoint simulation per shot.']))}</p>
       <div class="row2"><button class="btn" id="go">${T('Lancer l\'inversion', 'Run the inversion')}</button></div>`;
     }
-    $('#ctl').innerHTML = h; if (st.busy && $('#go')) $('#go').disabled = true;
+    $('#ctl').innerHTML = h; renderGuide(); if (st.busy && $('#go')) $('#go').disabled = true;
     const on = (id, ev, fn) => { const el = $('#' + id); if (el) el[ev] = fn; };
     on('pde', 'onchange', e => { st.pde = e.target.value; st.form = 'div'; buildModel(); renderCtl(); showModel(); });
     on('form', 'onchange', e => { st.form = e.target.value; });
     on('scheme', 'onchange', e => { st.scheme = e.target.value; });
     on('om', 'oninput', e => { st.omega = +e.target.value; $('#omv').textContent = st.omega; });
-    on('nx', 'onchange', e => { st.nx = Math.max(30, Math.min(160, +e.target.value)); buildModel(); clampPts(); showModel(); });
-    on('nz', 'onchange', e => { st.nz = Math.max(20, Math.min(100, +e.target.value)); buildModel(); clampPts(); showModel(); });
-    on('shape', 'onchange', e => { st.shape = e.target.value; buildModel(); showModel(); });
+    on('nx', 'onchange', e => { const v = Math.max(30, Math.min(160, +e.target.value)); if (v === st.nx && G && G.nx === v) return; st.nx = v; buildModel(); clampPts(); showModel(); });
+    on('nz', 'onchange', e => { const v = Math.max(20, Math.min(100, +e.target.value)); if (v === st.nz && G && G.nz === v) return; st.nz = v; buildModel(); clampPts(); showModel(); });
+    on('shape', 'onchange', e => { st.shape = e.target.value; buildModel(); renderCtl(); showModel(); });
     on('vw', 'onchange', e => { st.view = e.target.value; showModel(); });
     on('pv', 'oninput', e => { st.paintVal = +e.target.value; $('#pvv').textContent = st.paintVal; });
     on('prob', 'onchange', e => { st.prob = e.target.value; renderCtl(); });
@@ -688,9 +847,27 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
     on('ck', 'oninput', e => { st.checker = +e.target.value; $('#ckv').textContent = st.checker; });
     on('idat', 'onchange', e => { st.insarData = e.target.value; });
     on('reset', 'onclick', () => { buildModel(); showModel(); });
-    for (const b of document.querySelectorAll('[data-m]')) b.onclick = () => { st.mode = b.dataset.m; renderCtl(); };
+    on('fsum', 'onchange', e => { st.fsum = e.target.checked; renderCtl(); });
+    on('w0', 'oninput', e => { st.wmin = +e.target.value; $('#w0v').textContent = st.wmin; });
+    on('w1', 'oninput', e => { st.wmax = +e.target.value; $('#w1v').textContent = st.wmax; });
+    on('nw', 'oninput', e => { st.nw = +e.target.value; $('#nwv').textContent = st.nw; });
+    on('fdisc', 'onchange', e => { st.fdisc = e.target.checked; });
+    on('img', 'onchange', e => { const f = e.target.files[0]; if (!f) return; const im = new Image(); im.onload = () => { st.img = im; buildModel(); showModel(); }; im.src = URL.createObjectURL(f); });
+    on('word', 'onchange', e => { st.word = e.target.value; buildModel(); showModel(); });
+    on('reroll', 'onclick', () => { st.seed++; buildModel(); showModel(); });
+    on('flo', 'onchange', e => { st.fLo = +e.target.value; $('#flov').textContent = st.fLo; buildModel(); showModel(); });
+    on('fhi', 'onchange', e => { st.fHi = +e.target.value; $('#fhiv').textContent = st.fHi; buildModel(); showModel(); });
+    on('inv', 'onchange', e => { st.invert = e.target.checked; buildModel(); showModel(); });
+    on('hid', 'onchange', e => { st.hidden = e.target.checked; redrawAll(); renderDownloads(); });
+    on('lst', 'oninput', e => { st.lineStep = +e.target.value; $('#lstv').textContent = st.lineStep; });
+    on('clrall', 'onclick', () => { st.srcs = []; st.recs = []; st.lineStart = null; st.last = null; snapUser(); showModel(); });
+    on('imod', 'onchange', e => { st.invModel = e.target.value; });
+    on('iacq', 'onchange', e => { st.invAcq = e.target.value; });
+    for (const b of document.querySelectorAll('[data-m]')) b.onclick = () => { st.mode = b.dataset.m; st.lineStart = null; renderCtl(); };
     on('go', 'onclick', async () => {
       if (st.busy) return; st.busy = true; const btn = $('#go'); btn.disabled = true;
+      if (!st.srcs.length) st.srcs = [[Math.round(G.nx * 0.2), Math.round(G.nz * 0.2)]];
+      if (!st.recs.length && st.task !== 'sim') st.recs = [[Math.round(G.nx * 0.8), Math.round(G.nz * 0.2)]];
       try { if (st.task === 'sim') await taskSim(); if (st.task === 'rec') await taskRec(); if (st.task === 'ker') await taskKer();
         if (st.task === 'inv') await taskInv(false); if (st.task === 'val') await taskInv(true); }
       catch (err) { setStatus('Erreur / error: ' + err.message); console.error(err); }

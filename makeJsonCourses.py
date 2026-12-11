@@ -26,6 +26,7 @@ FILES = {   # key in data/courses.json : file under shared_for_website/
     "tomo_L1": "slides/GlobalTomo_M2_L1.pdf", "tomo_L2": "slides/GlobalTomo_M2_L2.pdf",
     "tomo_L3": "slides/GlobalTomo_M2_L3.pdf", "tomo_L4": "slides/GlobalTomo_M2_L4.pdf",
     "tomo_L5": "slides/GlobalTomo_M2_L5.pdf",
+    "pi_pluto": "polys/flexOPT_Lab_Pluto.zip",
 }
 
 def api(endpoint, payload, token):

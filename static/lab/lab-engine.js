@@ -324,15 +324,18 @@
   function permute(S) { const n = S.g.n, F = S.P.fields; return { to: (i) => F * (i % n) + ((i / n) | 0), from: (p) => (p % F) * n + ((p / F) | 0) }; }
 
   // assemble A = K + iωB − ω²M (freq) or K (static, Dirichlet on sides and bottom); transpose=true for the adjoint
-  function assembleBand(S, omega, transpose) {
+  // ext (optional): { w2, w1, spAmp } replaces ω² in the mass term, ω in the damping term, and 3ω in the sponge
+  // (used to match the time-domain leapfrog exactly: w2 = (2 sin(ωdt/2)/dt)², w1 = sin(ωdt)/dt, spAmp = the time sponge)
+  function assembleBand(S, omega, transpose, ext = null) {
     const g = S.g, F = S.P.fields, N = S.N, perm = permute(S), b = F * (g.NX + 1) + F;
     const L = bandSolver(N, b);
     const push = (r, c, v) => { const R = perm.to(r), C = perm.to(c); transpose ? L.add(C, R, v) : L.add(R, C, v); };
     if (S.op.triplets) S.op.triplets(S.mats, push);
     else { const { ptr, col, val } = S.op; for (let i = 0; i < N; i++) for (let p = ptr[i]; p < ptr[i + 1]; p++) push(i, col[p], val[p]); }
     if (S.P.kind === 'freq') for (let i = 0; i < N; i++) {
-      const k = i % g.n, sp = S.sponge[k] * 3 * omega;
-      L.add(perm.to(i), perm.to(i), -omega * omega * S.A[i], omega * (S.B[i] + S.A[i] * sp));
+      const k = i % g.n, w2 = ext ? ext.w2 : omega * omega, w1 = ext ? ext.w1 : omega, sp = S.sponge[k] * (ext ? ext.spAmp : 3 * omega);
+      const im = w1 * (S.B[i] + S.A[i] * sp);
+      L.add(perm.to(i), perm.to(i), -w2 * S.A[i], im);
     }
     if (S.P.kind === 'static') for (let i = 0; i < N; i++) { const k = i % g.n, x = k % g.NX, z = (k / g.NX) | 0;
       if (z === g.NZ - 1 || (S.opts.fixSides !== false && (x === 0 || x === g.NX - 1))) L.setDirichlet(perm.to(i)); }

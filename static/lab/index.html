@@ -65,6 +65,7 @@ main{display:grid;grid-template-columns:330px minmax(0,1fr);gap:0;align-items:st
 .row2{display:flex;flex-wrap:wrap;gap:8px}
 .mode{display:flex;flex-wrap:wrap;gap:4px}
 .mode button{min-height:38px;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:4px 10px;cursor:pointer}
+.ck{display:flex;gap:8px;align-items:flex-start;cursor:pointer}.ck input{margin-top:3px;width:18px;height:18px}
 .mode button[aria-pressed=true]{background:var(--sky);color:var(--sea);border-color:var(--sky);font-weight:600}
 .mon{padding:14px max(2vw,16px) 24px;display:grid;gap:10px}
 .mon .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
@@ -74,7 +75,8 @@ main{display:grid;grid-template-columns:330px minmax(0,1fr);gap:0;align-items:st
 .view.pair{grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
 .cv{position:relative;background:#000;border-radius:8px;overflow:hidden}
 .cv canvas{display:block;width:100%;height:auto;image-rendering:pixelated;cursor:crosshair}
-.cv .tag{position:absolute;left:8px;top:6px;color:#fff;font-size:13px;background:rgba(10,37,64,.7);padding:2px 8px;border-radius:4px}
+.cv canvas.ov{position:absolute;left:0;top:0;width:100%;height:100%;image-rendering:auto;pointer-events:none}
+.cv .tag{pointer-events:none;position:absolute;left:8px;top:6px;color:#fff;font-size:13px;background:rgba(10,37,64,.7);padding:2px 8px;border-radius:4px}
 .plot{background:var(--panel);border:1px solid var(--line);border-radius:8px}
 .plot canvas{display:block;width:100%;height:auto}
 .out{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:15px}
@@ -83,6 +85,11 @@ main{display:grid;grid-template-columns:330px minmax(0,1fr);gap:0;align-items:st
 .out td:first-child,.out th:first-child{text-align:left}
 .good{color:#1a8f5a;font-weight:600}.bad{color:var(--pink);font-weight:600}
 .dl{display:flex;flex-wrap:wrap;gap:6px}
+.guide{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px 16px 10px;font-size:15px;line-height:1.5}
+.guide summary{cursor:pointer;font-weight:600;font-size:17px;padding:8px 0;min-height:28px}
+.guide h3{font-size:15px;margin:14px 0 4px;color:var(--sea);text-transform:uppercase;letter-spacing:.04em}
+.guide p{margin:6px 0;max-width:78ch}.guide ol,.guide ul{margin:4px 0;padding-left:22px;max-width:78ch}.guide li{margin:3px 0}
+.guide .eq{margin:8px 0;padding:6px 12px;background:var(--bg);border-radius:6px;font-family:"STIX Two Math","Cambria Math",Cambria,serif;font-size:16px;overflow-x:auto;white-space:nowrap}
 .en{color:var(--en);display:block;font-size:.88em}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute)}
 .legend i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:5px}
@@ -94,11 +101,13 @@ main{display:grid;grid-template-columns:330px minmax(0,1fr);gap:0;align-items:st
     <div class="bar"><h2 id="vtitle"></h2><span class="status" id="status"></span></div>
     <div class="view" id="view"></div>
     <div class="out" id="out" hidden></div>
+    <details class="guide" id="guide" open><summary id="gsum"></summary><div id="gbody"></div></details>
     <div class="dl" id="dl"></div>
     <p class="status" data-fr="Solveur du navigateur (ré-implémentation légère, pas flexOPT.jl lui-même) : chaque scénario exporte aussi le script flexOPT.jl équivalent. Unités de grille (Δx = 1)." data-en="Browser solver (a light re-implementation, not flexOPT.jl itself): every scenario also exports the equivalent flexOPT.jl script. Grid units (Δx = 1)."></p>
   </section>
 </main>
 <script src="lab-engine.js"></script>
+<script src="lab-guide.js"></script>
 <script src="lab-ui.js"></script>
 </body>
 </html>
