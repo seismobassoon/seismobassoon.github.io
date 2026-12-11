@@ -212,7 +212,40 @@
   function view(layout) {   // layout: list of {id, kind:'cv'|'plot', tag}
     const v = $('#view'); v.className = 'view' + (layout.filter(l => l.kind === 'cv').length > 1 ? ' pair' : '');
     v.innerHTML = layout.map(l => l.kind === 'cv' ? `<div class="cv"><canvas id="${l.id}"></canvas><canvas class="ov" aria-hidden="true"></canvas><span class="tag"></span></div>` : `<div class="plot" style="grid-column:1/-1"><canvas id="${l.id}"></canvas></div>`).join('');
-    for (const l of layout) if (l.kind === 'cv') $('#' + l.id).addEventListener('click', onCanvasClick);
+    for (const l of layout) if (l.kind === 'cv') { const c = $('#' + l.id); c.addEventListener('click', onCanvasClick); c.addEventListener('mousemove', onCanvasHover); }
+  }
+  // ------------------------------------------------------------------ material values: table and hover readout
+  const SYM = { rho: 'ρ', mu: 'μ', eps: 'ε', sig: 'σ', nu: 'ν', lam: 'λ', K: 'K', c: 'c', vx: 'vₓ', vz: 'v_z' };
+  function derived(pde, get) {        // physical quantities students can reason with, at one cell
+    const out = [];
+    if (pde === 'SH' || pde === 'helmholtz') out.push([T('vitesse c = √(μ/ρ)', 'speed c = √(μ/ρ)'), Math.sqrt(get('mu') / get('rho'))]);
+    if (pde === 'GPR') out.push([T('vitesse c = √(ν/ε)', 'speed c = √(ν/ε)'), Math.sqrt(get('nu') / get('eps'))]);
+    if (pde === 'elastic') { out.push(['V<sub>S</sub> = √(μ/ρ)', Math.sqrt(get('mu') / get('rho'))]); out.push(['V<sub>P</sub> = √((λ+2μ)/ρ)', Math.sqrt((get('lam') + 2 * get('mu')) / get('rho'))]); }
+    if (pde === 'diffusion') out.push([T('diffusivité K/c', 'diffusivity K/c'), get('K') / get('c')]);
+    if (pde === 'advdiff') out.push([T('vent |v|', 'wind |v|'), Math.hypot(get('vx'), get('vz'))]);
+    if (pde === 'static') out.push([T('coefficient de Poisson ν = λ/(2(λ+μ))', 'Poisson ratio ν = λ/(2(λ+μ))'), get('lam') / (2 * (get('lam') + get('mu')))]);
+    return out;
+  }
+  function matTable(extra = '') {
+    const vars = physMat(), rows = [];
+    const range = (f) => { let lo = Infinity, hi = -Infinity; for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) { const x = f(G.idx(i, j)); lo = Math.min(lo, x); hi = Math.max(hi, x); } return [lo, hi]; };
+    const bg = (v) => BASE[st.pde][v];
+    for (const v of vars) { const [lo, hi] = range(k => M[v][k]); rows.push([SYM[v] || v, bg(v), lo, hi]); }
+    const d0 = derived(st.pde, bg);
+    d0.forEach(([name], q) => { const [lo, hi] = range(k => derived(st.pde, v => M[v][k])[q][1]); rows.push([name, d0[q][1], lo, hi]); });
+    const hidden = st.hidden && st.task !== 'inv' && st.task !== 'val';
+    return `<table><tr><th>${T('paramètre', 'parameter')}</th><th>${T('fond', 'background')}</th><th>min</th><th>max</th></tr>` +
+      rows.map(([n, b, lo, hi]) => `<tr><td>${n}</td><td>${fmt(b)}</td><td>${hidden ? '?' : fmt(lo)}</td><td>${hidden ? '?' : fmt(hi)}</td></tr>`).join('') + `</table>` +
+      `<p class="status">${T('Unités de grille : Δx = Δz = 1. Survolez la carte pour lire les valeurs en un point.', 'Grid units: Δx = Δz = 1. Hover over the map to read the values at a point.')}${extra}</p>`;
+  }
+  function onCanvasHover(ev) {
+    const cv = ev.currentTarget, r = cv.getBoundingClientRect(), g = cv._g || G, h = $('#hover'); if (!h || g !== G || !M) return;
+    const i = Math.floor((ev.clientX - r.left) / r.width * g.nx), j = Math.floor((ev.clientY - r.top) / r.height * g.nz);
+    if (i < 0 || j < 0 || i >= G.nx || j >= G.nz) return;
+    if (st.hidden && st.task !== 'sim') { h.textContent = `x = ${i}, z = ${j}`; return; }
+    const k = G.idx(i, j), get = v => M[v][k];
+    const vals = st.hidden ? ['?'] : physMat().map(v => `${SYM[v] || v} = ${fmt(get(v))}`).concat(derived(st.pde, get).map(([n, x]) => `${n.replace(/<[^>]+>/g, '').replace(/ = .*/, '')} = ${fmt(x)}`));
+    h.textContent = `x = ${i}, z = ${j} · ` + vals.join(' · ');
   }
   const setStatus = (s) => { $('#status').textContent = s; };
   const setOut = (html) => { const o = $('#out'); o.hidden = !html; o.innerHTML = html || ''; };
@@ -241,7 +274,7 @@
   function showModel() {
     view([{ id: 'cvA', kind: 'cv' }]); $('#vtitle').innerHTML = T('Modèle', 'Model') + ` — ${st.view}`;
     drawField($('#cvA'), M[st.view], { label: st.view, secret: true });
-    setOut(`<p class="status">${T(`${st.srcs.length} source(s) ★ · ${st.recs.length} récepteur(s) ▲`, `${st.srcs.length} source(s) ★ · ${st.recs.length} receiver(s) ▲`)}</p>`); renderDownloads();
+    setOut(`<p class="status">${T(`${st.srcs.length} source(s) ★ · ${st.recs.length} récepteur(s) ▲`, `${st.srcs.length} source(s) ★ · ${st.recs.length} receiver(s) ▲`)}</p>` + matTable()); renderDownloads();
   }
   function redrawAll() { if (st.last && st.last.redraw) st.last.redraw(); else showModel(); }
 
@@ -295,8 +328,33 @@
     st.last = { kind: 'sim', S, frames, amax, traces: res.traces, dt: S.dt, labels: st.recs.map((p, n) => `#${n + 1}`),
       redraw() { view([{ id: 'cvA', kind: 'cv' }, { id: 'tr', kind: 'plot' }]); $('#vtitle').innerHTML = T('Propagation du champ', 'Field propagation') + ` — ${PDE_TXT[st.pde][2]}`;
         drawField($('#cvA'), frames[Math.floor(frames.length * 0.6)] || frames[0], { inner: true, diverging: true, clip: 0.15 * amax, label: Tt('instantané', 'snapshot') });
-        drawWiggles($('#tr'), this.traces, this.dt, { labels: this.labels, title: Tt('Sismogrammes aux récepteurs (amplitudes brutes)', 'Receiver traces (raw amplitudes)') }); renderDownloads(); } };
+        drawWiggles($('#tr'), this.traces, this.dt, { labels: this.labels, title: Tt('Sismogrammes aux récepteurs (amplitudes brutes)', 'Receiver traces (raw amplitudes)') });
+        const tExtra = S.P.wave ? T(` Ondelette de Ricker f₀ = ${fmt(S.f0)}, longueur d'onde ≈ c/f₀. Δt = ${fmt(S.dt)}, ${S.nt} pas, durée ${fmt(S.nt * S.dt)}.`, ` Ricker wavelet f₀ = ${fmt(S.f0)}, wavelength ≈ c/f₀. Δt = ${fmt(S.dt)}, ${S.nt} steps, duration ${fmt(S.nt * S.dt)}.`)
+          : T(` Δt = ${fmt(S.dt)}, ${S.nt} pas, durée ${fmt(S.nt * S.dt)}.`, ` Δt = ${fmt(S.dt)}, ${S.nt} steps, duration ${fmt(S.nt * S.dt)}.`);
+        setOut(playerHTML(frames.length) + matTable(tExtra)); bindPlayer(this, every); renderDownloads(); } };
     st.last.redraw(); setStatus(`${S.nt} ${Tt('pas', 'steps')} · dt = ${fmt(S.dt)} · ${Tt('forme', 'form')} ${st.form}`);
+    const pl = $('#pl'); if (pl) { $('#pfr').value = 0; pl.click(); }       // replay once at the chosen speed
+  }
+  // replay of the stored frames at a chosen speed (the computation itself runs as fast as it can)
+  let playTimer = null;
+  const playerHTML = (n) => `<div class="player"><button class="btn alt" id="pl">▶ ${T('Rejouer', 'Replay')}</button>
+    <label>${T('vitesse', 'speed')} <select id="psp">${[0.25, 0.5, 1, 2, 4].map(v => `<option value="${v}" ${v === (st.playSpeed || 0.5) ? 'selected' : ''}>${v}×</option>`).join('')}</select></label>
+    <input id="pfr" type="range" min="0" max="${n - 1}" value="${Math.floor(n * 0.6)}" aria-label="${Tt('instant', 'time')}"><span id="pt"></span></div>`;
+  function bindPlayer(L, every) {
+    const cv = $('#cvA'), fr = $('#pfr'), pt = $('#pt'), pl = $('#pl');
+    const show = (f) => { drawField(cv, L.frames[f], { inner: true, diverging: true, clip: 0.15 * L.amax, label: Tt('champ', 'field') }); fr.value = f; pt.textContent = ` t = ${fmt(f * every * L.dt)}`; };
+    const stop = () => { if (playTimer) cancelAnimationFrame(playTimer); playTimer = null; pl.innerHTML = '▶ ' + T('Rejouer', 'Replay'); };
+    fr.oninput = () => { stop(); show(+fr.value); };
+    $('#psp').onchange = (e) => { st.playSpeed = +e.target.value; };
+    pl.onclick = () => {
+      if (playTimer) return stop();
+      let f = +fr.value >= L.frames.length - 1 ? 0 : +fr.value, t0 = performance.now(), f0 = f; pl.innerHTML = '⏸ ' + T('Pause', 'Pause');
+      const step = (now) => { if (!cv.isConnected) return stop();
+        f = Math.min(L.frames.length - 1, f0 + Math.max(0, Math.floor((now - t0) / 1000 * 24 * (st.playSpeed || 0.5))));
+        show(f); if (f >= L.frames.length - 1) return stop(); playTimer = requestAnimationFrame(step); };
+      playTimer = requestAnimationFrame(step);
+    };
+    show(+fr.value);
   }
   function simFreq() {
     const S = E.makeSim('helmholtz', G, M, { form: st.form, scheme: st.scheme });
@@ -305,7 +363,7 @@
       view([{ id: 'cvA', kind: 'cv' }, { id: 'cvB', kind: 'cv' }]); $('#vtitle').innerHTML = T('Champ monochromatique', 'Monochromatic field') + ` — ω = ${st.omega}`;
       drawField($('#cvA'), u.re, { diverging: true, label: 'Re u' }); const ab = u.re.map((v, i) => Math.hypot(v, u.im[i]));
       drawField($('#cvB'), ab, { label: '|u|' });
-      setOut(`<table><tr><th>${T('récepteur', 'receiver')}</th><th>Re u</th><th>Im u</th><th>|u|</th></tr>${st.recs.map((r, n) => { const k = G.idx(...r); return `<tr><td>#${n + 1}</td><td>${fmt(u.re[k])}</td><td>${fmt(u.im[k])}</td><td>${fmt(Math.hypot(u.re[k], u.im[k]))}</td></tr>`; }).join('')}</table>`);
+      setOut(`<table><tr><th>${T('récepteur', 'receiver')}</th><th>Re u</th><th>Im u</th><th>|u|</th></tr>${st.recs.map((r, n) => { const k = G.idx(...r); return `<tr><td>#${n + 1}</td><td>${fmt(u.re[k])}</td><td>${fmt(u.im[k])}</td><td>${fmt(Math.hypot(u.re[k], u.im[k]))}</td></tr>`; }).join('')}</table>` + matTable(T(` ω = ${st.omega} : longueur d'onde 2πc/ω ≈ ${fmt(2 * Math.PI * Math.sqrt(BASE[st.pde].mu / BASE[st.pde].rho) / st.omega)} dans le fond.`, ` ω = ${st.omega}: wavelength 2πc/ω ≈ ${fmt(2 * Math.PI * Math.sqrt(BASE[st.pde].mu / BASE[st.pde].rho) / st.omega)} in the background.`)));
       renderDownloads(); } };
     st.last.redraw(); setStatus(Tt('résolu (LU bande)', 'solved (banded LU)'));
   }

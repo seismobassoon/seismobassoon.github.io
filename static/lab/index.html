@@ -85,6 +85,7 @@ main{display:grid;grid-template-columns:330px minmax(0,1fr);gap:0;align-items:st
 .out td:first-child,.out th:first-child{text-align:left}
 .good{color:#1a8f5a;font-weight:600}.bad{color:var(--pink);font-weight:600}
 .dl{display:flex;flex-wrap:wrap;gap:6px}
+.player{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px}.player input[type=range]{flex:1;min-width:160px}
 .guide{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px 16px 10px;font-size:15px;line-height:1.5}
 .guide summary{cursor:pointer;font-weight:600;font-size:17px;padding:8px 0;min-height:28px}
 .guide h3{font-size:15px;margin:14px 0 4px;color:var(--sea);text-transform:uppercase;letter-spacing:.04em}
@@ -100,6 +101,7 @@ main{display:grid;grid-template-columns:330px minmax(0,1fr);gap:0;align-items:st
   <section class="mon" aria-live="polite">
     <div class="bar"><h2 id="vtitle"></h2><span class="status" id="status"></span></div>
     <div class="view" id="view"></div>
+    <p class="status" id="hover" aria-live="off"></p>
     <div class="out" id="out" hidden></div>
     <details class="guide" id="guide" open><summary id="gsum"></summary><div id="gbody"></div></details>
     <div class="dl" id="dl"></div>
