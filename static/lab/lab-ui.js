@@ -60,7 +60,7 @@
   const st = { task: 'sim', pde: 'SH', form: 'div', scheme: 'OPT', nx: 100, nz: 60, shape: 'circle', view: null, mode: 'src',
     srcs: [[20, 12]], recs: [[80, 12], [60, 40]], lineStep: 3, lineStart: null,
     img: null, word: 'IPGP', seed: 1, fLo: 0.7, fHi: 1.4, invert: false, hidden: false, invModel: 'preset', invAcq: 'preset', pen: 2, invPaint: {}, invEdit: 'acq', invStart: 'homog', user: null, acqEdit: {},
-    units: 'grid', h: 1, dtUser: 0, tmaxUser: 0, f0User: 0, bc: { top: 'absorb', bottom: 'absorb', left: 'absorb', right: 'absorb' },
+    units: 'grid', h: 1, dtUser: 0, tmaxUser: 0, f0User: 0, stf: 'ricker', bc: { top: 'absorb', bottom: 'absorb', left: 'absorb', right: 'absorb' },
     fsum: false, wmin: 0.05, wmax: 1.9, nw: 120, fdisc: true, kerMode: 'energy', kerRec: 0, win: [0.25, 0.55], winAuto: true, nFrames: 40, paintVal: 1.2, omega: 0.5, prob: 'fwi_ac', iters: 12, checker: 12, noise: 0.03, hetero: false, insarData: 'ana',
     busy: false, last: null };
   Object.defineProperty(st, 'src', { get() { return this.srcs[0]; }, set(v) { if (this.srcs.length) this.srcs[0] = v; else this.srcs.push(v); } });
@@ -345,10 +345,10 @@
     S.opts.spongeAmp = st.fixedSponge || 3 * E.vmaxOf(S) / (G.P * G.h); S.setModel(model);
     const diag = Math.hypot(G.nx, G.nz) * G.h; let nt;
     if (S.P.wave) { const f0 = st.f0User > 0 ? st.f0User : pickF0(S); S.f0 = f0; let vmin = Infinity; for (let k = 0; k < G.n; k++) { const m = S.model; const c = S.P.elastic ? Math.sqrt(m.mu[k] / m.rho[k]) : Math.sqrt(m[S.P.coef][k] / m[S.P.a][k]); vmin = Math.min(vmin, c); }
-      nt = Math.ceil((1.1 * diag / vmin + 1.5 / f0) / dt); S.wav = E.wavelet(nt, dt, f0); }
+      nt = Math.ceil((1.1 * diag / vmin + 1.5 / f0) / dt); S.wav = E.wavelet(nt, dt, f0, st.stf); }
     else if (pde === 'advdiff') { nt = Math.ceil(1.2 * G.nx * G.h / Math.max(1e-9, Math.hypot(BASE.advdiff.vx, BASE.advdiff.vz)) / dt); S.wav = new Float64Array(nt).fill(1); }
     else { const K = BASE.diffusion.K / BASE.diffusion.c; nt = Math.ceil(((0.5 * G.nx * G.h) ** 2 / (4 * K)) / dt); S.f0 = 4 / (nt * dt); S.wav = E.wavelet(nt, dt, S.f0, 'gauss'); }
-    if (st.tmaxUser > 0) { nt = Math.ceil(st.tmaxUser / dt); if (S.P.wave) S.wav = E.wavelet(nt, dt, S.f0); else if (pde === 'advdiff') S.wav = new Float64Array(nt).fill(1); else S.wav = E.wavelet(nt, dt, S.f0, 'gauss'); }
+    if (st.tmaxUser > 0) { nt = Math.ceil(st.tmaxUser / dt); if (S.P.wave) S.wav = E.wavelet(nt, dt, S.f0, st.stf); else if (pde === 'advdiff') S.wav = new Float64Array(nt).fill(1); else S.wav = E.wavelet(nt, dt, S.f0, 'gauss'); }
     nt = Math.min(nt, 6000); S.dt = dt; S.nt = nt; S.wav = S.wav.subarray(0, nt);
     return S;
   }
@@ -386,7 +386,7 @@
       redraw() { view([{ id: 'cvA', kind: 'cv' }, { id: 'tr', kind: 'plot' }]); $('#vtitle').innerHTML = T('Propagation du champ', 'Field propagation') + ` — ${PDE_TXT[st.pde][2]}`;
         drawField($('#cvA'), frames[Math.floor(frames.length * 0.6)] || frames[0], { inner: true, diverging: true, clip: 0.15 * amax, label: Tt('instantané', 'snapshot') });
         drawWiggles($('#tr'), this.traces, this.dt, { labels: this.labels, title: Tt('Sismogrammes aux récepteurs (amplitudes brutes)', 'Receiver traces (raw amplitudes)') });
-        const tExtra = S.P.wave ? T(` Ondelette de Ricker f₀ = ${fmt(S.f0)}, longueur d'onde ≈ c/f₀. Δt = ${fmt(S.dt)}, ${S.nt} pas, durée ${fmt(S.nt * S.dt)}.`, ` Ricker wavelet f₀ = ${fmt(S.f0)}, wavelength ≈ c/f₀. Δt = ${fmt(S.dt)}, ${S.nt} steps, duration ${fmt(S.nt * S.dt)}.`)
+        const tExtra = S.P.wave ? T(` Source : ${lt(...STF.find(x => x[0] === st.stf).slice(1))}, f₀ = ${fmt(S.f0)}, longueur d'onde ≈ c/f₀. Δt = ${fmt(S.dt)}, ${S.nt} pas, durée ${fmt(S.nt * S.dt)}.`, ` Source: ${lt(...STF.find(x => x[0] === st.stf).slice(1))}, f₀ = ${fmt(S.f0)}, wavelength ≈ c/f₀. Δt = ${fmt(S.dt)}, ${S.nt} steps, duration ${fmt(S.nt * S.dt)}.`)
           : T(` Δt = ${fmt(S.dt)}, ${S.nt} pas, durée ${fmt(S.nt * S.dt)}.`, ` Δt = ${fmt(S.dt)}, ${S.nt} steps, duration ${fmt(S.nt * S.dt)}.`);
         setOut(playerHTML(frames.length) + matTable(tExtra)); bindPlayer(this, every); renderDownloads(); } };
     st.last.redraw(); setStatus(`${S.nt} ${Tt('pas', 'steps')} · dt = ${fmt(S.dt)} · ${Tt('forme', 'form')} ${st.form}`);
@@ -1053,18 +1053,42 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
     else txt = T(`Δt = ${fmt(dt)} (stable si ≤ ${fmt(dS)} : K Δt/Δx² ≤ 0.2${P.adv ? ', et Δt ≤ 2K/v²' : ''})${ok ? '' : ' : <b class="bad">instable</b>'}`, `Δt = ${fmt(dt)} (stable if ≤ ${fmt(dS)}: K Δt/Δx² ≤ 0.2${P.adv ? ', and Δt ≤ 2K/v²' : ''})${ok ? '' : ': <b class="bad">unstable</b>'}`);
     return `<p class="hint" id="cfl">${txt}</p>`;
   }
+  // source time function: choice, f0 (automatic or given) and a thumbnail of s(t) and |S(f)|
+  const STF = [['ricker', 'Ricker (dérivée seconde de gaussienne)', 'Ricker (second derivative of a Gaussian)'], ['gauss', 'gaussienne', 'Gaussian'], ['box', 'fonction indicatrice (créneau)', 'indicator function (boxcar)']];
+  function stfCtl(SI, num) {
+    let f0 = st.f0User, auto = !(f0 > 0);
+    if (auto) { try { const S = mkSim(st.pde, G, M, { form: st.form }); f0 = pickF0(S); } catch (e) { f0 = 0; } }
+    return `<div class="f"><label for="stf">${T('Fonction source', 'Source function')}</label><select id="stf">${opt(STF.map(([k, fr, en]) => [k, lt(fr, en)]), st.stf)}</select></div>
+      <div class="f"><label for="f0u">f₀${SI ? ' (Hz)' : ''} ${auto && f0 ? `<span class="hint">(auto ${fmt(f0)})</span>` : ''}</label>${num('f0u', st.f0User || '', 'auto')}</div>
+      ${f0 ? stfThumb(f0) : ''}`;
+  }
+  function stfThumb(f0) {   // s(t) over 3/f0 and |S(f)| up to 4 f0, as a small inline SVG
+    const n = 240, dt = 3 / f0 / n, w = E.wavelet(n, dt, f0, st.stf), nf = 80, fmax = 4 * f0, sp = [];
+    for (let q = 0; q < nf; q++) { const f = fmax * q / (nf - 1); let re = 0, im = 0; for (let k = 0; k < n; k++) { re += w[k] * Math.cos(2 * Math.PI * f * k * dt); im -= w[k] * Math.sin(2 * Math.PI * f * k * dt); } sp.push(Math.hypot(re, im)); }
+    const W = 130, H = 54, mx = Math.max(...w.map(Math.abs)) || 1, ms = Math.max(...sp) || 1;
+    const pt = Array.from(w, (v, k) => `${(k / (n - 1) * W).toFixed(1)},${(H / 2 - v / mx * (H / 2 - 4)).toFixed(1)}`).join(' ');
+    const ps = sp.map((v, q) => `${(q / (nf - 1) * W).toFixed(1)},${(H - 4 - v / ms * (H - 10)).toFixed(1)}`).join(' ');
+    const x0 = (W / 4).toFixed(1);
+    return `<div class="stf"><figure><svg viewBox="0 0 ${W} ${H}" width="100%"><line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" class="ax"/><polyline points="${pt}"/></svg><figcaption>s(t), 0 … ${fmt(3 / f0)}</figcaption></figure>
+      <figure><svg viewBox="0 0 ${W} ${H}" width="100%"><line x1="0" x2="${W}" y1="${H - 4}" y2="${H - 4}" class="ax"/><line x1="${x0}" x2="${x0}" y1="0" y2="${H}" class="f0"/><polyline points="${ps}"/></svg><figcaption>|S(f)|, 0 … 4 f₀</figcaption></figure></div>
+      <p class="hint">${T(...{ ricker: ['Moyenne nulle, pic du spectre à f₀ : l\'ondelette standard.', 'Zero mean, spectrum peaks at f₀: the standard wavelet.'],
+        gauss: ['Moyenne non nulle : le spectre est maximal à f = 0, d\'où un déplacement permanent derrière le front (en 2-D, une queue lente).', 'Non-zero mean: the spectrum is largest at f = 0, hence a permanent offset behind the front (in 2-D, a slow tail).'],
+        box: ['Bords francs : le spectre (un sinus cardinal) ne s\'arrête jamais, la grille ne peut pas le représenter : dispersion numérique, vagues parasites derrière le front.', 'Sharp edges: the spectrum (a sinc) never stops, the grid cannot represent it: numerical dispersion, spurious ripples behind the front.'] }[st.stf])}</p>`;
+  }
   function physCtl(inv = false) {
     const P = E.PDES[st.pde], SI = st.units === 'SI', u = (v) => (SI ? ` (${UNIT[v] || ''})` : '');
     const num = (id, val, ph = '') => `<input id="${id}" type="number" step="any" ${val ? `value="${val}"` : ''} placeholder="${ph}">`;
     let h = inv ? '' : `<div class="f"><label for="units">${T('Unités', 'Units')}</label><select id="units">${opt([['grid', lt('sans dimension (Δx = 1)', 'dimensionless (Δx = 1)')], ['SI', lt('SI, valeurs réalistes', 'SI, realistic values')]], st.units)}</select></div>
+      ${P.wave ? stfCtl(SI, num) : ''}
       <details class="adv" ${st.openPhys ? 'open' : ''} id="dphys"><summary>${T('Unités et bords : valeurs physiques, Δx, Δt', 'Units and boundaries: physical values, Δx, Δt')}</summary>
       <div class="two"><div class="f"><label for="hx">Δx = Δz${SI ? ' (m)' : ''}</label>${num('hx', st.h)}</div>
       ${P.kind === 'time' ? `<div class="f"><label for="dtu">Δt${SI ? ' (s)' : ''}</label>${num('dtu', st.dtUser || '', 'auto')}</div>` : '<div></div>'}</div>
       ${P.kind === 'time' ? `<div class="two"><div class="f"><label for="tmx">${T('durée', 'duration')}${SI ? ' (s)' : ''}</label>${num('tmx', st.tmaxUser || '', 'auto')}</div>
-        ${P.wave ? `<div class="f"><label for="f0u">f₀${SI ? ' (Hz)' : ''}</label>${num('f0u', st.f0User || '', 'auto')}</div>` : '<div></div>'}</div>` : ''}
+        <div></div></div>` : ''}
       <p class="hint">${T('Fond (avant l\'hétérogénéité) :', 'Background (before the heterogeneity):')}</p>
       <div class="two">${P.vars.map(v => `<div class="f"><label for="bv_${v}">${SYM[v] || v}${u(v)}</label>${num('bv_' + v, BASE[st.pde][v])}</div>`).join('')}</div>
       ${stabilityInfo()}</details>`;
+    if (inv && P.wave) h += stfCtl(SI, num);
     if (st.pde !== 'static') h += `<div class="f"><label>${T('Bords', 'Boundaries')}</label><div class="bcgrid">${['top', 'left', 'right', 'bottom'].map(sd => `<label>${T({ top: 'haut', left: 'gauche', right: 'droite', bottom: 'bas' }[sd], sd)} <select data-bc="${sd}">${opt(BCS.map(([k, fr, en]) => [k, lt(fr, en)]), st.bc[sd])}</select></label>`).join('')}</div></div>`;
     return h;
   }
@@ -1075,6 +1099,7 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
     on('dtu', 'onchange', e => { st.dtUser = Math.max(0, +e.target.value || 0); renderCtl(); });
     on('tmx', 'onchange', e => { st.tmaxUser = Math.max(0, +e.target.value || 0); });
     on('f0u', 'onchange', e => { st.f0User = Math.max(0, +e.target.value || 0); renderCtl(); });
+    on('stf', 'onchange', e => { st.stf = e.target.value; st.last = null; renderCtl(); });
     for (const v of E.PDES[st.pde].vars) on('bv_' + v, 'onchange', e => { const x = +e.target.value; if (Number.isFinite(x)) { BASE[st.pde][v] = x; rebuild(); } });
     const d = $('#dphys'); if (d) d.ontoggle = () => { st.openPhys = d.open; };
     for (const el of document.querySelectorAll('[data-bc]')) el.onchange = () => { st.bc[el.dataset.bc] = el.value; st.last = null; if (st.task === 'inv' || st.task === 'val') renderCtl(); else showModel(); };

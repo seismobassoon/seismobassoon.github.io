@@ -388,9 +388,12 @@
 
   // ---------------------------------------------------------------- small helpers
   const ricker = (t, f0, t0) => { const a = (Math.PI * f0 * (t - t0)) ** 2; return (1 - 2 * a) * Math.exp(-a); };
+  // source time functions: 'ricker' (f0 = peak frequency, zero mean), 'gauss' (bell of width ~1/(2 f0), non-zero mean),
+  // 'box' (indicator function: 1 on [t1, t1 + 1/f0], sharp edges, so its spectrum ~ sinc never stops)
   function wavelet(nt, dt, f0, kind = 'ricker') {
-    const w = new Float64Array(nt), t0 = 1.2 / f0;
-    for (let n = 0; n < nt; n++) { const t = n * dt; w[n] = kind === 'ricker' ? ricker(t, f0, t0) : Math.exp(-(((t - t0) * f0 * 2) ** 2)); }
+    const w = new Float64Array(nt), t0 = 1.2 / f0, t1 = 0.1 / f0, T = 1 / f0;
+    for (let n = 0; n < nt; n++) { const t = n * dt;
+      w[n] = kind === 'ricker' ? ricker(t, f0, t0) : kind === 'box' ? (t >= t1 && t < t1 + T ? 1 : 0) : Math.exp(-(((t - t0) * f0 * 2) ** 2)); }
     return w;
   }
   function uniformModel(g, values) { const m = {}; for (const [k, v] of Object.entries(values)) m[k] = new Float64Array(g.n).fill(v); return m; }
