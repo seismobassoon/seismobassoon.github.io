@@ -10,7 +10,7 @@ jobs:
   unzip:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Extract ZIP
         run: unzip -o updateWeb.zip -d .
@@ -20,5 +20,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add .
-          git commit -m "Extract website files"
-          git push
+
+          if git diff --cached --quiet; then
+            echo "No changes. Already up to date."
+          else
+            git commit -m "Extract website files"
+            git push
+          fi
