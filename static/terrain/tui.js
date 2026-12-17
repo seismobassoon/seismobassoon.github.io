@@ -176,7 +176,7 @@
   function topoFn(l) { if (!l) return null; fixLine(l); const T0 = l.topo;
     if ((T0.mode === 'table' || T0.mode === 'rel') && T0.pts.length >= 2) { const P = T0.pts.slice().sort((a, b) => a[0] - b[0]);
       return (d) => { if (d <= P[0][0]) return P[0][1]; for (let i = 1; i < P.length; i++) if (d <= P[i][0]) return P[i - 1][1] + (P[i][1] - P[i - 1][1]) * (d - P[i - 1][0]) / (P[i][0] - P[i - 1][0]); return P.at(-1)[1]; }; }
-    if (T0.mode === 'lidar' && st.dem) { const { L } = lineGeom(l); const f = (d) => { const t = Math.min(1, Math.max(0, d / (L || 1))); return demAt(l.e0 + t * (l.e1 - l.e0), l.n0 + t * (l.n1 - l.n0)); };
+    if (T0.mode === 'lidar' && st.dem) { const L = lineLen(l); const f = (d) => demAt(...lineAt(l, Math.min(L, Math.max(0, d))));
       return isFinite(f(0)) ? f : null; }
     return null; }
   const nowHMS = () => { const d = new Date(), z = (n) => String(n).padStart(2, '0'); return `${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`; };
@@ -186,6 +186,20 @@
   function gpsHere() { return new Promise((res, rej) => { if (!navigator.geolocation) return rej(new Error('no GPS'));
     navigator.geolocation.getCurrentPosition(p => res({ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, alt: p.coords.altitude }), e => rej(e), { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }); }); }
   const lineGeom = (l) => { const L = Math.hypot(l.e1 - l.e0, l.n1 - l.n0), az = (Math.atan2(l.e1 - l.e0, l.n1 - l.n0) * 180 / Math.PI + 360) % 360; return { L, az }; };
+  // optional coordinates of each sensor, for a bent line: l.spos = { index: [E, N, source] }.
+  // Distances along the line stay those of the tape (x0 + i dx); the coordinates only say where the line goes.
+  const sensD = (l, i) => l.sensors.x0 + i * l.sensors.dx;
+  function lineAnchors(l) { fixLine(l); const S0 = l.sensors, sp = l.spos || {}, idx = Object.keys(sp).map(Number).filter(i => i >= 0 && i < S0.n).sort((a, b) => a - b);
+    if (!idx.length) return null; const A = idx.map(i => ({ d: sensD(l, i), e: sp[i][0], n: sp[i][1], i }));
+    if (A[0].d > 0.01) A.unshift({ d: 0, e: l.e0, n: l.n0, i: -1 });
+    const b = A.at(-1), rest = Math.hypot(l.e1 - b.e, l.n1 - b.n); if (rest > 0.01) A.push({ d: b.d + rest, e: l.e1, n: l.n1, i: -2 });
+    return A.length >= 2 ? A : null; }
+  function lineAt(l, d) { const A = lineAnchors(l);
+    if (!A) { const L = Math.hypot(l.e1 - l.e0, l.n1 - l.n0) || 1, t = d / L; return [l.e0 + t * (l.e1 - l.e0), l.n0 + t * (l.n1 - l.n0)]; }
+    let k = 1; while (k < A.length - 1 && d > A[k].d) k++; const a = A[k - 1], b = A[k], t = (d - a.d) / ((b.d - a.d) || 1); return [a.e + t * (b.e - a.e), a.n + t * (b.n - a.n)]; }
+  const lineLen = (l) => { const A = lineAnchors(l); return A ? A.at(-1).d : Math.hypot(l.e1 - l.e0, l.n1 - l.n0); };
+  // absolute elevation of a point at distance d (NaN when unknown)
+  function zAt(l, d) { const tf = topoFn(l); if (!tf) return NaN; return tf(d) + (l.topo.mode === 'rel' ? (demAt(l.e0, l.n0) || 0) - tf(0) : 0); }
   const METH = [['seis', 'sismique', 'seismic'], ['ert', 'ERT', 'ERT'], ['gpr', 'radar', 'radar'], ['mag', 'magnétisme', 'magnetics'], ['other', 'autre', 'other']];
   function renderSite() {
     const P = st.proj;
@@ -193,7 +207,8 @@
       <div class="f"><label>${T('Nom du projet / binôme', 'Project / team name')}</label><input id="pname" value="${esc(P.name)}"></div>
       ${dropHTML()}
       <h2>${T('Lignes de mesure', 'Survey lines')}</h2>
-      <div class="mode"><button data-mm="pan" aria-pressed="${st.map.mode === 'pan'}">${T('déplacer / zoomer', 'pan / zoom')}</button><button data-mm="line" aria-pressed="${st.map.mode === 'line'}">${T('tracer une ligne (2 clics)', 'draw a line (2 clicks)')}</button><button data-mm="point" aria-pressed="${st.map.mode === 'point'}">${T('point (forage, photo…)', 'point (borehole, photo…)')}</button></div>
+      <div class="mode"><button data-mm="pan" aria-pressed="${st.map.mode === 'pan'}">${T('déplacer / zoomer', 'pan / zoom')}</button><button data-mm="line" aria-pressed="${st.map.mode === 'line'}">${T('tracer une ligne (2 clics)', 'draw a line (2 clicks)')}</button><button data-mm="sensor" aria-pressed="${st.map.mode === 'sensor'}">${T('placer les capteurs (clic = capteur suivant)', 'place the sensors (click = next sensor)')}</button><button data-mm="point" aria-pressed="${st.map.mode === 'point'}">${T('point (forage, photo…)', 'point (borehole, photo…)')}</button></div>
+      <p class="hint">${T('En mode « déplacer », faites glisser les carrés blancs (début, fin) de la ligne choisie pour changer sa direction, ou les ronds blancs (capteurs placés) pour les corriger.', 'In « pan » mode, drag the white squares (start, end) of the selected line to change its direction, or the white dots (placed sensors) to correct them.')}</p>
       <p class="hint">${T('Cliquez le début puis la fin de chaque ligne sur la carte LiDAR, ou entrez les coordonnées (Lambert-93 ou GPS) dans le tableau. La longueur et l\'azimut se calculent seuls.', 'Click the start then the end of each line on the LiDAR map, or type the coordinates (Lambert-93 or GPS) in the table. Length and azimuth are computed.')}</p>
       <div class="f"><label>${T('Aller à un point : collez depuis Google Maps (coordonnées ou lien), ou lat, lon, ou Lambert-93', 'Go to a point: paste from Google Maps (coordinates or link), or lat, lon, or Lambert-93')}</label><div class="row"><input id="gll" placeholder="48.72497, 2.20471" style="flex:1"><button class="btn alt" id="ggo">OK</button></div></div>
       <p class="hint">${T('Fond : LiDAR HD IGN (relief ombré, 2 m), dalle de 1 km × 1 km du site d\'exemple ; ailleurs, photo IGN ou plan OSM. Sans LiDAR IGN, la topo se mesure aussi au téléphone (voir « Topographie » d\'une ligne).', 'Background: IGN LiDAR HD (hillshade, 2 m), 1 km × 1 km tile of the example site; elsewhere, IGN photo or OSM map. Without IGN LiDAR, topography can also be measured with a phone (see a line\'s « Topography »).')}</p>
@@ -201,6 +216,7 @@
       <p class="hint">${T('Ouvrez cette page sur le téléphone : lignes, capteurs, topo et carnet (fichiers, positions, heures) restent dans le téléphone, même hors réseau une fois la page chargée. Au gîte, envoyez le carnet à l\'ordinateur.', 'Open this page on the phone: lines, sensors, topography and log (files, positions, times) stay in the phone, even offline once the page is loaded. Back at the house, send the log to the computer.')}</p>
       <div class="row"><button class="btn alt" id="gpsP">${T('point = ma position GPS', 'point = my GPS position')}</button></div>
       <div class="row"><button class="btn" id="nbOut">${T('exporter le carnet (.json)', 'export the log (.json)')}</button><button class="btn alt" id="nbCopy">${T('copier en texte', 'copy as text')}</button></div>
+      <div class="row"><button class="btn alt" id="gpOut">${T('capteurs et tirs → flexOPT.jl (GeoPoints)', 'sensors and shots → flexOPT.jl (GeoPoints)')}</button></div>
       <details><summary>${T('coller un carnet reçu (texte)', 'paste a received log (text)')}</summary><textarea id="nbTxt" rows="4" style="width:100%" placeholder='{"app":"flexOPT Terrain",…}'></textarea><button class="btn alt" id="nbIn">${T('fusionner', 'merge')}</button></details>
       <p class="hint">${T('Un carnet reçu (fichier .json déposé ou texte collé) est fusionné : les lignes de même nom sont remplacées, les manips et entrées du carnet ajoutées.', 'A received log (dropped .json or pasted text) is merged: lines with the same name are replaced, surveys and log entries added.')}</p>`;
     $('#view').innerHTML = `<div class="card"><h4>${T('Carte du site (Lambert-93)', 'Site map (Lambert-93)')} <span class="row"><select id="mbase" aria-label="fond">${[['lidar', T('LiDAR + photo', 'LiDAR + photo')], ['ortho', T('photo aérienne IGN', 'IGN aerial photo')], ['osm', T('plan OpenStreetMap', 'OpenStreetMap')]].map(([k, t]) => `<option value="${k}" ${(st.map.base || 'lidar') === k ? 'selected' : ''}>${t}</option>`).join('')}</select><button class="btn alt" id="zin" aria-label="zoom +">+</button><button class="btn alt" id="zout" aria-label="zoom −">−</button><button class="btn alt" id="zall">${T('tout', 'all')}</button>${pngBtn('cmap', 'carte_site')}</span></h4><canvas id="cmap"></canvas><p class="hint" id="mcur">${T('Molette, pincer à deux doigts, double-clic ou boutons + / − pour zoomer ; glisser pour se déplacer.', 'Wheel, two-finger pinch, double-click or the + / − buttons to zoom; drag to pan.')}</p></div>
@@ -210,6 +226,7 @@
       <div class="card" id="lcard"></div>
       <div class="card"><h4>${T('Profil topographique de la ligne choisie', 'Topographic profile of the selected line')} ${pngBtn('cprof', 'profil_topo')}</h4><canvas id="cprof"></canvas></div>`;
     $('#pname').onchange = (e) => { P.name = e.target.value; saveLocal(); };
+    $('#gpOut').onclick = geopointsZip;
     for (const b of $$('[data-mm]')) b.onclick = () => { st.map.mode = b.dataset.mm; st.map.pending = null; renderSite(); };
     const zoom = (f) => { const v = st.map.view, cx = (v[0] + v[1]) / 2, cy = (v[2] + v[3]) / 2; st.map.view = [cx + (v[0] - cx) * f, cx + (v[1] - cx) * f, cy + (v[2] - cy) * f, cy + (v[3] - cy) * f]; drawMap(); };
     $('#mbase').onchange = (e) => { st.map.base = e.target.value; drawMap(); };
@@ -234,13 +251,14 @@
     if (!l) { el.innerHTML = `<h4>${T('Ligne sélectionnée', 'Selected line')}</h4><p class="hint">${T('Choisissez ou tracez une ligne.', 'Pick or draw a line.')}</p>`; return; }
     fixLine(l); const S0 = l.sensors, g = lineGeom(l), last = S0.x0 + (S0.n - 1) * S0.dx, Tp = l.topo;
     const sopt = SENS.map(([k, fr, en]) => `<option value="${k}" ${k === S0.kind ? 'selected' : ''}>${T(fr, en)}</option>`).join('');
-    el.innerHTML = `<h4>${T('Ligne', 'Line')} ${esc(l.name)} — ${g.L.toFixed(1)} m, az ${g.az.toFixed(0)}° <span class="row"><button class="btn alt" id="gps0">${T('début = ma position', 'start = my position')}</button><button class="btn alt" id="gps1">${T('fin = ma position', 'end = my position')}</button></span></h4>
+    el.innerHTML = `<h4>${T('Ligne', 'Line')} ${esc(l.name)} — ${g.L.toFixed(1)} m, az ${g.az.toFixed(0)}°${lineAnchors(l) ? ` · ${T('coudée', 'bent')} : ${lineLen(l).toFixed(1)} m` : ''} <span class="row"><button class="btn alt" id="gps0">${T('début = ma position', 'start = my position')}</button><button class="btn alt" id="gps1">${T('fin = ma position', 'end = my position')}</button></span></h4>
       <h3>${T('Capteurs', 'Sensors')}</h3>
       <div class="row" style="gap:10px;align-items:flex-end"><div class="f"><label>${T('type', 'kind')}</label><select data-s="kind">${sopt}</select></div>
         <div class="f"><label>${T('nombre', 'number')}</label><input data-s="n" type="number" value="${S0.n}" style="width:80px"></div>
         <div class="f"><label>Δx (m)</label><input data-s="dx" type="number" step="0.01" value="${S0.dx}" style="width:90px"></div>
         <div class="f"><label>${T('1er capteur à (m du début)', '1st sensor at (m from start)')}</label><input data-s="x0" type="number" step="0.1" value="${S0.x0}" style="width:110px"></div></div>
       <p class="hint">${T('Capteurs de', 'Sensors from')} ${S0.x0} ${T('à', 'to')} ${last.toFixed(2)} m${last > g.L + 0.01 ? ` · <span class="warn">${T('plus long que la ligne tracée', 'longer than the drawn line')} (${g.L.toFixed(1)} m)</span>` : ''}</p>
+      ${sposHTML(l)}
       <h3>${T('Topographie', 'Topography')}</h3>
       <div class="row"><select id="tmode">${[['lidar', T('LiDAR (automatique)', 'LiDAR (automatic)')], ['table', T('altitudes mesurées (m)', 'measured elevations (m)')], ['rel', T('dénivelés relatifs (m)', 'relative heights (m)')], ['scan', T('scan 3D (téléphone, nuage de points)', '3-D scan (phone, point cloud)')], ['none', T('plate', 'flat')]].map(([k, t]) => `<option value="${k}" ${Tp.mode === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
         ${Tp.mode === 'table' || Tp.mode === 'rel' ? `<button class="btn alt" id="tfill">${T('pré-remplir depuis le LiDAR, un point par capteur', 'pre-fill from LiDAR, one point per sensor')}</button>` : ''}</div>
@@ -255,7 +273,7 @@
     if (Tp.mode === 'scan') bindScan(l);
     $('#tmode').onchange = (e) => { setTimeout(() => { Tp.mode = e.target.value; saveLocal(); lineCard(); drawProfile(); }, 0); };
     if ($('#ttxt')) $('#ttxt').onchange = (e) => { setTimeout(() => { Tp.pts = e.target.value.split(/\n/).map(r => r.trim().replace(/(\d),(\d)/g, '$1.$2').split(/[\s;]+/).map(Number)).filter(r => r.length >= 2 && isFinite(r[0]) && isFinite(r[1])).map(r => [r[0], r[1]]); saveLocal(); drawProfile(); }, 0); };
-    if ($('#tfill')) $('#tfill').onclick = () => { const f = (d) => { const t = Math.min(1, Math.max(0, d / (g.L || 1))); return demAt(l.e0 + t * (l.e1 - l.e0), l.n0 + t * (l.n1 - l.n0)); };
+    if ($('#tfill')) $('#tfill').onclick = () => { const f = (d) => demAt(...lineAt(l, d));
       const z0 = f(S0.x0); Tp.pts = Array.from({ length: S0.n }, (_, i) => { const d = S0.x0 + i * S0.dx, z = f(d); return [+d.toFixed(2), +(Tp.mode === 'rel' ? z - z0 : z).toFixed(2)]; }).filter(p => isFinite(p[1])); saveLocal(); lineCard(); drawProfile(); };
     for (const x of $$('[data-lg]', el)) x.onchange = () => { const r = l.log[+x.dataset.lg]; r[x.dataset.k] = x.dataset.k === 'x' ? (x.value === '' ? null : +x.value) : x.value; saveLocal(); };
     for (const x of $$('[data-lgdel]', el)) x.onclick = () => { l.log.splice(+x.dataset.lgdel, 1); saveLocal(); lineCard(); };
@@ -264,7 +282,60 @@
     const setEnd = async (k) => { try { const gg = await gpsHere(), [E, N] = TIO.L93.fwd(gg.lon, gg.lat); l['e' + k] = E; l['n' + k] = N; saveLocal(); lineTable(); lineCard(); drawMap(); drawProfile(); status(`± ${Math.round(gg.acc)} m`); }
       catch (e) { status(T('GPS indisponible ici (autorisez la localisation, ou ouvrez la page depuis le site plutôt que dans claude.ai).', 'GPS unavailable here (allow location, or open the page from the website rather than inside claude.ai).'), true); } };
     $('#gps0').onclick = () => setEnd(0); $('#gps1').onclick = () => setEnd(1);
+    bindSpos(l);
   }
+  // ---------------- coordinates of each sensor (optional): GPS on the spot, a click on the map, or pasted from Google Maps
+  function sposHTML(l) { const S0 = l.sensors, sp = l.spos || {}, idx = Object.keys(sp).map(Number).sort((a, b) => a - b), k = Math.min(S0.n - 1, st.map.sensK || 0);
+    let prev = null; const rows = idx.map(i => { const [e, n, src] = sp[i], [lo, la] = TIO.L93.inv(e, n); let gap = '';
+      if (prev !== null) { const dr = Math.hypot(e - sp[prev][0], n - sp[prev][1]), dn = (i - prev) * S0.dx; gap = `${dr.toFixed(2)} / ${dn.toFixed(2)} m${Math.abs(dr - dn) > Math.max(0.2 * dn, 0.3) ? ' <span class="warn">⚠</span>' : ''}`; }
+      prev = i; return `<tr><td>${i + 1}</td><td>${sensD(l, i).toFixed(2)}</td><td><input data-spi="${i}" value="${la.toFixed(6)}, ${lo.toFixed(6)}" style="width:190px"></td><td>${esc(src || '')}</td><td>${gap}</td><td><button class="chip" data-spdel="${i}">✕</button></td></tr>`; }).join('');
+    return `<h3>${T('Coordonnées des capteurs (optionnel)', 'Sensor coordinates (optional)')}</h3>
+      <p class="hint">${T('Pour une ligne qui tourne : donnez la position de quelques capteurs (ou de tous). La ligne passe par eux ; les distances restent celles du décamètre (x<sub>0</sub> + i Δx). Le GPS du téléphone est à ± 3–5 m : pour des capteurs serrés, cliquez plutôt sur la photo ou le LiDAR, ou collez les coordonnées de Google Maps.', 'For a line that turns: give the position of some sensors (or all). The line goes through them; distances stay those of the tape (x<sub>0</sub> + i Δx). Phone GPS is ± 3–5 m: for closely spaced sensors, rather click on the photo or the LiDAR, or paste coordinates from Google Maps.')}</p>
+      <div class="row" style="gap:8px;align-items:flex-end"><div class="f"><label>${T('capteur n°', 'sensor no.')}</label><input id="spk" type="number" min="1" max="${S0.n}" value="${k + 1}" style="width:70px"></div>
+        <button class="btn" id="spgps">${T('= ma position GPS', '= my GPS position')}</button><button class="btn alt" id="spmap">${T('placer sur la carte', 'place on the map')}</button>
+        <input id="sppaste" placeholder="${T('ou collez lat, lon', 'or paste lat, lon')}" style="flex:1;min-width:150px"></div>
+      ${idx.length ? `<div class="scroll"><table class="t"><tr><th>n°</th><th>x (m)</th><th>lat, lon</th><th>${T('source', 'source')}</th><th>${T('écart mesuré / prévu', 'measured / expected gap')}</th><th></th></tr>${rows}</table></div>
+      <div class="row"><button class="btn alt" id="spclr">${T('effacer les coordonnées des capteurs', 'clear the sensor coordinates')}</button></div>` : ''}`; }
+  function bindSpos(l) { const S0 = l.sensors, P = st.proj, k = () => Math.min(S0.n - 1, Math.max(0, (+$('#spk').value || 1) - 1));
+    const put = (i, E, N, src) => { (l.spos = l.spos || {})[i] = [+E.toFixed(2), +N.toFixed(2), src]; st.map.sensK = Math.min(S0.n - 1, i + 1); saveLocal(); lineCard(); drawMap(); drawProfile(); };
+    $('#spk').onchange = () => { st.map.sensK = k(); };
+    $('#spgps').onclick = async () => { const i = k(); try { const gg = await gpsHere(), [E, N] = TIO.L93.fwd(gg.lon, gg.lat); put(i, E, N, `GPS ±${Math.round(gg.acc)} m`); }
+      catch (e) { status(T('GPS indisponible ici (autorisez la localisation, ou ouvrez la page depuis le site plutôt que dans claude.ai).', 'GPS unavailable here (allow location, or open the page from the website rather than inside claude.ai).'), true); } };
+    $('#spmap').onclick = () => { st.map.sensK = k(); st.map.mode = 'sensor'; renderSite(); const m = $('#cmap'); if (m) m.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+    $('#sppaste').onchange = (e) => { const v = e.target.value.trim(); if (!v) return; e.target.value = ''; const i0 = k(); setTimeout(() => { const r = parsePlace(v); if (!r) { status(T('Format non reconnu : collez « 48.72497, 2.20471 », un lien Google Maps, des degrés-minutes-secondes ou des coordonnées Lambert-93.', 'Format not recognised: paste « 48.72497, 2.20471 », a Google Maps link, degrees-minutes-seconds or Lambert-93 coordinates.'), true); return; } put(i0, r[0], r[1], 'Google Maps'); }, 0); };
+    for (const x of $$('[data-spi]')) x.onchange = () => { setTimeout(() => { const r = parsePlace(x.value); if (r) put(+x.dataset.spi, r[0], r[1], l.spos[+x.dataset.spi][2]); }, 0); };
+    for (const x of $$('[data-spdel]')) x.onclick = () => { delete l.spos[+x.dataset.spdel]; saveLocal(); lineCard(); drawMap(); drawProfile(); };
+    if ($('#spclr')) $('#spclr').onclick = () => { l.spos = {}; saveLocal(); lineCard(); drawMap(); drawProfile(); };
+  }
+  // ---------------- export of every sensor, shot and point as geographic points for flexOPT.jl (GeoPoints / GeoPointSet)
+  function geopointsZip() { const P = st.proj, rows = ['set,name,kind,lat,lon,alt_m,E_L93,N_L93,x_along_m,source'], f = (v, d) => (isFinite(v) ? (+v).toFixed(d) : '');
+    const add = (set, name, kind, E, N, z, x, src) => { const [lo, la] = TIO.L93.inv(E, N); rows.push([set, name, kind, f(la, 8), f(lo, 8), f(z, 2), f(E, 2), f(N, 2), f(x, 2), src].map(v => String(v).replace(/,/g, ' ')).join(',')); };
+    for (const l of P.lines) { fixLine(l); const S0 = l.sensors, sp = l.spos || {};
+      for (let i = 0; i < S0.n; i++) { const d = sensD(l, i), [E, N] = sp[i] || lineAt(l, d); add(l.name, `${l.name}_${String(i + 1).padStart(3, '0')}`, S0.kind, E, N, zAt(l, d), d, sp[i] ? sp[i][2] : 'interpolated'); }
+      for (const r of l.log) if (r.x !== null && isFinite(r.x)) { const [E, N] = lineAt(l, r.x); add(l.name + '_shots', (r.file || '').split('/').pop() || 'shot', 'shot', E, N, zAt(l, r.x), r.x, 'log'); } }
+    for (const p of P.points || []) add('points', p.name, 'point', p.e, p.n, demAt(p.e, p.n), NaN, 'map');
+    const csv = rows.join('\n') + '\n', base = slug() + '_geopoints';
+    const jl = `# ${base}.jl — sensors, shots and points of flexOPT Terrain as flexOPT.jl GeoPointSets
+# usage (Julia):  flexopt_root = "/path/to/flexopt.jl"; include("${base}.jl")
+# alt_m is the NGF-IGN69 elevation (LiDAR or typed); GeoPoint takes a height above the ellipsoid:
+# add the local geoid height (~ +45 m in the Paris basin) if absolute heights matter. Empty alt -> 0.0.
+terrainLoadEnv = !@isdefined(GeoPoints)
+terrainLoadEnv && !@isdefined(commonBatchs) && include(joinpath(flexopt_root, "src", "commonBatchs.jl"))
+terrainLoadEnv && !@isdefined(planet1D) && include(joinpath(flexopt_root, "src", "planet1D.jl"))
+terrainLoadEnv && planet1D.configure_input!()
+terrainLoadEnv && include(joinpath(flexopt_root, "src", "GeoPoints.jl"))
+using .GeoPoints
+terrainCSV = joinpath(@__DIR__, "${base}.csv")
+terrainRows = [split(r, ',') for r in eachline(terrainCSV)][2:end]
+terrainSets = Dict{String,Vector{GeoPoint}}()
+for r in terrainRows
+    alt = isempty(r[6]) ? 0.0 : parse(Float64, r[6])
+    push!(get!(terrainSets, String(r[1]), GeoPoint[]), GeoPoint(parse(Float64, r[4]), parse(Float64, r[5]); alt=alt))
+end
+terrainPointSets = [GeoPointSet(k, v) for (k, v) in sort(collect(terrainSets); by=first)]
+println("flexOPT Terrain: ", join(["\$(s.name) (\$(length(s.points)))" for s in terrainPointSets], ", "))
+`;
+    download(base + '.zip', zipStore([[base + '.csv', new TextEncoder().encode(csv)], [base + '.jl', new TextEncoder().encode(jl)]]), 'application/zip'); }
   // ---------------- topography from a phone 3-D scan (iPhone / iPad Pro LiDAR, or photogrammetry): point cloud -> profile along the line
   function scanHTML(l) { const S2 = st.scan;
     return `<p class="hint">${T('Pas de LiDAR IGN sur votre site ? Un iPhone ou iPad « Pro » (capteur LiDAR, portée ~5 m) avec une appli de scan 3D (Polycam, Scaniverse, 3d Scanner App, SiteScape…) mesure la topo : marchez lentement le long de la ligne en scannant le sol, exportez en <b>PLY, LAS ou XYZ</b> (pas LAZ) et chargez le fichier ici. Un téléphone sans LiDAR peut faire de la photogrammétrie (plus lent). La dérive grandit avec la distance : posez 2 ou 3 repères visibles (piquets aux extrémités) pour contrôler.', 'No IGN LiDAR at your site? An iPhone or iPad « Pro » (LiDAR sensor, ~5 m range) with a 3-D scanning app (Polycam, Scaniverse, 3d Scanner App, SiteScape…) measures topography: walk slowly along the line scanning the ground, export as <b>PLY, LAS or XYZ</b> (not LAZ) and load the file here. A phone without LiDAR can do photogrammetry (slower). Drift grows with distance: place 2 or 3 visible markers (stakes at the ends) to check.')}</p>
@@ -344,11 +415,14 @@
     const lon2 = (x) => x / n * 360 - 180, lat2 = (y) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / n))) * 180 / Math.PI;
     const xa = Math.floor(tx(ll[0][0])), xb = Math.floor(tx(ll[1][0])), ya = Math.floor(ty(ll[1][1])), yb = Math.floor(ty(ll[0][1]));
     if ((xb - xa + 1) * (yb - ya + 1) > 80) return;
-    for (let x = xa; x <= xb; x++) for (let y = ya; y <= yb; y++) { const key = `${kind}/${z}/${x}/${y}`; let im = tileCache.get(key);
-      if (!im) { im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => onload(); im.onerror = () => { tileFail++; }; im.src = url(z, x, y); tileCache.set(key, im); if (tileCache.size > 400) tileCache.delete(tileCache.keys().next().value); }
-      if (!im.complete || !im.naturalWidth) continue;
-      const [E0, N0] = TIO.L93.fwd(lon2(x), lat2(y)), [E1, N1] = TIO.L93.fwd(lon2(x + 1), lat2(y + 1));
-      g.drawImage(im, F.X(E0), F.Y(N0), F.X(E1) - F.X(E0) + 0.5, F.Y(N1) - F.Y(N0) + 0.5); } }
+    // a level 2 zooms coarser is drawn first, so that tiles still loading leave no hole; tiles overlap by 1 px, so no seam
+    const level = (zz) => { const m = 2 ** zz, s = m / n, lo2 = (x) => x / m * 360 - 180, la2 = (y) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / m))) * 180 / Math.PI;
+      for (let x = Math.floor(xa * s); x <= Math.floor(xb * s); x++) for (let y = Math.floor(ya * s); y <= Math.floor(yb * s); y++) { const key = `${kind}/${zz}/${x}/${y}`; let im = tileCache.get(key);
+        if (!im) { im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => onload(); im.onerror = () => { tileFail++; }; im.src = url(zz, x, y); tileCache.set(key, im); if (tileCache.size > 400) tileCache.delete(tileCache.keys().next().value); }
+        if (!im.complete || !im.naturalWidth) continue;
+        const [E0, N0] = TIO.L93.fwd(lo2(x), la2(y)), [E1, N1] = TIO.L93.fwd(lo2(x + 1), la2(y + 1)), px0 = Math.floor(F.X(E0)), py0 = Math.floor(F.Y(N0));
+        g.drawImage(im, px0, py0, Math.ceil(F.X(E1)) - px0 + 1, Math.ceil(F.Y(N1)) - py0 + 1); } };
+    if (z > 7) level(z - 2); level(z); }
   function drawMap() {
     const cv = $('#cmap'); if (!cv) return; const d = st.dem, P = st.proj;
     if (!st.map.view) { const l = P.lines[0]; st.map.view = l ? [Math.min(l.e0, l.e1) - 80, Math.max(l.e0, l.e1) + 80, Math.min(l.n0, l.n1) - 80, Math.max(l.n0, l.n1) + 80] : [641250, 641750, 6847250, 6847750]; }
@@ -365,19 +439,31 @@
       g.restore(); }
     F.axes(); F.clip();
     P.lines.forEach((l, i) => { const col = { seis: '#ff5c8a', ert: '#ffd23f', gpr: '#8fd3ff', mag: '#c084fc', other: '#ffffff' }[l.method] || '#fff';
-      g.strokeStyle = col; g.lineWidth = i === st.map.sel ? 4 : 2.5; g.beginPath(); g.moveTo(X(l.e0), Y(l.n0)); g.lineTo(X(l.e1), Y(l.n1)); g.stroke();
+      const A = lineAnchors(l), pts = A ? A.map(a => [a.e, a.n]) : [[l.e0, l.n0], [l.e1, l.n1]];
+      g.strokeStyle = col; g.lineWidth = i === st.map.sel ? 4 : 2.5; g.beginPath(); pts.forEach(([e, n], k) => g[k ? 'lineTo' : 'moveTo'](X(e), Y(n))); g.stroke();
+      if (i === st.map.sel) { fixLine(l); const S0 = l.sensors, sp = l.spos || {}, big = S0.dx / sc > 6; g.font = '11px system-ui';
+        for (let k = 0; k < S0.n; k++) { const m = sp[k], [e, n] = m ? m : lineAt(l, sensD(l, k)); if (!m && !big) continue;
+          g.beginPath(); g.arc(X(e), Y(n), m ? 4.5 : 2.5, 0, 7); g.fillStyle = m ? '#fff' : col; g.fill(); if (m) { g.strokeStyle = '#000'; g.lineWidth = 1.5; g.stroke(); g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 3; g.strokeText(k + 1, X(e) + 6, Y(n) + 4); g.fillText(k + 1, X(e) + 6, Y(n) + 4); } }
+        g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 2; for (const [e, n] of [[l.e0, l.n0], [l.e1, l.n1]]) { g.beginPath(); g.rect(X(e) - 5, Y(n) - 5, 10, 10); g.fill(); g.stroke(); } }
       g.fillStyle = col; g.beginPath(); g.arc(X(l.e0), Y(l.n0), 4, 0, 7); g.fill(); g.font = 'bold 13px system-ui'; g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 3; g.strokeText(l.name, X(l.e0) + 6, Y(l.n0) - 6); g.fillText(l.name, X(l.e0) + 6, Y(l.n0) - 6); });
     (P.points || []).forEach(p => { g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.arc(X(p.e), Y(p.n), 5, 0, 7); g.fill(); g.stroke(); g.fillText(p.name, X(p.e) + 7, Y(p.n)); });
     if (st.map.pending) { g.fillStyle = '#ff5c8a'; g.beginPath(); g.arc(X(st.map.pending[0]), Y(st.map.pending[1]), 5, 0, 7); g.fill(); }
     if (st.map.mark) { g.strokeStyle = '#ff5c8a'; g.lineWidth = 2; g.beginPath(); g.arc(X(st.map.mark[0]), Y(st.map.mark[1]), 9, 0, 7); g.stroke(); }
     g.restore();
-    if (d && !isFinite(demAt((x0 + x1) / 2, (y0 + y1) / 2))) { g.font = '13px system-ui'; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillStyle = 'rgba(0,0,0,0.55)'; const msg = T('Hors de la dalle LiDAR chargée. Fond photo IGN / plan OSM : sur la version du site (claude.ai bloque les images extérieures).', 'Outside the loaded LiDAR tile. IGN photo / OSM background: on the website version (claude.ai blocks outside images).'); g.fillRect(F.L + 8, F.Tp + 8, Math.min(F.W - F.L - F.R - 16, g.measureText(msg).width + 16), 24); g.fillStyle = '#fff'; g.fillText(msg, F.L + 16, F.Tp + 25, F.W - F.L - F.R - 32); }
+    const tilesBlocked = /claude\.ai|claudeusercontent|claude\.site/.test(location.hostname) || window.__noTiles;
+    if (d && base === 'lidar' && !isFinite(demAt((x0 + x1) / 2, (y0 + y1) / 2))) { g.font = '13px system-ui'; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillStyle = 'rgba(0,0,0,0.55)'; const msg = tilesBlocked ? T('Hors de la dalle LiDAR chargée. Fond photo IGN / plan OSM : sur la version du site (claude.ai bloque les images extérieures).', 'Outside the loaded LiDAR tile. IGN photo / OSM background: on the website version (claude.ai blocks outside images).') : T('Hors de la dalle LiDAR chargée : choisissez le fond « photo aérienne IGN » ou « plan OpenStreetMap ».', 'Outside the loaded LiDAR tile: choose the « IGN aerial photo » or « OpenStreetMap » background.'); g.fillRect(F.L + 8, F.Tp + 8, Math.min(F.W - F.L - F.R - 16, g.measureText(msg).width + 16), 24); g.fillStyle = '#fff'; g.fillText(msg, F.L + 16, F.Tp + 25, F.W - F.L - F.R - 32); }
     // scale bar and north arrow
     const sb = [10, 20, 50, 100, 200].find(v => v / sc > 70) || 200; g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 3; const bx = F.L + 12, by = H - F.B - 14; g.strokeRect(bx, by, sb / sc, 5); g.fillRect(bx, by, sb / sc, 5);
     g.font = '12px system-ui'; g.strokeText(sb + ' m', bx, by - 4); g.fillText(sb + ' m', bx, by - 4); g.strokeText('N ↑', W - F.R - 34, F.Tp + 18); g.fillText('N ↑', W - F.R - 34, F.Tp + 18);
     // interactions
     cv.onpointerdown = (e) => { const r = cv.getBoundingClientRect(), E = F.ix(e.clientX - r.left), N = F.iy(e.clientY - r.top);
       if (st.map.mode === 'line') { if (!st.map.pending) { st.map.pending = [E, N]; drawMap(); } else { const [e0, n0] = st.map.pending; P.lines.push({ name: 'L' + (P.lines.length + 1), method: 'seis', e0, n0, e1: E, n1: N, notes: '' }); st.map.sel = P.lines.length - 1; st.map.pending = null; saveLocal(); lineTable(); drawMap(); drawProfile(); lineCard(); } return; }
+      if (st.map.mode === 'sensor') { const l = P.lines[st.map.sel]; if (!l) return; fixLine(l); const k = Math.min(l.sensors.n - 1, Math.max(0, st.map.sensK || 0)); (l.spos = l.spos || {})[k] = [+E.toFixed(2), +N.toFixed(2), 'carte'];
+        st.map.sensK = Math.min(l.sensors.n - 1, k + 1); saveLocal(); drawMap(); drawProfile(); lineCard(); return; }
+      if (st.map.mode === 'pan' && !(st.map._ptrs && st.map._ptrs.size)) { const l = P.lines[st.map.sel]; if (l) { const r2 = (e, n) => Math.hypot(X(e) - (e2x), Y(n) - (e2y)), e2x = e.clientX - r.left, e2y = e.clientY - r.top;
+          let best = null, bd = 16; const test = (t, e, n) => { const dd = r2(e, n); if (dd < bd) { bd = dd; best = t; } };
+          test({ k: 'e0' }, l.e0, l.n0); test({ k: 'e1' }, l.e1, l.n1); for (const [k, v] of Object.entries(l.spos || {})) test({ k: 's', i: +k }, v[0], v[1]);
+          if (best) { st.map._edit = best; cv.setPointerCapture(e.pointerId); return; } } }
       if (st.map.mode === 'point') { let nm = 'P' + ((P.points || []).length + 1); try { nm = prompt(T('Nom du point', 'Point name'), nm) || nm; } catch (e) {} if (nm) { (P.points = P.points || []).push({ name: nm, e: E, n: N }); saveLocal(); drawMap(); } return; }
       const ps = st.map._ptrs = st.map._ptrs || new Map(); ps.set(e.pointerId, [e.clientX, e.clientY]); cv.setPointerCapture(e.pointerId);
       if (ps.size === 2) { const [a, b] = [...ps.values()]; st.map._pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), v: st.map.view.slice(), mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2 }; st.map._drag = null; }
@@ -389,13 +475,14 @@
       const ps = st.map._ptrs; if (ps && ps.has(e.pointerId)) ps.set(e.pointerId, [e.clientX, e.clientY]);
       const pin = st.map._pinch; if (pin && ps && ps.size === 2) { const [a, b] = [...ps.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), f = pin.d / Math.max(10, d), v = pin.v;
         const E0 = v[0] + (pin.mx - r.left - F.L) * sc, N0 = v[3] - (pin.my - r.top - F.Tp) * sc; st.map.view = [E0 + (v[0] - E0) * f, E0 + (v[1] - E0) * f, N0 + (v[2] - N0) * f, N0 + (v[3] - N0) * f]; st.map._moving = true; drawMap(); return; }
+      const ed = st.map._edit; if (ed) { const l = P.lines[st.map.sel]; if (ed.k === 's') l.spos[ed.i] = [+E.toFixed(2), +N.toFixed(2), 'carte']; else { l[ed.k] = E; l['n' + ed.k.slice(1)] = N; } st.map._moving = true; drawMap(); return; }
       const drag = st.map._drag; if (drag) { const dx = (e.clientX - drag.x) * sc, dy = (e.clientY - drag.y) * sc; st.map.view = [drag.v[0] - dx, drag.v[1] - dx, drag.v[2] + dy, drag.v[3] + dy]; st.map._moving = true; drawMap(); } };
-    cv.onpointerup = cv.onpointercancel = (e) => { const ps = st.map._ptrs; if (ps) ps.delete(e.pointerId); if (!ps || ps.size < 2) st.map._pinch = null; if (!ps || !ps.size) { st.map._drag = null; if (st.map._moving) { st.map._moving = false; drawMap(); } } };
+    cv.onpointerup = cv.onpointercancel = (e) => { if (st.map._edit) { st.map._edit = null; st.map._moving = false; saveLocal(); drawMap(); lineTable(); lineCard(); drawProfile(); return; } const ps = st.map._ptrs; if (ps) ps.delete(e.pointerId); if (!ps || ps.size < 2) st.map._pinch = null; if (!ps || !ps.size) { st.map._drag = null; if (st.map._moving) { st.map._moving = false; drawMap(); } } };
     cv.onwheel = (e) => { e.preventDefault(); const r = cv.getBoundingClientRect(), E = F.ix(e.clientX - r.left), N = F.iy(e.clientY - r.top), f = e.deltaY > 0 ? 1.25 : 0.8, v = st.map.view;
       st.map.view = [E + (v[0] - E) * f, E + (v[1] - E) * f, N + (v[2] - N) * f, N + (v[3] - N) * f]; drawMap(); };
   }
   function drawProfile() { const cv = $('#cprof'), l = st.proj.lines[st.map.sel]; if (!cv) return; if (!l || !st.dem) { cv.style.height = '40px'; return; } fixLine(l);
-    const { L } = lineGeom(l), n = Math.max(2, Math.round(L / 0.5)), xs = [], zs = []; for (let i = 0; i <= n; i++) { const t = i / n; xs.push(t * L); zs.push(demAt(l.e0 + t * (l.e1 - l.e0), l.n0 + t * (l.n1 - l.n0))); }
+    const L = lineLen(l), n = Math.max(2, Math.round(L / 0.5)), xs = [], zs = []; for (let i = 0; i <= n; i++) { const d = i / n * L; xs.push(d); zs.push(demAt(...lineAt(l, d))); }
     const ok = zs.filter(isFinite); if (!ok.length) return; const z0 = Math.min(...ok), z1 = Math.max(...ok), pad = Math.max(1, (z1 - z0) * 0.2);
     const F = frame(cv, { x: [0, L], y: [z0 - pad, z1 + pad], aspect: 0.22, xl: T('distance le long de la ligne ' + l.name + ' (m)', 'distance along line ' + l.name + ' (m)'), yl: 'z (m)' }); F.axes(); F.clip();
     F.g.strokeStyle = '#ff5c8a'; F.g.lineWidth = 2; F.g.beginPath(); xs.forEach((x, i) => { if (isFinite(zs[i])) F.g[i ? 'lineTo' : 'moveTo'](F.X(x), F.Y(zs[i])); }); F.g.stroke();
