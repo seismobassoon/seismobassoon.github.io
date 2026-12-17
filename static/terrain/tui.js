@@ -109,13 +109,25 @@
   function applyVSPicks() { const vs = st.seis.vsPicks; if (!vs) return;
     st.seis.shots.forEach((s, k) => { const m = vs.find(v => Math.abs(v.sx - s.sx) < 0.01); if (!m) return; const p = getPicks(k);
       s.recX.forEach((x, i) => { const j = m.rx.findIndex(r => Math.abs(r - x) < 0.01); if (j >= 0 && m.t[j] > 0) p[i] = m.t[j] / 1000; }); }); }
+  // public link (Dropbox, shared_for_website) to the zip of the 2026 raw data; the page can also take ?data=<link>
+  const DATA_ZIP = 'https://www.dropbox.com/scl/fi/blutcsxcozi1h16asyuwy/stage_terrain_2026_donnees.zip?rlkey=oeftnpnandk2541pjr1rd3sqs&dl=1';
   async function loadDemo() {
     status(T('Téléchargement des données du stage 2026…', 'Downloading the 2026 field-camp data…'));
-    try { const list = await (await fetch('data/stage2026_manifest.json')).json(), files = [];
-      for (const p of list) { const r = await fetch('data/stage2026/' + p); if (!r.ok) throw new Error(p); const b = await r.blob(); files.push(Object.assign(new File([b], p.split('/').pop()), { _rel: 'stage2026/' + p })); }
+    try { let files = [];
+      const man = new URLSearchParams(location.search).get('data') ? null : await fetch('data/stage2026_manifest.json').then(r => (r.ok ? r.json() : null)).catch(() => null);
+      if (man) for (const p of man) { const r = await fetch('data/stage2026/' + p); if (!r.ok) throw new Error(p); const b = await r.blob(); files.push(Object.assign(new File([b], p.split('/').pop()), { _rel: 'stage2026/' + p })); }
+      else { // on the website: one zip kept in Dropbox (shared_for_website), read here without unpacking anything on disk
+        const url = new URLSearchParams(location.search).get('data') || DATA_ZIP; if (!url) throw new Error(T('pas de lien vers les données', 'no link to the data'));
+        const direct = url.replace('://www.dropbox.com/', '://dl.dropboxusercontent.com/').replace(/[?&]dl=[01]/, '').replace(/[?&]st=[^&]*/, '');
+        const r = await fetch(direct); if (!r.ok) throw new Error('HTTP ' + r.status);
+        status(T('Lecture de l\'archive…', 'Reading the archive…'));
+        for (const [name, data] of await readZip(await r.arrayBuffer())) files.push(Object.assign(new File([data], name.split('/').pop()), { _rel: 'stage2026/' + name.replace(/^[^/]*donnees_acquises_crues\//, '') })); }
       for (const f of files) Object.defineProperty(f, 'webkitRelativePath', { value: f._rel });
       await addFiles(files);
-    } catch (e) { status(T('Données d\'exemple introuvables ici : déposez vos fichiers.', 'Example data not available here: drop your files.') + ' (' + e.message + ')', true); }
+    } catch (e) { status(T('Données d\'exemple introuvables ici : déposez vos fichiers.', 'Example data not available here: drop your files.') + ' (' + e.message + ')', true);
+      // if the browser could not read the archive directly, it can still be downloaded and dropped on the page
+      const sEl = $('#status'), url = new URLSearchParams(location.search).get('data') || DATA_ZIP;
+      if (sEl && url) sEl.innerHTML = `${T('Lecture directe impossible ici. Téléchargez', 'Direct reading not possible here. Download')} <a href="${esc(url.replace(/dl=0/, 'dl=1'))}" target="_blank" rel="noopener">stage_terrain_2026_donnees.zip</a> ${T('puis déposez le fichier sur cette page (sans le décompresser).', 'then drop the file on this page (no need to unzip it).')}`; }
   }
   const note = (m) => { status(m); };
   function status(msg, bad = false) { const s = $('#status'); if (s) { s.textContent = msg; s.className = 'status ' + (bad ? 'warn' : 'ok'); } }
@@ -183,6 +195,61 @@
   const today = () => { const d = new Date(), z = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
   const nextName = (s) => { const m = String(s || '').match(/^(.*?)(\d+)(\D*)$/); return m ? m[1] + String(+m[2] + 1).padStart(m[2].length, '0') + m[3] : ''; };
   // phone GPS (works on the site, refused inside the claude.ai viewer)
+  // ---------------- position picker « like a ride-hailing pick-up point »: the pin stays in the middle, the student moves the map under it.
+  // GPS fixes are averaged for a few seconds (weighted by 1/accuracy²) and the circle shows their accuracy. Resolves [E, N, label] or null.
+  function pickPosition({ title = '', init = null, gps = true, line = null } = {}) { return new Promise((resolve) => {
+    const ov = document.createElement('div'); ov.className = 'pick';
+    ov.innerHTML = `<div class="pickbox"><div class="pickhd"><b>${esc(title)}</b><button class="chip" data-x="no">✕</button></div>
+      <div class="pickmap"><canvas></canvas><svg class="pin" width="30" height="42" viewBox="0 0 30 42"><path d="M15 41 C15 41 2 24 2 15 A13 13 0 1 1 28 15 C28 24 15 41 15 41Z" fill="#c2412d" stroke="#fff" stroke-width="2"/><circle cx="15" cy="15" r="5" fill="#fff"/></svg></div>
+      <div class="pickinfo" id="pkinfo"></div>
+      <div class="row" style="gap:6px;flex-wrap:wrap"><select id="pkbase"><option value="ortho">${T('photo aérienne IGN', 'IGN aerial photo')}</option><option value="lidar">LiDAR</option><option value="osm">OpenStreetMap</option></select>
+        <button class="btn alt" data-x="zin">+</button><button class="btn alt" data-x="zout">−</button>${gps ? `<button class="btn alt" data-x="gps">${T('recentrer sur le GPS', 'back to GPS')}</button>` : ''}</div>
+      <p class="hint">${T('Faites glisser la carte pour mettre la pointe de l\'épingle exactement sur le capteur (piquet, géophone, électrode…), puis validez. Le cercle montre la précision du GPS.', 'Drag the map to put the tip of the pin exactly on the sensor (stake, geophone, electrode…), then confirm. The circle shows the GPS accuracy.')}</p>
+      <div class="row" style="justify-content:flex-end;gap:8px"><button class="btn alt" data-x="no">${T('annuler', 'cancel')}</button><button class="btn" data-x="ok">${T('valider cette position', 'use this position')}</button></div></div>`;
+    document.body.appendChild(ov); const cv = $('canvas', ov), info = $('#pkinfo', ov), base0 = st.map.base === 'osm' ? 'osm' : (/claude\.ai|claudeusercontent|claude\.site/.test(location.hostname) || window.__noTiles || st.map.base === 'lidar') ? 'lidar' : 'ortho';
+    $('#pkbase', ov).value = base0; let base = base0;
+    const lv = line ? lineAnchors(line) : null;
+    let cE = init ? init[0] : null, cN = init ? init[1] : null, mpp = 0.15, moved = false, fixes = [], gE = null, gN = null, gAcc = null, watch = null, tq = 0;
+    if (cE === null && st.map.view) { cE = (st.map.view[0] + st.map.view[1]) / 2; cN = (st.map.view[2] + st.map.view[3]) / 2; }
+    const draw = () => { const W = cv.clientWidth || 340, H = cv.clientHeight || 340, dpr = window.devicePixelRatio || 1; if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+      const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = '#d9d2c5'; g.fillRect(0, 0, W, H);
+      const X = (E) => W / 2 + (E - cE) / mpp, Y = (N) => H / 2 - (N - cN) / mpp, view = [cE - W / 2 * mpp, cE + W / 2 * mpp, cN - H / 2 * mpp, cN + H / 2 * mpp];
+      const F = { g, X, Y, W, L: 0, R: 0 }; g.save();
+      if (base !== 'lidar') drawTiles(F, base, () => { clearTimeout(tq); tq = setTimeout(draw, 100); }, view);
+      const d = st.dem; if (base === 'lidar' && d && d.shade) { g.imageSmoothingEnabled = true; g.drawImage(d.shade, X(d.x0 - d.dx / 2), Y(d.y0 + d.dx / 2), d.nx * d.dx / mpp, d.ny * d.dx / mpp); }
+      if (line) { const pts = lv ? lv.map(a => [a.e, a.n]) : [[line.e0, line.n0], [line.e1, line.n1]]; g.strokeStyle = '#ff5c8a'; g.lineWidth = 3; g.beginPath(); pts.forEach(([e, n], k) => g[k ? 'lineTo' : 'moveTo'](X(e), Y(n))); g.stroke();
+        const S0 = line.sensors, sp = line.spos || {}; for (let k = 0; k < S0.n; k++) { const [e, n] = sp[k] || lineAt(line, sensD(line, k)); g.beginPath(); g.arc(X(e), Y(n), sp[k] ? 4 : 2.5, 0, 7); g.fillStyle = sp[k] ? '#fff' : '#ff5c8a'; g.fill(); } }
+      if (gE !== null) { g.beginPath(); g.arc(X(gE), Y(gN), Math.max(3, gAcc / mpp), 0, 7); g.fillStyle = 'rgba(40,120,255,0.15)'; g.fill(); g.strokeStyle = 'rgba(40,120,255,0.8)'; g.lineWidth = 1.5; g.stroke();
+        g.beginPath(); g.arc(X(gE), Y(gN), 5, 0, 7); g.fillStyle = '#2878ff'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); }
+      // scale bar
+      const nice = [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500].find(v => v / mpp > 60) || 500; g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 3; g.font = '12px system-ui'; g.strokeRect(10, H - 16, nice / mpp, 5); g.fillRect(10, H - 16, nice / mpp, 5); g.strokeText(nice + ' m', 10, H - 22); g.fillText(nice + ' m', 10, H - 22);
+      g.restore(); text(); };
+    const text = () => { const [lo, la] = TIO.L93.inv(cE, cN); let t = `<b>${la.toFixed(6)}, ${lo.toFixed(6)}</b> · E ${cE.toFixed(1)} N ${cN.toFixed(1)} (Lambert-93)`;
+      const z = demAt(cE, cN); if (isFinite(z)) t += ` · z ${z.toFixed(1)} m`;
+      if (gE !== null) t += `<br>GPS : ${fixes.length} ${T('mesure(s)', 'fix(es)')}, ± ${gAcc.toFixed(1)} m · ${T('épingle à', 'pin at')} ${Math.hypot(cE - gE, cN - gN).toFixed(1)} m ${T('du GPS', 'from GPS')}`;
+      else if (gps) t += `<br>${watch === -1 ? T('GPS indisponible ici : placez l\'épingle à la main.', 'GPS unavailable here: place the pin by hand.') : T('recherche du GPS…', 'looking for GPS…')}`;
+      if (line) { const L = Math.hypot(line.e1 - line.e0, line.n1 - line.n0) || 1, ux = (line.e1 - line.e0) / L, uy = (line.n1 - line.n0) / L, a = (cE - line.e0) * ux + (cN - line.n0) * uy, c = -(cE - line.e0) * uy + (cN - line.n0) * ux;
+        t += `<br>${T('ligne', 'line')} ${esc(line.name)} : ${a.toFixed(1)} m ${T('depuis le début', 'from the start')}, ${Math.abs(c).toFixed(1)} m ${c > 0 ? T('à gauche', 'to the left') : T('à droite', 'to the right')}`; }
+      info.innerHTML = t; };
+    // GPS: average the fixes of the first seconds, weighted by 1 / accuracy²
+    if (gps && navigator.geolocation) { try { watch = navigator.geolocation.watchPosition((p) => { const [E, N] = TIO.L93.fwd(p.coords.longitude, p.coords.latitude); fixes.push([E, N, Math.max(1, p.coords.accuracy)]); if (fixes.length > 30) fixes.shift();
+        let sw = 0, se = 0, sn = 0; for (const [e, n, a] of fixes) { const w = 1 / (a * a); sw += w; se += w * e; sn += w * n; } gE = se / sw; gN = sn / sw; gAcc = Math.min(...fixes.map(f => f[2])) / Math.sqrt(Math.min(fixes.length, 5));
+        if (!moved) { cE = gE; cN = gN; } draw(); }, () => { watch = -1; text(); }, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 }); } catch (e) { watch = -1; } }
+    else if (gps) watch = -1;
+    if (cE === null) { cE = 641500; cN = 6847500; }
+    const close = (v) => { if (watch !== null && watch !== -1) navigator.geolocation.clearWatch(watch); ov.remove(); resolve(v); };
+    ov.addEventListener('click', (e) => { const b = e.target.closest('[data-x]'); if (!b) { if (e.target === ov) close(null); return; } const x = b.dataset.x;
+      if (x === 'no') close(null); else if (x === 'ok') close([cE, cN, gE !== null ? `GPS ±${gAcc.toFixed(1)} m${moved ? ' ' + T('corrigé', 'corrected') : ''}` : T('carte', 'map')]);
+      else if (x === 'zin') { mpp /= 1.6; draw(); } else if (x === 'zout') { mpp *= 1.6; draw(); } else if (x === 'gps' && gE !== null) { cE = gE; cN = gN; moved = false; draw(); } });
+    $('#pkbase', ov).onchange = (e) => { base = e.target.value; draw(); };
+    const ptr = new Map(); let last = null;
+    cv.onpointerdown = (e) => { cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]); last = null; };
+    cv.onpointermove = (e) => { if (!ptr.has(e.pointerId)) return; const old = ptr.get(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]);
+      if (ptr.size === 1) { cE -= (e.clientX - old[0]) * mpp; cN += (e.clientY - old[1]) * mpp; moved = true; draw(); }
+      else if (ptr.size === 2) { const [a, b] = [...ptr.values()], dd = Math.hypot(a[0] - b[0], a[1] - b[1]); if (last) { mpp *= last / dd; mpp = Math.min(20, Math.max(0.02, mpp)); draw(); } last = dd; } };
+    cv.onpointerup = cv.onpointercancel = (e) => { ptr.delete(e.pointerId); last = null; };
+    cv.onwheel = (e) => { e.preventDefault(); mpp *= e.deltaY > 0 ? 1.2 : 1 / 1.2; mpp = Math.min(20, Math.max(0.02, mpp)); draw(); };
+    requestAnimationFrame(draw); }); }
   function gpsHere() { return new Promise((res, rej) => { if (!navigator.geolocation) return rej(new Error('no GPS'));
     navigator.geolocation.getCurrentPosition(p => res({ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, alt: p.coords.altitude }), e => rej(e), { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }); }); }
   const lineGeom = (l) => { const L = Math.hypot(l.e1 - l.e0, l.n1 - l.n0), az = (Math.atan2(l.e1 - l.e0, l.n1 - l.n0) * 180 / Math.PI + 360) % 360; return { L, az }; };
@@ -227,7 +294,7 @@
       <div class="card"><h4>${T('Profil topographique de la ligne choisie', 'Topographic profile of the selected line')} ${pngBtn('cprof', 'profil_topo')}</h4><canvas id="cprof"></canvas></div>`;
     $('#pname').onchange = (e) => { P.name = e.target.value; saveLocal(); };
     $('#gpOut').onclick = geopointsZip;
-    for (const b of $$('[data-mm]')) b.onclick = () => { st.map.mode = b.dataset.mm; st.map.pending = null; renderSite(); };
+    for (const b of $$('[data-mm]')) b.onclick = () => { st.map.mode = b.dataset.mm; st.map.pending = null; for (const o of $$('[data-mm]')) o.setAttribute('aria-pressed', o === b); drawMap(); };
     const zoom = (f) => { const v = st.map.view, cx = (v[0] + v[1]) / 2, cy = (v[2] + v[3]) / 2; st.map.view = [cx + (v[0] - cx) * f, cx + (v[1] - cx) * f, cy + (v[2] - cy) * f, cy + (v[3] - cy) * f]; drawMap(); };
     $('#mbase').onchange = (e) => { st.map.base = e.target.value; drawMap(); };
     $('#zin').onclick = () => zoom(0.6); $('#zout').onclick = () => zoom(1 / 0.6);
@@ -240,7 +307,7 @@
       if (!r && /goo\.gl|maps\.app/i.test(v)) { status(T('Lien court Google (maps.app.goo.gl) : il ne contient pas les coordonnées et la page ne peut pas l\'ouvrir. Dans Google Maps, appui long sur le lieu → les coordonnées « 48.72…, 2.20… » s\'affichent en haut : copiez-les et collez-les ici. Sur ordinateur : clic droit sur le lieu → cliquer la première ligne (coordonnées), ou copier l\'adresse longue de la barre du navigateur.', 'Google short link (maps.app.goo.gl): it holds no coordinates and the page cannot open it. In Google Maps, long-press the place → the coordinates « 48.72…, 2.20… » show at the top: copy and paste them here. On a computer: right-click the place → click the first line (coordinates), or copy the long address from the browser bar.'), true); return; }
       if (!r) { status(T('Format non reconnu : collez « 48.72497, 2.20471 », un lien Google Maps, des degrés-minutes-secondes ou des coordonnées Lambert-93.', 'Format not recognised: paste « 48.72497, 2.20471 », a Google Maps link, degrees-minutes-seconds or Lambert-93 coordinates.'), true); return; }
       const [E, N] = r, [lo, la] = TIO.L93.inv(E, N); st.map.view = [E - 150, E + 150, N - 150, N + 150]; st.map.mark = [E, N]; drawMap(); status(`${la.toFixed(6)}, ${lo.toFixed(6)} · E ${E.toFixed(1)} N ${N.toFixed(1)}${isFinite(demAt(E, N)) ? '' : ' · ' + T('hors de la dalle LiDAR', 'outside the LiDAR tile')}`); };
-    $('#gpsP').onclick = async () => { try { const g = await gpsHere(), [E, N] = TIO.L93.fwd(g.lon, g.lat); (P.points = P.points || []).push({ name: 'GPS' + ((P.points || []).length + 1), e: E, n: N, acc: g.acc, time: nowHMS() }); st.map.view = [E - 100, E + 100, N - 100, N + 100]; saveLocal(); drawMap(); status(`± ${Math.round(g.acc)} m`); } catch (e) { status(T('GPS indisponible ici (autorisez la localisation, ou ouvrez la page depuis le site plutôt que dans claude.ai).', 'GPS unavailable here (allow location, or open the page from the website rather than inside claude.ai).'), true); } };
+    $('#gpsP').onclick = async () => { const r = await pickPosition({ title: T('Nouveau point', 'New point'), line: P.lines[st.map.sel] || null }); if (!r) return; const [E, N] = r; (P.points = P.points || []).push({ name: 'GPS' + ((P.points || []).length + 1), e: E, n: N, src: r[2], time: nowHMS() }); st.map.view = [E - 100, E + 100, N - 100, N + 100]; saveLocal(); drawMap(); };
     $('#nbOut').onclick = () => download(`${slug()}_carnet_${today()}.json`, JSON.stringify(notebookJSON(), null, 1), 'application/json');
     $('#nbCopy').onclick = async () => { try { await navigator.clipboard.writeText(JSON.stringify(notebookJSON())); status(T('Carnet copié : collez-le dans un mail ou un message à vous-même.', 'Log copied: paste it in an e-mail or message to yourself.')); } catch (e) { status(T('Copie refusée par le navigateur : utilisez l\'export .json.', 'Copy refused by the browser: use the .json export.'), true); } };
     $('#nbIn').onclick = () => { try { mergeNotebook(JSON.parse($('#nbTxt').value)); renderSite(); } catch (e) { status(e.message, true); } };
@@ -279,8 +346,7 @@
     for (const x of $$('[data-lgdel]', el)) x.onclick = () => { l.log.splice(+x.dataset.lgdel, 1); saveLocal(); lineCard(); };
     $('#lgstep').onchange = (e) => { l.shotStep = +e.target.value; saveLocal(); };
     $('#lgadd').onclick = () => { const prev = l.log.at(-1), step = l.shotStep ?? S0.dx; l.log.push({ time: nowHMS(), date: today(), file: prev ? nextName(prev.file) : '1.dat', x: prev && isFinite(prev.x) ? +(prev.x + step).toFixed(2) : (l.method === 'seis' ? +(S0.x0 - step / 2).toFixed(2) : null), note: '' }); saveLocal(); lineCard(); const ins = $$('[data-k="note"]', el); if (ins.length) ins.at(-1).focus(); };
-    const setEnd = async (k) => { try { const gg = await gpsHere(), [E, N] = TIO.L93.fwd(gg.lon, gg.lat); l['e' + k] = E; l['n' + k] = N; saveLocal(); lineTable(); lineCard(); drawMap(); drawProfile(); status(`± ${Math.round(gg.acc)} m`); }
-      catch (e) { status(T('GPS indisponible ici (autorisez la localisation, ou ouvrez la page depuis le site plutôt que dans claude.ai).', 'GPS unavailable here (allow location, or open the page from the website rather than inside claude.ai).'), true); } };
+    const setEnd = async (k) => { const r = await pickPosition({ title: `${T('Ligne', 'Line')} ${l.name} : ${k ? T('fin', 'end') : T('début', 'start')}`, init: [l['e' + k], l['n' + k]], line: l }); if (!r) return; l['e' + k] = r[0]; l['n' + k] = r[1]; saveLocal(); lineTable(); lineCard(); drawMap(); drawProfile(); };
     $('#gps0').onclick = () => setEnd(0); $('#gps1').onclick = () => setEnd(1);
     bindSpos(l);
   }
@@ -299,9 +365,8 @@
   function bindSpos(l) { const S0 = l.sensors, P = st.proj, k = () => Math.min(S0.n - 1, Math.max(0, (+$('#spk').value || 1) - 1));
     const put = (i, E, N, src) => { (l.spos = l.spos || {})[i] = [+E.toFixed(2), +N.toFixed(2), src]; st.map.sensK = Math.min(S0.n - 1, i + 1); saveLocal(); lineCard(); drawMap(); drawProfile(); };
     $('#spk').onchange = () => { st.map.sensK = k(); };
-    $('#spgps').onclick = async () => { const i = k(); try { const gg = await gpsHere(), [E, N] = TIO.L93.fwd(gg.lon, gg.lat); put(i, E, N, `GPS ±${Math.round(gg.acc)} m`); }
-      catch (e) { status(T('GPS indisponible ici (autorisez la localisation, ou ouvrez la page depuis le site plutôt que dans claude.ai).', 'GPS unavailable here (allow location, or open the page from the website rather than inside claude.ai).'), true); } };
-    $('#spmap').onclick = () => { st.map.sensK = k(); st.map.mode = 'sensor'; renderSite(); const m = $('#cmap'); if (m) m.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+    $('#spgps').onclick = async () => { const i = k(); const r = await pickPosition({ title: `${l.name} · ${T('capteur', 'sensor')} ${i + 1} (x = ${sensD(l, i).toFixed(2)} m)`, init: (l.spos || {})[i] || lineAt(l, sensD(l, i)), line: l }); if (r) put(i, r[0], r[1], r[2]); };
+    $('#spmap').onclick = async () => { const i = k(); const r = await pickPosition({ title: `${l.name} · ${T('capteur', 'sensor')} ${i + 1} (x = ${sensD(l, i).toFixed(2)} m)`, init: (l.spos || {})[i] || lineAt(l, sensD(l, i)), line: l, gps: false }); if (r) put(i, r[0], r[1], r[2]); };
     $('#sppaste').onchange = (e) => { const v = e.target.value.trim(); if (!v) return; e.target.value = ''; const i0 = k(); setTimeout(() => { const r = parsePlace(v); if (!r) { status(T('Format non reconnu : collez « 48.72497, 2.20471 », un lien Google Maps, des degrés-minutes-secondes ou des coordonnées Lambert-93.', 'Format not recognised: paste « 48.72497, 2.20471 », a Google Maps link, degrees-minutes-seconds or Lambert-93 coordinates.'), true); return; } put(i0, r[0], r[1], 'Google Maps'); }, 0); };
     for (const x of $$('[data-spi]')) x.onchange = () => { setTimeout(() => { const r = parsePlace(x.value); if (r) put(+x.dataset.spi, r[0], r[1], l.spos[+x.dataset.spi][2]); }, 0); };
     for (const x of $$('[data-spdel]')) x.onclick = () => { delete l.spos[+x.dataset.spdel]; saveLocal(); lineCard(); drawMap(); drawProfile(); };
@@ -408,7 +473,7 @@ println("flexOPT Terrain: ", join(["\$(s.name) (\$(length(s.points)))" for s in 
   const TILES = { ortho: (z, x, y) => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}&FORMAT=image/jpeg`,
     osm: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png` };
   const tileCache = new Map(); let tileFail = 0;
-  function drawTiles(F, kind, onload) { const url = TILES[kind]; if (!url || /claude\.ai|claudeusercontent|claude\.site/.test(location.hostname) || window.__noTiles) return; const v = st.map.view, g = F.g;
+  function drawTiles(F, kind, onload, view) { const url = TILES[kind]; if (!url || /claude\.ai|claudeusercontent|claude\.site/.test(location.hostname) || window.__noTiles) return; const v = view || st.map.view, g = F.g;
     const ll = [[v[0], v[2]], [v[1], v[3]]].map(([E, N]) => TIO.L93.inv(E, N)), lat = (ll[0][1] + ll[1][1]) / 2, mpp = (v[1] - v[0]) / (F.W - F.L - F.R);
     const z = Math.max(5, Math.min(19, Math.round(Math.log2(156543.03 * Math.cos(lat * Math.PI / 180) / mpp)))), n = 2 ** z;
     const tx = (lon) => (lon + 180) / 360 * n, ty = (la) => (1 - Math.log(Math.tan(la * Math.PI / 180) + 1 / Math.cos(la * Math.PI / 180)) / Math.PI) / 2 * n;
@@ -431,12 +496,15 @@ println("flexOPT Terrain: ", join(["\$(s.name) (\$(length(s.points)))" for s in 
     const F = frame(cv, { x: [x0, x1], y: [y0, y1], h: H, L: 72, xl: 'E (m, Lambert-93)', yl: 'N (m)' }), { g, X, Y } = F;
     const base = st.map.base || 'lidar'; F.clip(); let tq = 0;
     drawTiles(F, base === 'osm' ? 'osm' : 'ortho', () => { clearTimeout(tq); tq = setTimeout(() => { if ($('#cmap') === cv) drawMap(); }, 120); }); g.restore();
-    if (d && base === 'lidar') { // hillshade + elevation tint, sampled per screen pixel block
-      const step = st.map._moving ? 6 : 2; F.clip();
-      for (let py = F.Tp; py < H - F.B; py += step) for (let px = F.L; px < W - F.R; px += step) { const E = F.ix(px), N = F.iy(py), z = demAt(E, N); if (!isFinite(z)) continue;
-        const zx = demAt(E + 2, N) - demAt(E - 2, N), zy = demAt(E, N + 2) - demAt(E, N - 2), nrm = Math.hypot(zx, zy, 8), sh = Math.max(0, (-zx * -0.5 + -zy * 0.5 + 8 * 0.7) / nrm / Math.hypot(0.5, 0.5, 0.7));
-        const [r, gg, b] = cmap('viridis', (z - 104) / 52); const k = 0.45 + 0.55 * sh; g.fillStyle = `rgb(${r * k | 0},${gg * k | 0},${b * k | 0})`; g.fillRect(px, py, step, step); }
-      g.restore(); }
+    if (d && base === 'lidar') { // hillshade + elevation tint, computed once per DEM into an image, then only scaled (fast pan / zoom)
+      if (!d.shade) { const c = document.createElement('canvas'); c.width = d.nx; c.height = d.ny; const cg = c.getContext('2d'), im = cg.createImageData(d.nx, d.ny), Z = d.z, nx = d.nx, ny = d.ny;
+        let lo = Infinity, hi = -Infinity; for (const v of Z) if (v > 0) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+        for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = i + j * nx, z = Z[k], q = 4 * k; if (!(z > 0)) { im.data[q + 3] = 0; continue; }
+          const zx = (Z[Math.min(i + 1, nx - 1) + j * nx] - Z[Math.max(i - 1, 0) + j * nx]), zy = (Z[i + Math.max(j - 1, 0) * nx] - Z[i + Math.min(j + 1, ny - 1) * nx]), nrm = Math.hypot(zx, zy, 2 * d.dx * 2);
+          const sh = Math.max(0, (zx * 0.5 - zy * 0.5 + 2 * d.dx * 2 * 0.7) / nrm / Math.hypot(0.5, 0.5, 0.7)), [r, gg, b] = cmap('viridis', (z - lo) / ((hi - lo) || 1)), kk = 0.45 + 0.55 * sh;
+          im.data[q] = r * kk; im.data[q + 1] = gg * kk; im.data[q + 2] = b * kk; im.data[q + 3] = 255; }
+        cg.putImageData(im, 0, 0); d.shade = c; }
+      F.clip(); g.imageSmoothingEnabled = true; g.drawImage(d.shade, X(d.x0 - d.dx / 2), Y(d.y0 + d.dx / 2), d.nx * d.dx / sc, d.ny * d.dx / sc); g.restore(); }
     F.axes(); F.clip();
     P.lines.forEach((l, i) => { const col = { seis: '#ff5c8a', ert: '#ffd23f', gpr: '#8fd3ff', mag: '#c084fc', other: '#ffffff' }[l.method] || '#fff';
       const A = lineAnchors(l), pts = A ? A.map(a => [a.e, a.n]) : [[l.e0, l.n0], [l.e1, l.n1]];
@@ -532,6 +600,9 @@ println("flexOPT Terrain: ", join(["\$(s.name) (\$(length(s.points)))" for s in 
         <button class="btn alt" id="pclear">${T('effacer l\'a priori', 'clear the prior')}</button></details>
       <label class="row hint"><input type="checkbox" id="rays" ${Tm.rays ? 'checked' : ''}> ${T('afficher les rais', 'show rays')}</label>
       <label class="row hint"><input type="checkbox" id="utopo" ${Tm.useTopo ? 'checked' : ''} ${topoFn(seisLine()) ? '' : 'disabled'}> ${T('topographie de la ligne', 'line topography')} ${topoFn(seisLine()) ? '' : T('(choisissez une ligne avec topo)', '(choose a line with topography)')}</label>
+      <h3>${T('Essayer un modèle à la main', 'Try a model by hand')}</h3>
+      <p class="hint">${T('Dessinez le modèle que vous imaginez (pinceau ci-dessus, « confiance » sans effet ici), puis calculez les temps qu\'il prédit : ils s\'affichent en pointillés sur les tirs et les hodochrones, avec l\'écart RMS aux pointés. Corrigez le dessin jusqu\'à ce que ça colle — sans inversion.', 'Draw the model you have in mind (brush above, « confidence » has no effect here), then compute the times it predicts: they appear dashed on the shots and the travel-time curves, with the RMS misfit to the picks. Fix the drawing until it fits — no inversion.')}</p>
+      <div class="row"><button class="btn alt" id="tsim">${T('simuler les temps de ce modèle', 'simulate the times of this model')}</button><label class="row hint"><input type="checkbox" id="tlive" ${Tm.live ? 'checked' : ''}> ${T('recalculer après chaque coup de pinceau', 'recompute after each brush stroke')}</label></div>
       <div class="row"><button class="btn" id="tgo" ${Tm.busy ? 'disabled' : ''}>${T('Lancer la tomographie', 'Run the tomography')}</button><button class="btn alt" id="tstop" ${Tm.busy ? '' : 'disabled'}>stop</button></div>
       <div class="status" id="tstat">${esc(Tm.msg || '')}</div>
       ${fwiCtl()}`;
@@ -653,6 +724,8 @@ println("flexOPT Terrain: ", join(["\$(s.name) (\$(length(s.points)))" for s in 
       <label class="row hint"><input type="checkbox" id="wwin" ${W.win ? 'checked' : ''}> ${T('fenêtre autour des premières arrivées pointées (de −', 'window around the picked first arrivals (from −')} ${num('wpre', W.pre, 1, '52px')} ${T('à +', 'to +')} ${num('wlen', W.len, 5, '60px')} ms)</label>
       <label class="row hint"><input type="checkbox" id="w2d" ${W.to2D ? 'checked' : ''}> ${T('correction 3-D → 2-D (source ponctuelle → source linéaire)', '3-D → 2-D correction (point source → line source)')}</label>
       ${W.kind === 'elastic' ? `<div class="two"><div class="f"><label>V<sub>p</sub>/V<sub>s</sub> ${T('de départ', 'start')}</label>${num('wvpvs', W.vpvs, 0.1)}</div><div class="f"><label>${T('inverser', 'invert')}</label><select id="wboth"><option value="0" ${!W.both ? 'selected' : ''}>V<sub>p</sub></option><option value="1" ${W.both ? 'selected' : ''}>V<sub>p</sub> ${T('et', 'and')} V<sub>s</sub></option></select></div></div>` : ''}
+      <div class="row"><button class="btn alt" id="wsim" ${W.busy ? 'disabled' : ''}>${T('simuler les sismogrammes du modèle (sans inverser)', 'simulate the seismograms of the model (no inversion)')}</button></div>
+      <p class="hint">${T('Le modèle simulé est le résultat de la tomographie, ou le modèle que vous avez dessiné. Les sismogrammes calculés (rose) se superposent aux observés (noir).', 'The simulated model is the tomography result, or the model you drew. Computed seismograms (pink) are overlaid on the observed ones (black).')}</p>
       <div class="row"><button class="btn" id="wgo" ${W.busy ? 'disabled' : ''}>${T('Lancer la FWI', 'Run the FWI')}</button><button class="btn alt" id="wstop" ${W.busy ? '' : 'disabled'}>stop</button></div>
       <div class="status" id="wstat">${esc(W.msg)}</div>
       <p class="hint">${T('Mesure de l\'écart : corrélation normalisée trace par trace (insensible au couplage des géophones). Ondelette estimée sur les données (filtre de Wiener). Densité : loi de Gardner. Calcul dans le navigateur : ~5 à 10 s par itération en acoustique pour 8 tirs, 3 à 5 fois plus en élastique.', 'Misfit: trace-by-trace normalised correlation (insensitive to geophone coupling). Wavelet estimated from the data (Wiener filter). Density: Gardner\'s law. Computed in the browser: ~5 to 10 s per iteration in acoustic for 8 shots, 3 to 5 times more in elastic.')}</p>`; }
@@ -665,22 +738,24 @@ println("flexOPT Terrain: ", join(["\$(s.name) (\$(length(s.points)))" for s in 
     on('wkind', e => { W.kind = e.value; renderSeis(); }); on('wbands', e => { W.bands = e.value; }); on('wh', e => { W.h = +e.value; }); on('wdep', e => { W.depth = +e.value; }); on('wit', e => { W.iters = +e.value; });
     on('wev', e => { W.every = Math.max(1, +e.value); }); on('wtm', e => { W.tmax = +e.value; }); on('wf0', e => { W.f0 = +e.value; }); on('wwin', e => { W.win = e.checked; }); on('wpre', e => { W.pre = +e.value; }); on('wlen', e => { W.len = +e.value; });
     on('w2d', e => { W.to2D = e.checked; }); on('wvpvs', e => { W.vpvs = +e.value; }); on('wboth', e => { W.both = e.value === '1'; });
-    if ($('#wgo')) $('#wgo').onclick = runFWI; if ($('#wstop')) $('#wstop').onclick = () => { if (fwiWorker) fwiWorker.terminate(); fwiWorker = null; W.busy = false; W.msg += ' · ' + T('arrêté', 'stopped'); renderSeis(); };
+    if ($('#wgo')) $('#wgo').onclick = runFWI; if ($('#wsim')) $('#wsim').onclick = () => runFWI(true); if ($('#wstop')) $('#wstop').onclick = () => { if (fwiWorker) fwiWorker.terminate(); fwiWorker = null; W.busy = false; W.msg += ' · ' + T('arrêté', 'stopped'); renderSeis(); };
     if ($('#xwmod')) $('#xwmod').onclick = () => { const R = W.res; if (!R) return; let s = 'x_m;depth_m;vp_m_s' + (R.par.vs ? ';vs_m_s' : '') + '\n'; for (let j = 0; j < R.nz; j++) for (let i = 0; i < R.nx; i++) { const q = i + j * R.nx; s += `${(R.x0 + i * R.h).toFixed(2)};${(j * R.h).toFixed(2)};${R.par.vp[q].toFixed(1)}${R.par.vs ? ';' + R.par.vs[q].toFixed(1) : ''}\n`; } download(`${slug()}_fwi.csv`, s, 'text/csv'); };
     if ($('#xwhist')) $('#xwhist').onclick = () => download(`${slug()}_fwi_historique.json`, JSON.stringify({ settings: { ...W, res: undefined, hist: undefined }, history: W.hist, wavelet: W.res && W.res.wavelet }, null, 1), 'application/json'); }
   let fwiWorker = null;
-  function runFWI() { const S = st.seis, W = st.fwi, Tm = S.tomo; if (!S.shots.length) return;
+  function runFWI(fwdOnly) { const S = st.seis, W = st.fwi, Tm = S.tomo; if (!S.shots.length) return;
     const xs = S.shots.flatMap(s => [...s.recX, s.sx]), x0 = Math.min(...xs) - 2, x1 = Math.max(...xs) + 2, h = W.h, nx = Math.round((x1 - x0) / h) + 1, nz = Math.round(W.depth / h) + 1;
     // starting model: tomography (depth below the local surface), else the gradient
     const R = Tm.result, vp = new Float64Array(nx * nz);
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = x0 + i * h, z = j * h; let v;
       if (R) { const gm = R.gm, zz = Math.min((gm.nz - 1) * gm.h, z + (gm.surf ? surfDepth(gm, x) : 0)); v = 1 / TSEIS.sampleN(gm, R.slow, Math.min(gm.x0 + (gm.nx - 1) * gm.h, Math.max(gm.x0, x)), zz); }
-      else v = Tm.vtop + (Tm.vbot - Tm.vtop) * Math.min(1, z / (Tm.depth || 20)); vp[i + j * nx] = v; }
+      else { if (!runFWI._gm) { runFWI._gm = tomoGrid(); runFWI._s = startModel(runFWI._gm); } const gm = runFWI._gm, zz = Math.min((gm.nz - 1) * gm.h, z + (gm.surf ? surfDepth(gm, x) : 0)); v = 1 / TSEIS.sampleN(gm, runFWI._s, Math.min(gm.x0 + (gm.nx - 1) * gm.h, Math.max(gm.x0, x)), zz); } vp[i + j * nx] = v; }
+    runFWI._gm = null;
     const start = { vp }; if (W.kind === 'elastic') start.vs = vp.map(v => v / W.vpvs);
     const shots = S.shots.map((s, k) => ({ s, k })).filter(({ k }) => k % W.every === 0).map(({ s, k }) => ({ sx: s.sx, name: s.name, recs: s.recX.map((x, i) => ({ x, i, data: rawMuted(k, i), dt: s.dt, tpick: getPicks(k)[i] })).filter(r => !isDead(k, r.i) && Math.abs(r.x - s.sx) > 0.5 && (!W.win || isFinite(r.tpick))) })).filter(sh => sh.recs.length >= 4);
     if (!shots.length) { W.msg = T('Aucun tir utilisable (pointés manquants ?).', 'No usable shot (missing picks?).'); renderSeis(); return; }
-    const stages = W.bands.split(/[,;]/).map(b => b.split(/[-–]/).map(Number)).filter(b => b.length === 2 && b.every(isFinite));
-    const cfg = { kind: W.kind, nx, nz, h, x0, pad: 14, start, shots: shots.map(sh => ({ sx: sh.sx, recs: sh.recs.map(r => ({ x: r.x, data: r.data, dt: r.dt, tpick: r.tpick })) })), stages, tmax: W.tmax / 1000, iters: W.iters, f0: W.f0,
+    let stages = W.bands.split(/[,;]/).map(b => b.split(/[-–]/).map(Number)).filter(b => b.length === 2 && b.every(isFinite));
+    if (fwdOnly === true && stages.length) stages = [[Math.min(...stages.map(b => b[0])), Math.max(...stages.map(b => b[1]))]];
+    const cfg = { kind: W.kind, nx, nz, h, x0, pad: 14, start, shots: shots.map(sh => ({ sx: sh.sx, recs: sh.recs.map(r => ({ x: r.x, data: r.data, dt: r.dt, tpick: r.tpick })) })), stages, tmax: W.tmax / 1000, iters: fwdOnly === true ? 0 : W.iters, f0: W.f0,
       window: W.win ? { pre: W.pre / 1000, len: W.len / 1000 } : null, to2D: W.to2D, invert: W.kind === 'elastic' ? (W.both ? ['vp', 'vs'] : ['vp']) : ['vp'], vmin: 80, vmax: 4000, vref: 600, smooth: 2 };
     W.busy = true; W.hist = []; W.msg = T('préparation…', 'preparing…'); W.res = { nx, nz, h, x0, par: start, shots: shots.map(sh => ({ name: sh.name, sx: sh.sx, xs: sh.recs.map(r => r.x) })) }; W.shot = 0; renderSeis();
     const base = location.href.replace(/[^/]*$/, ''), src = `importScripts('${base}tseis.js','${base}lab-engine.js','${base}tfwi.js'); onmessage = (ev) => { try { for (const r of TFWI.invert(ev.data)) { if (r.type === 'iter') postMessage({ type: 'iter', stage: r.stage, it: r.it, J: r.J, stalled: !!r.stalled, par: r.par, syn: r.syn.map(s => s.map(t => Float32Array.from(t))), obs: r.obs.map(s => s.map(t => Float32Array.from(t))), win: r.win.map(s => s.map(w => w && Float32Array.from(w))) }); else postMessage(r); } postMessage({ type: 'done' }); } catch (e) { postMessage({ type: 'error', msg: e.message + ' ' + (e.stack || '').split(String.fromCharCode(10))[1] }); } };`;
@@ -719,9 +794,12 @@ println("flexOPT Terrain: ", join(["\$(s.name) (\$(length(s.points)))" for s in 
     return { nx, nz, h, x0, ztop, surf, fixed, topoKey: `${S.line}|${Tm.depth}` }; }
   const surfDepth = (gm, x) => { if (!gm.surf) return 0; const u = Math.min(gm.nx - 1, Math.max(0, (x - gm.x0) / gm.h)), i = Math.min(gm.nx - 2, Math.floor(u)), a = u - i; return gm.surf[i] * (1 - a) + gm.surf[i + 1] * a; };
   const sensorDepth = (gm, x) => { if (!gm.fixed) return 0; const u = Math.min(gm.nx - 1, Math.max(0, (x - gm.x0) / gm.h)), i = Math.min(gm.nx - 2, Math.floor(u)), first = (c) => { let j = 0; while (j < gm.nz - 1 && gm.fixed[c + j * gm.nx]) j++; return j * gm.h; }; return Math.max(first(i), first(i + 1)); };
+  const gridKey = (gm) => `${gm.nx}|${gm.nz}|${gm.h}|${gm.x0}|${gm.topoKey || ''}`;
   function startModel(gm) { const Tm = st.seis.tomo, s = new Float64Array(gm.nx * gm.nz);
     const D = Tm.depth || 1; for (let j = 0; j < gm.nz; j++) for (let i = 0; i < gm.nx; i++) { const k = i + j * gm.nx, d = Math.max(0, j * gm.h - (gm.surf ? gm.surf[i] : 0));
       s[k] = gm.fixed && gm.fixed[k] ? 1 / AIR : 1 / (Tm.vtop + (Tm.vbot - Tm.vtop) * Math.min(1, d / D)); }
+    // a model being edited by hand (e.g. a tomography result one paints on) replaces the gradient
+    if (Tm.base && Tm.base.key === gridKey(gm)) s.set(Tm.base.slow);
     const pr = priorOn(gm); if (pr && Tm.priorStart !== false) for (let k = 0; k < s.length; k++) if (pr.w[k] > 0) s[k] = 1 / pr.v[k];
     return s; }
   function priorOn(gm) { const Tm = st.seis.tomo; if (!Tm.prior || Tm.prior.nx !== gm.nx || Tm.prior.nz !== gm.nz || Tm.prior.h !== gm.h) return null; return Tm.prior; }
@@ -731,12 +809,24 @@ println("flexOPT Terrain: ", join(["\$(s.name) (\$(length(s.points)))" for s in 
     if ($('#pstart')) $('#pstart').onchange = (e) => { Tm.priorStart = e.target.checked; };
     for (const b of $$('[data-tp]')) b.onclick = () => { Tm.paint = !Tm.paint; renderSeis(); };
     for (const b of $$('[data-pen]')) b.onclick = () => { Tm.pen = +b.dataset.pen; Tm.paint = true; renderSeis(); };
-    if ($('#pclear')) $('#pclear').onclick = () => { Tm.prior = null; saveLocal(); drawModel(); };
+    if ($('#pclear')) $('#pclear').onclick = () => { Tm.prior = null; Tm.base = null; if (Tm.result && Tm.result.sim) Tm.result = null; saveLocal(); drawModel(); drawHodo(); drawGather(); };
+    if ($('#tsim')) $('#tsim').onclick = () => simTomo(true);
+    if ($('#tlive')) $('#tlive').onchange = (e) => { Tm.live = e.target.checked; };
     if ($('#rays')) $('#rays').onchange = (e) => { Tm.rays = e.target.checked; drawModel(); };
     if ($('#utopo')) $('#utopo').onchange = (e) => { Tm.useTopo = e.target.checked; Tm.result = null; Tm.prior = null; saveLocal(); drawModel(); };
     if ($('#tgo')) $('#tgo').onclick = runTomo; if ($('#tstop')) $('#tstop').onclick = () => { Tm.stop = true; };
     if ($('#xmod')) $('#xmod').onclick = () => { const R = Tm.result; if (!R) return; const gm = R.gm; let s = 'x_m;depth_below_top_m;elevation_m;v_m_s;coverage_m\n'; for (let j = 0; j < gm.nz; j++) for (let i = 0; i < gm.nx; i++) { const k = i + j * gm.nx; if (gm.fixed && gm.fixed[k]) continue; s += `${(gm.x0 + i * gm.h).toFixed(2)};${(j * gm.h).toFixed(2)};${gm.ztop !== undefined ? (gm.ztop - j * gm.h).toFixed(2) : ''};${(1 / R.slow[k]).toFixed(1)};${R.cov[k].toFixed(3)}\n`; } download(`${slug()}_tomo.csv`, s, 'text/csv'); };
   }
+  // forward only: travel times of the current (hand-drawn) model for every trace, compared with the picks
+  function simTomo(loud) { const S = st.seis, Tm = S.tomo; if (!S.shots.length) return; const gm = tomoGrid(), slow = startModel(gm), picks = [];
+    S.shots.forEach((s, k) => { const pk = getPicks(k); s.recX.forEach((rx, i) => { if (isDead(k, i) || Math.abs(rx - s.sx) < 0.01) return; picks.push({ sx: s.sx, rx, t: pk[i], shot: s.name, i }); }); });
+    picks.forEach(p => { p.sz = sensorDepth(gm, p.sx); p.rz = sensorDepth(gm, p.rx); });
+    const t0 = performance.now(), fw = TSEIS.forward(gm, slow, picks), tcalcByShot = {}; let n = 0, ss = 0;
+    picks.forEach((p, q) => { (tcalcByShot[p.shot] = tcalcByShot[p.shot] || new Array(S.shots.find(x => x.name === p.shot).ntr).fill(NaN))[p.i] = fw.tcalc[q]; if (isFinite(p.t) && p.t > 0) { n++; ss += (fw.tcalc[q] - p.t) ** 2; } });
+    const rms = n ? Math.sqrt(ss / n) : NaN, sig = Tm.sigma / 1000;
+    Tm.result = { gm, slow, cov: TSEIS.coverage(gm, fw.G), tcalcByShot, picks: picks.filter(p => isFinite(p.t) && p.t > 0), fw, rms, chi2: rms * rms / (sig * sig), it: 0, sim: true };
+    Tm.msg = `${T('modèle dessiné', 'hand-drawn model')} · ${n ? `RMS = ${(rms * 1e3).toFixed(2)} ms (${n} ${T('pointés', 'picks')})` : T('aucun pointé pour comparer', 'no picks to compare with')} · ${Math.round(performance.now() - t0)} ms`;
+    status2(Tm.msg); drawModel(); drawHodo(); drawGather(); }
   async function runTomo() {
     const S = st.seis, Tm = S.tomo; const picks = [];
     S.shots.forEach((s, k) => getPicks(k).forEach((t, i) => { if (isFinite(t) && t > 0 && !isDead(k, i) && Math.abs(s.recX[i] - s.sx) > 0.01) picks.push({ sx: s.sx, rx: s.recX[i], t, shot: s.name, i }); }));
@@ -766,14 +856,15 @@ println("flexOPT Terrain: ", join(["\$(s.name) (\$(length(s.points)))" for s in 
     if (topo) { F.g.strokeStyle = F.ink; F.g.lineWidth = 1.5; F.g.beginPath(); gm.surf.forEach((d, i) => F.g[i ? 'lineTo' : 'moveTo'](F.X(gm.x0 + i * gm.h), F.Y(gm.ztop - d))); F.g.stroke(); }
     F.g.fillStyle = '#ff5c8a'; for (const s of S.shots) F.g.fillText('★', F.X(s.sx) - 4, F.Y(Zd(surfDepth(gm, s.sx))) - 2); F.axes();
     $('#tleg').innerHTML = legend('plasma_r', lo, hi, 'm/s');
-    $('#tinfo').textContent = Tm.result ? T(`Zones pâles : peu ou pas de rais (non contraintes). ${Tm.result.picks.length} pointés, RMS ${(Tm.result.rms * 1e3).toFixed(2)} ms.`, `Pale zones: few or no rays (unconstrained). ${Tm.result.picks.length} picks, RMS ${(Tm.result.rms * 1e3).toFixed(2)} ms.`) : T('Modèle de départ (gradient). Lancez la tomographie.', 'Starting model (gradient). Run the tomography.');
+    $('#tinfo').textContent = Tm.result && Tm.result.sim ? T('Modèle dessiné à la main (pas d\'inversion). Zones pâles : traversées par aucun rai.', 'Hand-drawn model (no inversion). Pale zones: crossed by no ray.') : Tm.result ? T(`Zones pâles : peu ou pas de rais (non contraintes). ${Tm.result.picks.length} pointés, RMS ${(Tm.result.rms * 1e3).toFixed(2)} ms.`, `Pale zones: few or no rays (unconstrained). ${Tm.result.picks.length} picks, RMS ${(Tm.result.rms * 1e3).toFixed(2)} ms.`) : T('Modèle de départ (gradient). Lancez la tomographie.', 'Starting model (gradient). Run the tomography.');
     // painting the prior
     const paintAt = (e) => { const r = cv.getBoundingClientRect(), x = F.ix(e.clientX - r.left), z = Zd(F.iy(e.clientY - r.top)), i = Math.round((x - gm.x0) / gm.h), j = Math.round(z / gm.h);
       if (!Tm.prior || Tm.prior.nx !== gm.nx || Tm.prior.nz !== gm.nz || Tm.prior.h !== gm.h) Tm.prior = { nx: gm.nx, nz: gm.nz, h: gm.h, v: new Float64Array(N), w: new Float64Array(N) };
       const R2 = Math.max(Tm.pen, 1) / 2, rr = Math.ceil(R2); for (let jj = j - rr; jj <= j + rr; jj++) for (let ii = i - rr; ii <= i + rr; ii++) { if (ii < 0 || jj < 0 || ii >= gm.nx || jj >= gm.nz || (ii - i) ** 2 + (jj - j) ** 2 >= R2 * R2 + 0.25) continue; const k = ii + jj * gm.nx; if (Tm.pen === 0) { Tm.prior.w[k] = 0; } else { Tm.prior.v[k] = Tm.pval; Tm.prior.w[k] = Tm.pconf; } }
-      Tm.result = Tm.result && null; drawModel(); };
+      if (Tm.result && !Tm.result.sim && !(Tm.base && Tm.base.key === gridKey(gm))) Tm.base = { key: gridKey(gm), slow: Float64Array.from(Tm.result.slow) };
+      Tm.result = null; drawModel(); };
     cv.onpointerdown = (e) => { if (!Tm.paint) return; Tm._painting = true; cv.setPointerCapture(e.pointerId); paintAt(e); };
-    cv.onpointermove = (e) => { if (Tm._painting) paintAt(e); }; cv.onpointerup = () => { if (Tm._painting) { Tm._painting = false; saveLocal(); } };
+    cv.onpointermove = (e) => { if (Tm._painting) paintAt(e); }; cv.onpointerup = () => { if (Tm._painting) { Tm._painting = false; saveLocal(); if (Tm.live) simTomo(); else { drawHodo(); drawGather(); } } };
   }
   function drawConv() { const cv = $('#cconv'), H = st.seis.tomo.hist; if (!cv) return; if (!H.length) { cv.style.height = '30px'; return; }
     const F = frame(cv, { x: [0, Math.max(1, H.at(-1).it)], y: [0, Math.max(...H.map(h => h.rms * 1e3)) * 1.1], aspect: 0.22, xl: T('itération', 'iteration'), yl: 'RMS (ms)' }); F.axes();
@@ -795,17 +886,27 @@ println("flexOPT Terrain: ", join(["\$(s.name) (\$(length(s.points)))" for s in 
       <h3>${T('Inversion', 'Inversion')}</h3>
       <div class="three"><div class="f"><label>${T('lissage λ', 'smoothing λ')}</label><input id="elam" type="number" value="${I.lam}"></div><div class="f"><label>${T('poids vertical', 'vertical weight')}</label><input id="ezw" type="number" step="0.05" value="${I.zw}"></div><div class="f"><label>${T('erreur (%)', 'error (%)')}</label><input id="eerr" type="number" step="0.5" value="${I.err}"></div></div>
       <div class="two"><div class="f"><label>${T('itérations', 'iterations')}</label><input id="eit" type="number" value="${I.iters}"></div><div class="f"><label>${T('profondeur (m, 0 = auto)', 'depth (m, 0 = auto)')}</label><input id="edep" type="number" value="${I.depth}"></div></div>
+      <h3>${T('Essayer un modèle à la main', 'Try a model by hand')}</h3>
+      <p class="hint">${T('Dessinez sur le modèle de résistivité (une couche conductrice, un bloc résistant…), puis calculez la pseudo-section qu\'il prédit et comparez-la aux mesures — sans inversion.', 'Draw on the resistivity model (a conductive layer, a resistive block…), then compute the pseudosection it predicts and compare it with the data — no inversion.')}</p>
+      <div class="mode"><button data-ep="1" aria-pressed="${!!E.paint}">${T('pinceau actif', 'brush on')}</button>${[1, 2, 4, 8].map(n => `<button data-epen="${n}" aria-pressed="${(E.pen || 2) === n}">${n}</button>`).join('')}</div>
+      <div class="two"><div class="f"><label>ρ ${T('du pinceau', 'of the brush')} (Ω·m)</label><input id="epval" type="number" value="${E.pval || 30}"></div><div class="f"><label>&nbsp;</label><button class="btn alt" id="ehom">${T('repartir d\'un sol homogène', 'start again from a uniform ground')}</button></div></div>
+      <div class="row"><button class="btn alt" id="esim" ${E.busy ? 'disabled' : ''}>${T('simuler la pseudo-section de ce modèle', 'simulate the pseudosection of this model')}</button><label class="row hint"><input type="checkbox" id="estart" ${E.fromDrawn ? 'checked' : ''}> ${T('l\'inversion part du modèle dessiné', 'the inversion starts from the drawn model')}</label></div>
       <div class="row"><button class="btn" id="ego" ${E.busy ? 'disabled' : ''}>${T('Lancer l\'inversion', 'Run the inversion')}</button></div><div class="status" id="estat">${esc(E.prog)}</div>
       <p class="hint">${T('Modèle 2,5-D (lignes de courant 3-D, sous-sol invariant perpendiculairement à la ligne), différences finies, jacobien exact. Compter 5 à 15 s par itération.', '2.5-D model (3-D current flow, ground invariant across the line), finite volumes, exact Jacobian. About 5 to 15 s per iteration.')}</p>` : ''}`;
     $('#view').innerHTML = e ? `<div class="card"><h4>${T('Pseudo-section de ρ<sub>a</sub> observée', 'Observed ρ<sub>a</sub> pseudosection')} <span class="row" id="eleg"></span><span class="row"><button class="btn alt" id="xedat">CSV</button>${pngBtn('cps', 'ert_pseudosection')}</span></h4><canvas id="cps"></canvas><p class="hint" id="emsk"></p></div>
       <div class="card"><h4>${T('Modèle de résistivité', 'Resistivity model')} <span class="row" id="mleg"></span><span class="row"><button class="btn alt" id="xemod">CSV</button>${pngBtn('cem', 'ert_modele')}</span></h4><canvas id="cem"></canvas></div>
+      <div class="card"><h4>${T('Pseudo-section calculée (même échelle de couleurs que l\'observée)', 'Computed pseudosection (same colour scale as the observed one)')} ${pngBtn('cpsc', 'ert_pseudosection_calculee')}</h4><canvas id="cpsc"></canvas></div>
       <div class="card"><h4>${T('Ajustement : ρ<sub>a</sub> calculée / observée', 'Fit: computed / observed ρ<sub>a</sub>')} ${pngBtn('cfit', 'ert_ajustement')}</h4><canvas id="cfit"></canvas></div>` : `<div class="card"><p>${T('Chargez un fichier ERT (format Res2DInv « general array », export Syscal / Prosys).', 'Load an ERT file (Res2DInv « general array » format, Syscal / Prosys export).')}</p></div>`;
     bindDrop(); if (!e) return;
     $('#eset').onchange = (ev) => { E.cur = +ev.target.value; E.result = null; renderERT(); };
     const num = (id, f) => { const el = $('#' + id); if (el) el.onchange = () => { f(+el.value); saveLocal(); }; };
     num('elam', v => I.lam = v); num('ezw', v => I.zw = v); num('eerr', v => I.err = v); num('eit', v => I.iters = v); num('edep', v => I.depth = v); num('ethr', v => E.thr = v);
     $('#eauto').onclick = () => { autoMaskERT(e, E.thr || 1.6); drawPseudo(); }; $('#eunm').onclick = () => { st.ert.mask[e.file] = {}; saveLocal(); drawPseudo(); };
-    $('#ego').onclick = runERT;
+    $('#ego').onclick = () => runERT(); $('#esim').onclick = () => { const D = ertDrawn(e); runERT({ mStart: D.m, iters: 0, sim: true }); };
+    for (const b of $$('[data-ep]')) b.onclick = () => { E.paint = !E.paint; renderERT(); };
+    for (const b of $$('[data-epen]')) b.onclick = () => { E.pen = +b.dataset.epen; E.paint = true; renderERT(); };
+    $('#epval').onchange = (ev) => { E.pval = +ev.target.value; }; $('#estart').onchange = (ev) => { E.fromDrawn = ev.target.checked; };
+    $('#ehom').onclick = () => { E.drawn = null; if (E.result && E.result.file === e.file) E.result = null; ertDrawn(e, true); drawERTModel(); };
     $('#xedat').onclick = () => { const m = ertMask(e); download(`${slug()}_ert_donnees.csv`, 'A_m;B_m;M_m;N_m;value;K;rhoa_ohm_m;masked\n' + e.data.map((d, i) => { const K = TIO.geomK(d.a, d.b, d.m, d.n); return `${d.a};${d.b};${d.m};${d.n};${d.v};${K.toFixed(4)};${(e.unit === 'R' ? K * d.v : d.v).toFixed(3)};${m[i] ? 1 : 0}`; }).join('\n'), 'text/csv'); };
     $('#xemod').onclick = () => { const R = E.result; if (!R) return; const ms = R.mesh; let s = 'x_left_m;x_right_m;z_top_m;z_bottom_m;rho_ohm_m\n'; for (let pz = 0; pz < ms.npz; pz++) for (let px = 0; px < ms.npx; px++) s += `${ms.pxEdges[px].toFixed(2)};${ms.pxEdges[px + 1].toFixed(2)};${ms.pzEdges[pz].toFixed(2)};${ms.pzEdges[pz + 1].toFixed(2)};${Math.exp(R.m[px + pz * ms.npx]).toFixed(2)}\n`; download(`${slug()}_ert_modele.csv`, s, 'text/csv'); };
     drawPseudo(); drawERTModel();
@@ -823,11 +924,25 @@ println("flexOPT Terrain: ", join(["\$(s.name) (\$(length(s.points)))" for s in 
     $('#eleg').innerHTML = legend('rainbow', 10 ** lo, 10 ** hi, 'Ω·m', true);
     $('#emsk').textContent = `${Object.values(m).filter(Boolean).length} ${T('points masqués sur', 'masked points out of')} ${pts.length}`;
     cv.onclick = (ev) => { const r = cv.getBoundingClientRect(), px = ev.clientX - r.left, py = ev.clientY - r.top; let best = -1, bd = 12; pts.forEach((p, i) => { const d = Math.hypot(X(p.x) - px, Y(p.z) - py); if (d < bd) { bd = d; best = i; } }); if (best >= 0) { m[best] = !m[best]; saveLocal(); drawPseudo(); } }; }
+  function drawPseudoCalc(R) { const e = curERT(), cv = $('#cpsc'); if (!cv || !e) return; if (!R || !R.qi) { cv.style.height = '30px'; return; }
+    const m = ertMask(e), obs = e.data.map((d, i) => (m[i] ? NaN : rhoaOf(e, d))).filter(r => r > 0).map(Math.log10), lo = Math.min(...obs), hi = Math.max(...obs);
+    const all = e.data.map(d => TERT.pseudo(d)), xs = all.map(p => p.x), zs = all.map(p => p.z);
+    const F = frame(cv, { x: [Math.min(...xs) - 1, Math.max(...xs) + 1], y: [0, Math.max(...zs) * 1.08], flipY: true, aspect: 0.4, xl: T('position du centre (m)', 'centre position (m)'), yl: T('pseudo-profondeur (m)', 'pseudo-depth (m)') }), { g, X, Y } = F;
+    F.clip(); R.qi.forEach((qi, n) => { const p = all[qi], v = R.f[n] / Math.LN10, [r, gg, b] = cmap('rainbow', (v - lo) / ((hi - lo) || 1)); g.fillStyle = `rgb(${r | 0},${gg | 0},${b | 0})`; g.beginPath(); g.arc(X(p.x), Y(p.z), 4, 0, 7); g.fill(); }); g.restore(); F.axes(); }
   let ertWorker = null;
-  function runERT() { const E = st.ert, e = curERT(), I = E.inv, mask = new Set(Object.entries(ertMask(e)).filter(([, v]) => v).map(([k]) => +k));
+  // the hand-drawn ERT model: log rho on the inversion's parameter grid (same mesh as the inversion would build)
+  function ertDrawn(e, reset) { const E = st.ert, I = E.inv, key = `${e.file}|${I.depth}`;
+    if (!reset && E.drawn && E.drawn.key === key) return E.drawn;
+    const { xs, a, quads } = TERT.setup(e), mesh = TERT.makeMesh(xs, a, { depth: I.depth > 0 ? I.depth : null }), R = E.result;
+    let m; if (!reset && R && R.file === e.file && R.m.length === mesh.np) m = Float64Array.from(R.m);
+    else { const l = quads.map(q => Math.log(q.rhoa)).sort((p, q) => p - q); m = new Float64Array(mesh.np).fill(l[l.length >> 1] || Math.log(100)); }
+    E.drawn = { key, file: e.file, mesh, m }; return E.drawn; }
+  function runERT(over = {}) { const E = st.ert, e = curERT(), I = E.inv, mask = new Set(Object.entries(ertMask(e)).filter(([, v]) => v).map(([k]) => +k));
     const opts = { lam: I.lam, zWeight: I.zw, relErr: I.err / 100, iters: I.iters, depth: I.depth > 0 ? I.depth : null };
-    E.busy = true; E.prog = T('préparation du maillage et des champs…', 'building the mesh and the fields…'); E.hist = []; renderERT();
-    const onIt = (r) => { E.result = { ...r, file: e.file }; E.hist.push(r.chi2); E.prog = `${T('itération', 'iteration')} ${r.it} · χ² = ${r.chi2.toFixed(2)}${r.stalled ? ' · ' + T('plus de progrès', 'no more progress') : ''}`; const s = $('#estat'); if (s) s.textContent = E.prog; drawERTModel(); };
+    if (!over.sim && E.fromDrawn && E.drawn && E.drawn.file === e.file) opts.mStart = Array.from(E.drawn.m);
+    if (over.sim) { opts.mStart = Array.from(over.mStart); opts.iters = 0; }
+    E.busy = true; E.prog = T('préparation du maillage et des champs…', 'building the mesh and the fields…'); if (!over.sim) E.hist = []; renderERT();
+    const onIt = (r) => { E.result = { ...r, file: e.file, sim: !!over.sim }; if (!over.sim) E.hist.push(r.chi2); E.prog = over.sim ? `${T('modèle dessiné', 'hand-drawn model')} · χ² = ${r.chi2.toFixed(2)} · ${T('écart RMS', 'RMS misfit')} ${(100 * Math.sqrt(r.f.reduce((s2, f, i) => s2 + (f - r.d[i]) ** 2, 0) / r.f.length)).toFixed(1)} %` : `${T('itération', 'iteration')} ${r.it} · χ² = ${r.chi2.toFixed(2)}${r.stalled ? ' · ' + T('plus de progrès', 'no more progress') : ''}`; const s = $('#estat'); if (s) s.textContent = E.prog; drawERTModel(); };
     const done = () => { E.busy = false; renderERT(); };
     try { // worker: keeps the page responsive during the 2.5-D solves
       const base = location.href.replace(/[^/]*$/, ''), src = `importScripts('${base}tio.js','${base}tert.js'); onmessage = (ev) => { const {ert, mask, opts} = ev.data; try { for (const r of TERT.invert(ert, {...opts, maskIdx: new Set(mask)})) postMessage({it: r.it, m: r.m, f: r.f, d: r.d, chi2: r.chi2, stalled: !!r.stalled, mesh: r.mesh, qi: r.quads.map(q => q.i)}); postMessage({done: true}); } catch (e) { postMessage({error: e.message}); } };`;
@@ -838,13 +953,24 @@ println("flexOPT Terrain: ", join(["\$(s.name) (\$(length(s.points)))" for s in 
     } catch (err) { inMain(); }
     function inMain() { const it = TERT.invert(e, { ...opts, maskIdx: mask }); const step = () => { const r = it.next(); if (r.done) return done(); onIt({ ...r.value, qi: r.value.quads.map(q => q.i) }); setTimeout(step, 20); }; setTimeout(step, 50); }
   }
-  function drawERTModel() { const E = st.ert, R = E.result, e = curERT(), cv = $('#cem'); if (!cv) return; if (!R || R.file !== e.file) { cv.style.height = '40px'; const c = $('#cfit'); if (c) c.style.height = '30px'; return; }
-    const ms = R.mesh, rho = Array.from(R.m, Math.exp), lr = rho.map(Math.log10), lo = Math.min(...lr), hi = Math.max(...lr);
+  function drawERTModel() { const E = st.ert, e = curERT(), cv = $('#cem'); if (!cv) return; let R = E.result && E.result.file === e.file ? E.result : null;
+    const D = !R && (E.paint || (E.drawn && E.drawn.file === e.file)) ? ertDrawn(e) : null;
+    if (!R && !D) { cv.style.height = '40px'; const c = $('#cfit'); if (c) c.style.height = '30px'; return; }
+    const ms = R ? R.mesh : D.mesh, mm = R ? R.m : D.m, rho = Array.from(mm, Math.exp), lr = rho.map(Math.log10);
+    const lo = Math.min(...lr, Math.log10(E.pval || 30)), hi = Math.max(...lr, Math.log10(E.pval || 30));
     const F = frame(cv, { x: [ms.pxEdges[0], ms.pxEdges.at(-1)], y: [0, ms.pzEdges.at(-1)], flipY: true, aspect: Math.min(0.6, Math.max(0.25, ms.pzEdges.at(-1) / (ms.pxEdges.at(-1) - ms.pxEdges[0]) * 1.4)), xl: T('position (m)', 'position (m)'), yl: T('profondeur (m)', 'depth (m)') });
     drawGrid(F, lr, ms.npx, ms.npz, ms.pxEdges, ms.pzEdges, (v) => cmap('rainbow', (v - lo) / ((hi - lo) || 1)));
     F.g.fillStyle = F.ink; for (const x of ms.elecX) { F.g.fillRect(F.X(x) - 1, F.Y(0), 2, 5); } F.axes();
-    $('#mleg').innerHTML = legend('rainbow', 10 ** lo, 10 ** hi, 'Ω·m', true);
-    const c2 = $('#cfit'); if (!c2) return; const o = R.d.map(Math.exp), c = R.f.map(Math.exp), all = [...o, ...c].filter(x => x > 0), a = Math.log10(Math.min(...all)), b = Math.log10(Math.max(...all));
+    $('#mleg').innerHTML = legend('rainbow', 10 ** lo, 10 ** hi, 'Ω·m', true) + (R && R.sim ? ' · ' + T('modèle dessiné', 'hand-drawn model') : !R ? ' · ' + T('modèle dessiné (pas encore simulé)', 'hand-drawn model (not simulated yet)') : '');
+    // painting log rho on the parameter cells under the brush (radius = pen × half the electrode spacing)
+    const paintAt = (ev) => { const r = cv.getBoundingClientRect(), x = F.ix(ev.clientX - r.left), z = F.iy(ev.clientY - r.top), DD = ertDrawn(e), M = DD.mesh, rad = (E.pen || 2) * (e.spacing || 1) / 2, lv = Math.log(Math.max(0.1, E.pval || 30));
+      for (let pz = 0; pz < M.npz; pz++) { const zc = (M.pzEdges[pz] + M.pzEdges[pz + 1]) / 2; if (Math.abs(zc - z) > rad + (M.pzEdges[pz + 1] - M.pzEdges[pz]) / 2) continue;
+        for (let px = 0; px < M.npx; px++) { const xc = (M.pxEdges[px] + M.pxEdges[px + 1]) / 2; if (Math.hypot(xc - x, zc - z) <= rad + 0.5 * Math.max(M.pxEdges[px + 1] - M.pxEdges[px], M.pzEdges[pz + 1] - M.pzEdges[pz])) DD.m[px + pz * M.npx] = lv; } }
+      E.result = null; drawERTModel(); };
+    cv.onpointerdown = (ev) => { if (!E.paint) return; E._painting = true; cv.setPointerCapture(ev.pointerId); paintAt(ev); };
+    cv.onpointermove = (ev) => { if (E._painting) paintAt(ev); }; cv.onpointerup = () => { E._painting = false; };
+    drawPseudoCalc(R);
+    const c2 = $('#cfit'); if (!c2) return; if (!R) { c2.style.height = '30px'; return; } const o = R.d.map(Math.exp), c = R.f.map(Math.exp), all = [...o, ...c].filter(x => x > 0), a = Math.log10(Math.min(...all)), b = Math.log10(Math.max(...all));
     const G = frame(c2, { x: [a, b], y: [a, b], aspect: 0.32, xl: 'log₁₀ ρa ' + T('observée', 'observed'), yl: 'log₁₀ ρa ' + T('calculée', 'computed') }); G.axes(); G.clip();
     G.g.strokeStyle = G.ink; G.g.beginPath(); G.g.moveTo(G.X(a), G.Y(a)); G.g.lineTo(G.X(b), G.Y(b)); G.g.stroke(); G.g.fillStyle = 'rgba(255,92,138,0.6)';
     o.forEach((x, i) => { G.g.beginPath(); G.g.arc(G.X(Math.log10(x)), G.Y(Math.log10(c[i])), 2.5, 0, 7); G.g.fill(); }); G.g.restore();
@@ -1160,7 +1286,7 @@ println("flexOPT Terrain: ", join(["\$(s.name) (\$(length(s.points)))" for s in 
   // a dropped .zip: unpack, then load project.json after the raw files
   const addFilesOrig = addFiles;
   addFiles = async function (list) { const arr = [...list], zips = arr.filter(f => /\.zip$/i.test(f.name)), rest = arr.filter(f => !/\.zip$/i.test(f.name)); let proj = null;
-    for (const z of zips) { for (const [name, data] of await readZip(await z.arrayBuffer())) { if (name === 'project.json') { proj = JSON.parse(new TextDecoder().decode(data)); continue; } if (!name.startsWith('raw/')) continue; const f = new File([data], name.split('/').pop()); Object.defineProperty(f, 'webkitRelativePath', { value: name.slice(4) }); rest.push(f); } }
+    for (const z of zips) { for (const [name, data] of await readZip(await z.arrayBuffer())) { if (name === 'project.json') { proj = JSON.parse(new TextDecoder().decode(data)); continue; } if (name.endsWith('/') || /(^|\/)\.|__MACOSX\/|\.(csv|sgt|png|txt)$/i.test(name) && !name.startsWith('raw/')) continue; const rel = name.startsWith('raw/') ? name.slice(4) : 'stage2026/' + name.replace(/^[^/]*donnees_acquises_crues\//, ''); const f = new File([data], name.split('/').pop()); Object.defineProperty(f, 'webkitRelativePath', { value: rel }); rest.push(f); } }
     await addFilesOrig(rest); if (proj) { loadProject(proj); applyVSPicks(); saveLocal(); render(); } };
 
   // ================================================================== HELP
@@ -1169,14 +1295,18 @@ println("flexOPT Terrain: ", join(["\$(s.name) (\$(length(s.points)))" for s in 
     $('#view').innerHTML = `<div class="card guide">${T(`
       <h3>1 · Site et manips</h3><ol><li>Nommez votre projet (binôme).</li><li>Tracez chaque ligne sur la carte LiDAR (2 clics) ou entrez ses coordonnées (Lambert-93, ou GPS « lat, lon » pour le début).</li><li>Pour chaque ligne : capteurs (type, nombre, Δx, position du premier) et topographie. Le LiDAR HD IGN suffit là où il existe ; sinon, mesurez au niveau, au GNSS, ou au téléphone : un iPhone ou iPad « Pro » avec une appli de scan 3D (Polycam, Scaniverse, 3d Scanner App…) donne un nuage de points (PLY, LAS, XYZ) dont la page tire le profil.</li><li>Déposez le dossier de données : le journal des manips se remplit (date, heure, nombre de tirs…). Complétez la ligne, la position du premier capteur, le pas et vos remarques de terrain.</li></ol>
       <h3>2 · Sismique réfraction</h3><ol><li>Vérifiez la géométrie de chaque tir (position de la source, premier géophone, pas).</li><li>Réglez le filtre et le gain pour voir les premières arrivées ; masquez les traces mortes ou les zones bruitées.</li><li>Pointez : à la main (clic, ou clic glissé sur plusieurs traces) avec l'aide AIC, ou avec un guide (2 clics ou plus) puis « pointer le long du guide ». Vérifiez toujours à l'œil.</li><li>Regardez les hodochrones : les courbes de tirs voisins doivent se ressembler ; les temps réciproques (A→B et B→A) doivent être égaux.</li><li>Tomographie : choisissez la maille, la profondeur, le modèle de départ (gradient), le lissage. Vous pouvez dessiner un a priori (zone humide plus lente, banc de grès plus rapide…) avec une confiance. Lancez, puis comparez temps calculés et pointés. Les zones pâles ne sont pas vues par les rais.</li><li>Inversion des formes d'onde (FWI, expérimental) : partant du modèle de tomo, elle ajuste les sismogrammes eux-mêmes (acoustique ou élastique avec surface libre), d'abord dans une fenêtre autour des premières arrivées et à basse fréquence, puis en élargissant la bande. Comparez formes d'onde observées et calculées : si elles sont décalées de plus d'une demi-période, revenez à la tomo (saut de cycle).</li></ol>
+      <p><b>Sans inverser :</b> dessinez le modèle que vous imaginez (pinceau), puis « simuler les temps de ce modèle » ou « simuler les sismogrammes » : on compare directement calcul et mesures.</p>
       <h3>3 · Résistivité</h3><ol><li>Regardez la pseudo-section ; masquez les points aberrants (clic, ou automatique), par exemple une électrode mal plantée.</li><li>Inversez (2,5-D, lissage). Un χ² proche de 1 veut dire que le modèle explique les données à l'erreur près. Comparez Wenner et Schlumberger sur la même ligne.</li></ol>
+      <p><b>Sans inverser :</b> pinceau sur le modèle de résistivité, puis « simuler la pseudo-section » : la pseudo-section calculée s'affiche avec la même échelle de couleurs que l'observée.</p>
       <h3>4 · Radar</h3><ol><li>Choisissez un profil, réglez dewow, temps zéro, retrait du fond et gain.</li><li>Ajustez des hyperboles de diffraction pour mesurer la vitesse v (et ε<sub>r</sub>), qui convertit le temps en profondeur.</li><li>Marquez les réflecteurs (nappe, interfaces, murs).</li><li>FWI radar (expérimental) : sur une petite fenêtre du profil, elle cherche la permittivité ε<sub>r</sub> (donc l'eau) qui explique les traces, en ignorant l'onde directe des premières nanosecondes.</li></ol>
       <h3>5 · Interprétation conjointe</h3><ol><li>Cochez les modèles disponibles (tomo ou FWI sismique, ERT, FWI radar ou vitesse radar constante) et placez-les sur une ligne commune.</li><li>Réglez la pétrophysique : Topp ou CRIM pour l'eau vue par le radar, Archie (a, m, n, ρ<sub>w</sub>) pour la résistivité, et la température qui change ρ<sub>w</sub> (~2 %/°C).</li><li>Regardez les cartes de teneur en eau, porosité, température ; la coupe en grands ensembles (classes k-moyennes) et le diagramme croisé.</li><li>Renommez les classes d'après vos observations de terrain, puis exportez PNG et CSV.</li></ol>
       <h3>6 · Sauvegarder</h3><p>Chaque figure a un bouton PNG ; chaque résultat a un export CSV. « Tout télécharger » crée un .zip à redéposer ici pour continuer chez vous. Le projet est aussi gardé automatiquement dans ce navigateur.</p>
       <h3>Et ensuite</h3><p>Interprétation conjointe : la vitesse sismique, la résistivité et la permittivité radar dépendent toutes de la porosité, de la teneur en eau et de l'argile (lois d'Archie, de Topp…). La prochaine étape de la plateforme les combinera.</p>`, `
       <h3>1 · Site and surveys</h3><ol><li>Name your project (team).</li><li>Draw each line on the LiDAR map (2 clicks) or type its coordinates (Lambert-93, or GPS « lat, lon » for the start).</li><li>For each line: sensors (kind, number, Δx, first position) and topography. IGN LiDAR HD is enough where it exists; otherwise level, GNSS, or a phone: an iPhone or iPad « Pro » with a 3-D scanning app (Polycam, Scaniverse, 3d Scanner App…) gives a point cloud (PLY, LAS, XYZ) from which the page extracts the profile.</li><li>Drop the data folder: the survey log fills in (date, time, number of shots…). Complete the line, first sensor position, spacing and your field notes.</li></ol>
       <h3>2 · Refraction seismic</h3><ol><li>Check the geometry of each shot (source position, first geophone, spacing).</li><li>Set filter and gain to see the first arrivals; mask dead traces or noisy zones.</li><li>Pick: by hand (click, or drag across traces) with the AIC aid, or with a guide (2+ clicks) then « pick along the guide ». Always check by eye.</li><li>Look at the travel-time curves: neighbouring shots should look alike; reciprocal times (A→B and B→A) must be equal.</li><li>Tomography: choose cell size, depth, starting model (gradient), smoothing. You can draw a prior (slower wet zone, faster sandstone bank…) with a confidence. Run, then compare computed and picked times. Pale zones are not sampled by rays.</li><li>Full-waveform inversion (FWI, experimental): starting from the tomography model, it fits the seismograms themselves (acoustic or elastic with a free surface), first in a window around the first arrivals and at low frequency, then widening the band. Compare observed and computed waveforms: if they are shifted by more than half a period, go back to the tomography (cycle skipping).</li></ol>
+      <p><b>Without inverting:</b> draw the model you have in mind (brush), then « simulate the times of this model » or « simulate the seismograms »: you compare computation and data directly.</p>
       <h3>3 · Resistivity</h3><ol><li>Look at the pseudosection; mask outliers (click, or automatic), e.g. a badly planted electrode.</li><li>Invert (2.5-D, smoothing). χ² close to 1 means the model explains the data within their errors. Compare Wenner and Schlumberger on the same line.</li></ol>
+      <p><b>Without inverting:</b> brush on the resistivity model, then « simulate the pseudosection »: the computed pseudosection appears with the same colour scale as the observed one.</p>
       <h3>4 · Radar</h3><ol><li>Pick a profile, set dewow, time zero, background removal and gain.</li><li>Fit diffraction hyperbolas to measure the velocity v (and ε<sub>r</sub>), which converts time to depth.</li><li>Mark reflectors (water table, interfaces, walls).</li><li>Radar FWI (experimental): on a small window of the profile, it looks for the permittivity ε<sub>r</sub> (hence water) that explains the traces, ignoring the direct wave of the first nanoseconds.</li></ol>
       <h3>5 · Joint interpretation</h3><ol><li>Tick the available models (seismic tomo or FWI, ERT, radar FWI or constant radar velocity) and place them on a common line.</li><li>Set the petrophysics: Topp or CRIM for the water seen by radar, Archie (a, m, n, ρ<sub>w</sub>) for resistivity, and the temperature that changes ρ<sub>w</sub> (~2 %/°C).</li><li>Look at the water content, porosity and temperature maps; the section in main units (k-means classes) and the cross-plot.</li><li>Rename the classes from your field observations, then export PNG and CSV.</li></ol>
       <h3>6 · Save</h3><p>Each figure has a PNG button; each result has a CSV export. « Download everything » makes a .zip to drop here again to continue at home. The project is also kept automatically in this browser.</p>

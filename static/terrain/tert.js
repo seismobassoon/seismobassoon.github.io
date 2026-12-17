@@ -128,7 +128,7 @@
     // smoothness pairs on the parameter grid, weighted by cell sizes
     const pairs = []; for (let pz = 0; pz < mesh.npz; pz++) for (let px = 0; px < mesh.npx; px++) { const p = px + pz * mesh.npx; if (px < mesh.npx - 1) pairs.push([p, p + 1, 1]); if (pz < mesh.npz - 1) pairs.push([p, p + mesh.npx, zW]); }
     const mRef = o.mRef || null, wRef = o.wRef || null;
-    for (let it = 1; it <= (o.iters || 8); it++) {
+    for (let it = 1; it <= (o.iters ?? 8); it++) {
       const ND = d.length, J = cur.J, r = d.map((di, i) => (di - cur.f[i]) / err[i]);
       const refIdx = []; if (mRef && wRef) for (let p = 0; p < np; p++) if (wRef[p] > 0) refIdx.push(p);
       const Mt = ND + pairs.length + refIdx.length;
