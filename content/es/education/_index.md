@@ -5,6 +5,8 @@ draft = false
 
 📖 **Manual en línea (adaptado al móvil):** [Imagen sismológica, problemas inversos y herramientas](ebook/)
 
+🧭 **Plataforma del campamento de campo:** [flexOPT Terrain — procesar datos brutos de sísmica, ERT y radar en el navegador](/terrain/?lang=es)
+
 {{< coursePI >}}
 
 {{< courseTomo >}}

@@ -5,6 +5,8 @@ draft = false
 
 📖 **Online textbook (phone-friendly):** [Seismological imaging, inverse problems and tools](ebook/)
 
+🧭 **Field camp platform:** [flexOPT Terrain — process raw seismic, ERT and radar data in the browser](/terrain/?lang=en)
+
 {{< coursePI >}}
 
 {{< courseTomo >}}

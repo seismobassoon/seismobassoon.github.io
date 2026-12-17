@@ -5,6 +5,8 @@ draft = false
 
 📖 **Manuel en ligne (lisible sur téléphone):** [Imagerie sismologique, problème inverse et outils](ebook/)
 
+🧭 **Plateforme du stage de terrain :** [flexOPT Terrain — traiter les données brutes de sismique, ERT et radar dans le navigateur](/terrain/?lang=fr)
+
 {{< coursePI >}}
 
 {{< courseTomo >}}

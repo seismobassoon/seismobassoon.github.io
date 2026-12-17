@@ -2,9 +2,15 @@
 (function () {
   'use strict';
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
-  let LANG = (navigator.language || 'fr').startsWith('fr') ? 'fr' : 'en';
+  // 10 languages, codes as on seismobassoon.github.io; FR/EN written in the code, the others from i18n.js (fallback: English)
+  const LANGS = [['fr', 'Français'], ['en', 'English'], ['de', 'Deutsch'], ['es', 'Español'], ['it', 'Italiano'], ['pt', 'Português'], ['no', 'Norsk'], ['ru', 'Русский'], ['cn', '中文'], ['jp', '日本語']];
+  const fromNav = { zh: 'cn', ja: 'jp', nb: 'no', nn: 'no' };
+  const navL = (navigator.language || 'fr').slice(0, 2).toLowerCase();
+  let LANG = LANGS.some(l => l[0] === navL) ? navL : (fromNav[navL] || 'en');
   try { LANG = localStorage.getItem('terrain.lang') || LANG; } catch (e) {}
-  const T = (fr, en) => (LANG === 'en' ? en : fr);
+  try { const q = new URLSearchParams(location.search).get('lang'); if (q && LANGS.some(l => l[0] === q)) LANG = q; } catch (e) {}
+  const I18N = self.TI18N || { keys: [] }, I18X = new Map(I18N.keys.map((k, i) => [k, i]));
+  const T = (fr, en) => { if (LANG === 'fr') return fr; if (LANG === 'en' || !I18N[LANG]) return en; const i = I18X.get(en); return i === undefined ? en : (I18N[LANG][i] || en); };
   const fmt = (v, d = 3) => (v === null || v === undefined || !isFinite(v)) ? '—' : Math.abs(v) >= 1e4 || (Math.abs(v) < 1e-3 && v !== 0) ? v.toExponential(2) : (+v.toPrecision(d)).toString();
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -125,15 +131,15 @@
     $('#fin').onchange = (e) => addFiles(e.target.files); $('#din').onchange = (e) => addFiles(e.target.files); $('#demo').onclick = loadDemo; }
 
   // ------------------------------------------------------------------ tabs
-  const TABS = [['site', 'Site et manips', 'Site and surveys'], ['seis', 'Sismique', 'Seismic'], ['ert', 'Résistivité (ERT)', 'Resistivity (ERT)'], ['gpr', 'Radar (GPR)', 'Radar (GPR)'], ['save', 'Sauvegarder', 'Save'], ['help', 'Mode d\'emploi', 'How to']];
+  const TABS = [['site', 'Site et manips', 'Site and surveys'], ['seis', 'Sismique', 'Seismic'], ['ert', 'Résistivité (ERT)', 'Resistivity (ERT)'], ['gpr', 'Radar (GPR)', 'Radar (GPR)'], ['joint', 'Interprétation conjointe', 'Joint interpretation'], ['save', 'Sauvegarder', 'Save'], ['help', 'Mode d\'emploi', 'How to']];
   function render() {
-    document.documentElement.lang = LANG; $('#lang').value = LANG;
+    document.documentElement.lang = ({ cn: 'zh', jp: 'ja', no: 'nb' })[LANG] || LANG; $('#lang').value = LANG;
     $('#sub').textContent = T('Données brutes du stage de terrain : lire, contrôler, pointer, inverser — tout dans le navigateur', 'Raw field-camp data: read, check, pick, invert — all in the browser');
-    const back = $('#back'); back.textContent = T('← Retour à la page de Nobuaki Fuji', '← Back to Nobuaki Fuji\'s page'); back.href = LANG === 'fr' ? 'https://seismobassoon.github.io/fr/' : 'https://seismobassoon.github.io/';
+    const back = $('#back'); back.textContent = T('← Retour à la page de Nobuaki Fuji', '← Back to Nobuaki Fuji\'s page'); back.href = 'https://seismobassoon.github.io/' + (LANG === 'en' ? '' : LANG + '/') + 'education/';
     $('#foot').textContent = T('Stage de terrain de géophysique — IPGP · MuseSeLFiE (médiation, IUF)', 'Geophysics field camp — IPGP · MuseSeLFiE (outreach, IUF)');
     $('#tabs').innerHTML = TABS.map(([k, fr, en]) => `<button data-tab="${k}" aria-selected="${st.tab === k}">${T(fr, en)}</button>`).join('');
     for (const b of $$('#tabs button')) b.onclick = () => { st.tab = b.dataset.tab; render(); };
-    ({ site: renderSite, seis: renderSeis, ert: renderERT, gpr: renderGPR, save: renderSave, help: renderHelp })[st.tab]();
+    ({ site: renderSite, seis: renderSeis, ert: renderERT, gpr: renderGPR, joint: renderJoint, save: renderSave, help: renderHelp })[st.tab]();
     bindPng();
   }
   $('#lang').onchange = (e) => { LANG = e.target.value; try { localStorage.setItem('terrain.lang', LANG); } catch (er) {} render(); };
@@ -827,13 +833,14 @@
       <div class="three"><div class="f"><label>${T('maille', 'cell')} (m)</label>${num('gwh', W.h, 0.01)}</div><div class="f"><label>${T('traces : 1 sur', 'traces: 1 in')}</label>${num('gwev', W.every, 1)}</div><div class="f"><label>t<sub>max</sub> (ns)</label>${num('gwtm', W.tmax, 5)}</div></div>
       <div class="three"><div class="f"><label>${T('ignorer avant', 'ignore before')} (ns)</label>${num('gwmu', W.mute, 1)}</div><div class="f"><label>σ ${T('du sol', 'of the ground')} (mS/m)</label>${num('gwsig', W.sig, 1)}</div><div class="f"><label>${T('itér. / bande', 'iter. / band')}</label>${num('gwit', W.iters, 1)}</div></div>
       <div class="f"><label>${T('bandes (MHz), étape par étape', 'bands (MHz), stage by stage')}</label><input id="gwb" value="${esc(W.bands || `${Math.round(fc * 0.25)}-${Math.round(fc * 0.6)}, ${Math.round(fc * 0.25)}-${Math.round(fc * 0.9)}`)}"></div>
+      <label class="row hint"><input type="checkbox" id="gwbg" ${W.bgr !== false ? 'checked' : ''}> ${T('retirer la trace moyenne des données observées et calculées (supprime l\'onde directe et les résonances d\'antenne, garde réflexions et diffractions)', 'remove the mean trace from observed and computed data (removes the direct wave and antenna ringing, keeps reflections and diffractions)')}</label>
       <div class="row"><button class="btn" id="gwgo" ${W.busy ? 'disabled' : ''}>${T('Lancer la FWI radar', 'Run the radar FWI')}</button><button class="btn alt" id="gwstop" ${W.busy ? '' : 'disabled'}>stop</button></div><div class="status" id="gwstat">${esc(W.msg)}</div>`; }
   function gfwiView() { const W = st.gpr.fwi; if (!W || (!W.res && !W.busy)) return '';
     return `<div class="card"><h4>FWI radar — ε<sub>r</sub> <span class="row" id="gwleg"></span><span class="row"><button class="btn alt" id="xgwmod">CSV</button>${pngBtn('cgweps', 'fwi_radar_eps')}</span></h4><canvas id="cgweps"></canvas></div>
       <div class="card"><h4>${T('Traces observées (noir) et calculées (rose)', 'Observed (black) and computed (pink) traces')} ${pngBtn('cgwav', 'fwi_radar_traces')}</h4><canvas id="cgwav"></canvas></div>
       <div class="card"><h4>${T('Écart (1 − corrélation moyenne)', 'Misfit (1 − mean correlation)')} ${pngBtn('cgwJ', 'fwi_radar_convergence')}</h4><canvas id="cgwJ"></canvas></div>`; }
   function bindGFWI(p) { const W = st.gpr.fwi; if (!W) return; const on = (id, k, f = Number) => { const e = $('#' + id); if (e) e.onchange = () => { W[k] = f(e.value); saveLocal(); }; };
-    on('gwxa', 'xa'); on('gwxb', 'xb'); on('gwdep', 'depth'); on('gwh', 'h'); on('gwev', 'every'); on('gwtm', 'tmax'); on('gwmu', 'mute'); on('gwsig', 'sig'); on('gwit', 'iters'); on('gwb', 'bands', String);
+    on('gwxa', 'xa'); on('gwxb', 'xb'); on('gwdep', 'depth'); on('gwh', 'h'); on('gwev', 'every'); on('gwtm', 'tmax'); on('gwmu', 'mute'); on('gwsig', 'sig'); on('gwit', 'iters'); on('gwb', 'bands', String); const bg = $('#gwbg'); if (bg) bg.onchange = () => { W.bgr = bg.checked; saveLocal(); };
     if ($('#gwgo')) $('#gwgo').onclick = () => runGFWI(p); if ($('#gwstop')) $('#gwstop').onclick = () => { if (gfwiWorker) gfwiWorker.terminate(); gfwiWorker = null; W.busy = false; W.msg += ' · ' + T('arrêté', 'stopped'); renderGPR(); };
     if ($('#xgwmod')) $('#xgwmod').onclick = () => { const R = W.res; if (!R) return; let s = 'x_m;depth_m;eps_r;v_m_ns\n'; for (let j = R.air; j < R.nz; j++) for (let i = 0; i < R.nx; i++) { const e = R.par.epsr[i + j * R.nx]; s += `${(R.x0 + i * R.h).toFixed(3)};${((j - R.air) * R.h).toFixed(3)};${e.toFixed(2)};${(0.2998 / Math.sqrt(e)).toFixed(4)}\n`; } download(`${slug()}_fwi_radar.csv`, s, 'text/csv'); }; }
   let gfwiWorker = null;
@@ -844,7 +851,7 @@
     if (shots.length < 2) { W.msg = T('Fenêtre trop petite.', 'Window too small.'); renderGPR(); return; }
     const fcM = p.freqMHz || 250, stages = (W.bands || `${Math.round(fcM * 0.25)}-${Math.round(fcM * 0.6)}, ${Math.round(fcM * 0.25)}-${Math.round(fcM * 0.9)}`).split(/[,;]/).map(b => b.split(/[-–]/).map(v => +v * 1e6)).filter(b => b.length === 2 && b.every(isFinite));
     const cfg = { kind: 'gpr', nx, nz, h, x0, pad: 14, start: { epsr, sig }, shots: shots.map(({ xm, ...s }) => s), stages, tmax: W.tmax * 1e-9, iters: W.iters, f0: (p.freqMHz || 250) * 1e6 * 0.6,
-      window: W.mute > 0 ? { pre: 0, len: 1 } : null, to2D: false, invert: ['epsr'], airRows: air, smooth: 1.5 };
+      window: W.mute > 0 ? { pre: 0, len: 1 } : null, to2D: false, invert: ['epsr'], airRows: air, smooth: 1.5, removeMean: W.bgr !== false };
     W.busy = true; W.hist = []; W.msg = T('préparation…', 'preparing…'); W.res = { nx, nz, h, x0, air, par: { epsr }, xs: shots.map(s => s.xm) }; renderGPR();
     const base = location.href.replace(/[^/]*$/, ''), src = `importScripts('${base}tseis.js','${base}lab-engine.js','${base}tfwi.js'); onmessage = (ev) => { try { for (const r of TFWI.invert(ev.data)) { if (r.type === 'iter') postMessage({ type: 'iter', stage: r.stage, it: r.it, J: r.J, stalled: !!r.stalled, par: r.par, syn: r.syn.map(s => s.map(t => Float32Array.from(t))), obs: r.obs.map(s => s.map(t => Float32Array.from(t))), win: r.win.map(s => s.map(w => w && Float32Array.from(w))) }); else postMessage(r); } postMessage({ type: 'done' }); } catch (e) { postMessage({ type: 'error', msg: e.message }); } };`;
     try { if (gfwiWorker) gfwiWorker.terminate(); gfwiWorker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' }))); } catch (e) { W.busy = false; W.msg = e.message; renderGPR(); return; }
@@ -865,12 +872,139 @@
         for (const [arr, nm, col] of [[oo, no, G2.ink], [ss, ns, '#ff5c8a']]) { g.strokeStyle = col; g.lineWidth = 1.1; g.beginPath(); for (let n = 0; n < nt; n++) g[n ? 'lineTo' : 'moveTo'](G2.X(x + 0.45 * dx * arr[n] / nm), G2.Y(n * dt)); g.stroke(); } });
       g.restore(); G2.axes(); }
     const cj = $('#cgwJ'); if (cj && W.hist.length) { const H = W.hist, F2 = frame(cj, { x: [0, H.length - 1 || 1], y: [0, Math.max(...H.map(h => h.J)) * 1.1], aspect: 0.22, xl: T('itération', 'iteration'), yl: '1 − corr' }); F2.axes(); F2.g.strokeStyle = '#ff5c8a'; F2.g.lineWidth = 2; F2.g.beginPath(); H.forEach((h, k) => F2.g[k ? 'lineTo' : 'moveTo'](F2.X(k), F2.Y(h.J))); F2.g.stroke(); } }
+  // ================================================================== JOINT INTERPRETATION (petrophysics + geological classes)
+  const GEO_COL = ['#d9b26f', '#8c6d4f', '#6f8a73', '#9aa3ad', '#c46b4f', '#5b6b7d'];
+  function jointState() { return st.joint = st.joint || { use: { seis: true, ert: true, gpr: true }, off: { seis: 0, ert: 0, gpr: 0 }, gprConst: false, dx: 0.5, depth: 0,
+    a: 1, m: 2, n: 2, rhow: 10, alpha: 0.02, Tsurf: 6, Tdeep: 12, dT: 2.5, petro: 'topp', epsS: 5, vRock: 1800, vSoil: 800, k: 4, names: {}, map: 'classes' }; }
+  // samplers of each method's model in its own x coordinate and depth below the surface; null when there is no model
+  function samplers() { const S = st.seis, W = st.fwi, E2 = st.ert.result, G = st.gpr, out = {};
+    if (W.res && W.hist && W.hist.length) { const R = W.res; out.seis = { name: 'FWI', x0: R.x0, x1: R.x0 + (R.nx - 1) * R.h, z1: (R.nz - 1) * R.h, f: (x, z) => { const i = (x - R.x0) / R.h, j = z / R.h; if (i < 0 || j < 0 || i > R.nx - 1 || j > R.nz - 1) return NaN; return R.par.vp[Math.round(i) + Math.round(j) * R.nx]; } }; }
+    else if (S.tomo.result) { const R = S.tomo.result, gm = R.gm; out.seis = { name: 'tomo', x0: gm.x0, x1: gm.x0 + (gm.nx - 1) * gm.h, z1: (gm.nz - 1) * gm.h - (gm.surf ? Math.max(...gm.surf) : 0), f: (x, z) => { if (x < gm.x0 || x > gm.x0 + (gm.nx - 1) * gm.h) return NaN; const zz = z + (gm.surf ? surfDepth(gm, x) : 0); if (zz > (gm.nz - 1) * gm.h) return NaN;
+      const cv = R.cov[Math.round((x - gm.x0) / gm.h) + Math.round(zz / gm.h) * gm.nx]; if (!(cv > 0.05 * gm.h)) return NaN; return 1 / TSEIS.sampleN(gm, R.slow, x, zz); } }; }
+    if (E2) { const ms = E2.mesh, pe = ms.pxEdges, ze = ms.pzEdges; out.ert = { name: 'ERT', x0: pe[0], x1: pe.at(-1), z1: ze.at(-1), f: (x, z) => { if (x < pe[0] || x > pe.at(-1) || z > ze.at(-1)) return NaN; let px = 0; while (px < ms.npx - 1 && x > pe[px + 1]) px++; let pz = 0; while (pz < ms.npz - 1 && z > ze[pz + 1]) pz++; return Math.exp(E2.m[px + pz * ms.npx]); } }; }
+    const GR = G.fwi && G.fwi.res && G.fwi.hist && G.fwi.hist.length ? G.fwi.res : null;
+    if (GR) out.gpr = { name: 'FWI radar', x0: GR.x0, x1: GR.x0 + (GR.nx - 1) * GR.h, z1: (GR.nz - GR.air - 1) * GR.h, f: (x, z) => { const i = Math.round((x - GR.x0) / GR.h), j = Math.round(z / GR.h) + GR.air; if (i < 0 || i >= GR.nx || j >= GR.nz) return NaN; return GR.par.epsr[i + j * GR.nx]; } };
+    else if (G.profs.length && jointState().gprConst) { const p = G.profs[G.cur], er = (0.2998 / G.v) ** 2, L = (p.ntr - 1) * p.dxUser, z1 = G.v * p.timeWindow / 2; out.gpr = { name: T('radar (v constante)', 'radar (constant v)'), x0: 0, x1: L, z1, f: (x, z) => (x >= 0 && x <= L && z <= z1 ? er : NaN) }; }
+    return out; }
+  const epsW = (T0) => 87.74 - 0.40008 * T0 + 9.398e-4 * T0 * T0 - 1.41e-6 * T0 ** 3;   // free water permittivity vs temperature (°C)
+  function computeJoint() { const J = jointState(), sm = samplers(), use = Object.keys(sm).filter(k => J.use[k]); if (!use.length) return null;
+    // the section covers the part of the line that all ticked methods see (else all of it)
+    let xa = Math.max(...use.map(k => sm[k].x0 + J.off[k])), xb = Math.min(...use.map(k => sm[k].x1 + J.off[k]));
+    if (!(xb - xa > 2 * J.dx)) { xa = Math.min(...use.map(k => sm[k].x0 + J.off[k])); xb = Math.max(...use.map(k => sm[k].x1 + J.off[k])); }
+    const zb = J.depth > 0 ? J.depth : Math.min(...use.map(k => sm[k].z1)), h = J.dx;
+    const nx = Math.max(2, Math.round((xb - xa) / h)), nz = Math.max(2, Math.round(zb / h)), N = nx * nz, F = { vp: new Float64Array(N).fill(NaN), rho: new Float64Array(N).fill(NaN), eps: new Float64Array(N).fill(NaN) };
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = xa + (i + 0.5) * h, z = (j + 0.5) * h, q = i + j * nx;
+      if (use.includes('seis')) F.vp[q] = sm.seis.f(x - J.off.seis, z); if (use.includes('ert')) F.rho[q] = sm.ert.f(x - J.off.ert, z); if (use.includes('gpr')) F.eps[q] = sm.gpr.f(x - J.off.gpr, z); }
+    // temperature with depth (seasonal wave damped over dT metres) and its effect on the pore water
+    const Tz = (z) => J.Tdeep + (J.Tsurf - J.Tdeep) * Math.exp(-z / Math.max(0.1, J.dT)), P = { T: new Float64Array(N), thR: new Float64Array(N).fill(NaN), thE: new Float64Array(N).fill(NaN), phi: new Float64Array(N).fill(NaN), sw: new Float64Array(N).fill(NaN), rho25: new Float64Array(N).fill(NaN) };
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const q = i + j * nx, z = (j + 0.5) * h, Tq = Tz(z), rw = J.rhow * (1 + J.alpha * (25 - Tq)) / 1;   // rho_w(T) = rho_w(25) / (1 + alpha (T - 25)) ~ rho_w(25)(1 + alpha (25 - T))
+      P.T[q] = Tq; const e = F.eps[q], r = F.rho[q];
+      if (isFinite(e)) P.thR[q] = J.petro === 'topp' ? Math.max(0, -5.3e-2 + 2.92e-2 * e - 5.5e-4 * e * e + 4.3e-6 * e ** 3) : Math.max(0, (Math.sqrt(e) - Math.sqrt(J.epsS)) / (Math.sqrt(epsW(Tq)) - 1));   // Topp 1980, or CRIM with phi ~ theta bound
+      if (isFinite(r)) { P.rho25[q] = r / (1 + J.alpha * (25 - Tq)); P.thE[q] = Math.min(1, Math.pow(J.a * rw / r, 1 / J.n)); }   // Archie with m = n: rho = a rho_w theta^-n
+      if (isFinite(r) && isFinite(P.thR[q]) && P.thR[q] > 0 && J.m !== J.n) { const ph = Math.pow(r * P.thR[q] ** J.n / (J.a * rw), 1 / (J.n - J.m)); if (isFinite(ph)) { P.phi[q] = Math.min(0.7, Math.max(0.01, ph)); P.sw[q] = Math.min(1, P.thR[q] / P.phi[q]); } } }
+    // geological classes: k-means on the standardised features that are present
+    const feats = [['rho', (v) => Math.log10(v)], ['vp', (v) => v], ['eps', (v) => v]].filter(([k]) => (k === 'rho' && use.includes('ert')) || (k === 'vp' && use.includes('seis')) || (k === 'eps' && use.includes('gpr')));
+    const idx = [], X = []; for (let q = 0; q < N; q++) { const row = feats.map(([k, f]) => f(F[k][q])); if (row.every(isFinite)) { idx.push(q); X.push(row); } }
+    // a feature that is constant (e.g. radar with a single velocity) cannot separate classes: drop it from the clustering
+    for (let c = feats.length - 1; c >= 0; c--) { let lo = Infinity, hi = -Infinity; for (const r of X) { lo = Math.min(lo, r[c]); hi = Math.max(hi, r[c]); } if (feats.length > 1 && !(hi - lo > 1e-9 * (Math.abs(hi) + 1))) { feats.splice(c, 1); X.forEach(r => r.splice(c, 1)); } }
+    let cls = null, cent = [], stats = null;
+    if (X.length > J.k * 5 && feats.length) { const d = feats.length, mu = Array(d).fill(0), sd = Array(d).fill(0); for (const r of X) r.forEach((v, c) => { mu[c] += v / X.length; }); for (const r of X) r.forEach((v, c) => { sd[c] += (v - mu[c]) ** 2 / X.length; }); sd.forEach((v, c) => { sd[c] = Math.sqrt(v) || 1; });
+      const Z = X.map(r => r.map((v, c) => (v - mu[c]) / sd[c])), k = Math.min(J.k, 6);
+      // k-means++ with a fixed seed (reproducible)
+      let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647); const C = [Z[Math.floor(rnd() * Z.length)].slice()];
+      while (C.length < k) { const dd = Z.map(z => Math.min(...C.map(c => c.reduce((s2, v, i) => s2 + (z[i] - v) ** 2, 0)))), tot = dd.reduce((a, b) => a + b, 0); let r = rnd() * tot, i = 0; while ((r -= dd[i]) > 0 && i < Z.length - 1) i++; C.push(Z[i].slice()); }
+      const lab = new Int32Array(Z.length); for (let it = 0; it < 40; it++) { let ch = 0; Z.forEach((z, n) => { let b = 0, bd = Infinity; C.forEach((c, j) => { const dd = c.reduce((s2, v, i) => s2 + (z[i] - v) ** 2, 0); if (dd < bd) { bd = dd; b = j; } }); if (lab[n] !== b) { lab[n] = b; ch++; } });
+        C.forEach((c, j) => { const m2 = Z.filter((_, n) => lab[n] === j); if (m2.length) c.forEach((_, i) => { c[i] = m2.reduce((s2, z) => s2 + z[i], 0) / m2.length; }); }); if (!ch) break; }
+      // order classes by depth of their centre of mass (shallow first) so colours stay stable
+      const zc = C.map((_, j) => { const qs = idx.filter((_, n) => lab[n] === j); return qs.reduce((s2, q) => s2 + Math.floor(q / nx), 0) / Math.max(1, qs.length); }), order = zc.map((v, j) => [v, j]).sort((a, b) => a[0] - b[0]).map(p => p[1]), rank = new Int32Array(k); order.forEach((j, r) => { rank[j] = r; });
+      cls = new Int32Array(N).fill(-1); idx.forEach((q, n) => { cls[q] = rank[lab[n]]; });
+      cent = order.map(j => { const o = {}; feats.forEach(([kk], i) => { const v = C[j][i] * sd[i] + mu[i]; o[kk] = kk === 'rho' ? 10 ** v : v; }); o.n = lab.filter(l => l === j).length; return o; });
+      nameClasses(cent, J); stats = { feats: feats.map(f => f[0]), n: X.length }; }
+    return { nx, nz, h, xa, F, P, cls, cent, stats, sm, use }; }
+  // names from absolute thresholds first, then from contrasts between classes so that two classes never get the same name
+  function nameClasses(cent, J) { const has = (c, k) => isFinite(c[k]), used = new Set();
+    const absName = (c) => { if (has(c, 'vp') && c.vp >= J.vRock) return T('roche (calcaire, grès…)', 'rock (limestone, sandstone…)');
+      if (has(c, 'rho') && c.rho < 20) return T('argile / sol saturé', 'clay / saturated soil');
+      if (has(c, 'eps') && c.eps > 18) return T('sol très humide', 'very wet soil');
+      if (has(c, 'rho') && c.rho > 300) return T('sable / graviers secs, remblai', 'dry sand / gravel, fill'); return null; };
+    const rel = (c) => { const r = (k) => { const v = cent.filter(d => has(d, k)).map(d => d[k]).sort((a, b) => a - b); return v.length > 1 ? v.indexOf(c[k]) / (v.length - 1) : 0.5; };
+      const rr = has(c, 'rho') ? r('rho') : 0.5, rv = has(c, 'vp') ? r('vp') : 0.5, re = has(c, 'eps') ? r('eps') : 0.5;
+      if (rv >= 0.99 && rv > rr) return T('sol compact / roche altérée', 'compact soil / weathered rock');
+      if (rr <= 0.01 || re >= 0.99) return T('limon argileux humide', 'wet clayey silt');
+      if (rr >= 0.99) return T('sol sableux sec', 'dry sandy soil');
+      if (rv <= 0.01) return T('sol meuble de surface', 'loose topsoil');
+      return T('limon', 'silt'); };
+    cent.forEach((c, i) => { let n = absName(c) || rel(c); if (used.has(n)) n = n + ' (' + (i + 1) + ')'; used.add(n); c.auto = n; }); }
+  let JR = null;
+  function renderJoint() { const J = jointState(), sm = samplers(), has = (k) => !!sm[k];
+    const num = (id, v, step = 'any') => `<input id="${id}" type="number" step="${step}" value="${v}">`;
+    const src = (k, fr, en) => `<div class="two"><label class="row hint"><input type="checkbox" data-ju="${k}" ${J.use[k] && has(k) ? 'checked' : ''} ${has(k) ? '' : 'disabled'}> ${T(fr, en)} ${has(k) ? '<span class="ok">(' + esc(sm[k].name) + ')</span>' : '<span class="warn">' + T('pas encore de modèle', 'no model yet') + '</span>'}</label><div class="f"><label>${T('début sur la ligne commune (m)', 'start on the common line (m)')}</label><input data-jo="${k}" type="number" step="0.5" value="${J.off[k]}"></div></div>`;
+    $('#ctl').innerHTML = `<h2>${T('Interprétation conjointe', 'Joint interpretation')}</h2>
+      <p class="hint">${T('Les trois méthodes voient la même chose sous trois angles : la vitesse sismique dépend de la rigidité (roche, compaction), la résistivité de l\'eau et de l\'argile, la permittivité radar presque uniquement de la quantité d\'eau. Mis sur une même ligne, on en tire teneur en eau, porosité, effet de la température, et une coupe par grands ensembles.', 'The three methods see the same ground from three angles: seismic velocity depends on stiffness (rock, compaction), resistivity on water and clay, radar permittivity almost only on the amount of water. Put on a common line, they give water content, porosity, the temperature effect, and a section by main units.')}</p>
+      <h3>${T('Modèles utilisés', 'Models used')}</h3>${src('seis', 'sismique (V<sub>p</sub>)', 'seismic (V<sub>p</sub>)')}${src('ert', 'résistivité', 'resistivity')}${src('gpr', 'radar (ε<sub>r</sub>)', 'radar (ε<sub>r</sub>)')}
+      <label class="row hint"><input type="checkbox" id="jgc" ${J.gprConst ? 'checked' : ''}> ${T('sans FWI radar : utiliser la vitesse des hyperboles (ε<sub>r</sub> constant)', 'without radar FWI: use the hyperbola velocity (constant ε<sub>r</sub>)')}</label>
+      <p class="hint">${T('Les méthodes doivent être sur la même ligne (ou parallèles et proches) : donnez la position de leur début sur une ligne commune.', 'The methods must be on the same line (or close and parallel): give the position of their start on a common line.')}</p>
+      <div class="two"><div class="f"><label>${T('maille (m)', 'cell (m)')}</label>${num('jdx', J.dx, 0.1)}</div><div class="f"><label>${T('profondeur (m, 0 = auto)', 'depth (m, 0 = auto)')}</label>${num('jdep', J.depth, 1)}</div></div>
+      <h3>${T('Eau : radar', 'Water: radar')}</h3>
+      <div class="two"><div class="f"><label>${T('loi', 'law')}</label><select id="jpet"><option value="topp" ${J.petro === 'topp' ? 'selected' : ''}>Topp (1980)</option><option value="crim" ${J.petro === 'crim' ? 'selected' : ''}>CRIM</option></select></div><div class="f"><label>ε<sub>r</sub> ${T('des grains (CRIM)', 'of the grains (CRIM)')}</label>${num('jes', J.epsS, 0.5)}</div></div>
+      <h3>${T('Eau et argile : résistivité (Archie)', 'Water and clay: resistivity (Archie)')}</h3>
+      <p class="hint">ρ = a ρ<sub>w</sub> φ<sup>−m</sup> S<sub>w</sub><sup>−n</sup> ; ${T('avec m = n : ρ = a ρ<sub>w</sub> θ<sup>−n</sup> (θ = φ S<sub>w</sub>). Si m ≠ n, radar + ERT donnent aussi φ et S<sub>w</sub>.', 'with m = n: ρ = a ρ<sub>w</sub> θ<sup>−n</sup> (θ = φ S<sub>w</sub>). If m ≠ n, radar + ERT also give φ and S<sub>w</sub>.')}</p>
+      <div class="three"><div class="f"><label>a</label>${num('ja', J.a, 0.1)}</div><div class="f"><label>m</label>${num('jm', J.m, 0.1)}</div><div class="f"><label>n</label>${num('jn', J.n, 0.1)}</div></div>
+      <div class="two"><div class="f"><label>ρ<sub>w</sub> ${T('de l\'eau à 25 °C', 'of the water at 25 °C')} (Ω·m)</label>${num('jrw', J.rhow, 1)}</div><div class="f"><label>α (/°C)</label>${num('jal', J.alpha, 0.001)}</div></div>
+      <p class="hint">${T('Attention : l\'argile conduit aussi par la surface de ses grains ; Archie surestime alors la teneur en eau (θ proche de 1 = signe d\'argile).', 'Beware: clay also conducts along its grain surfaces; Archie then overestimates the water content (θ near 1 = sign of clay).')}</p>
+      <h3>${T('Température', 'Temperature')}</h3>
+      <p class="hint">${T('L\'eau conduit ~2 % de mieux par °C : à 6 °C, ρ<sub>w</sub> est ~40 % plus forte qu\'à 25 °C. Onde saisonnière amortie avec la profondeur : T(z) = T<sub>prof</sub> + (T<sub>surf</sub> − T<sub>prof</sub>) e<sup>−z/d</sup>.', 'Water conducts ~2 % better per °C: at 6 °C, ρ<sub>w</sub> is ~40 % higher than at 25 °C. Seasonal wave damped with depth: T(z) = T<sub>deep</sub> + (T<sub>surf</sub> − T<sub>deep</sub>) e<sup>−z/d</sup>.')}</p>
+      <div class="three"><div class="f"><label>T<sub>surf</sub> (°C)</label>${num('jts', J.Tsurf, 0.5)}</div><div class="f"><label>T<sub>prof</sub> (°C)</label>${num('jtd', J.Tdeep, 0.5)}</div><div class="f"><label>d (m)</label>${num('jdt', J.dT, 0.5)}</div></div>
+      <h3>${T('Roche : sismique', 'Rock: seismic')}</h3>
+      <div class="two"><div class="f"><label>${T('roche si V<sub>p</sub> ≥', 'rock if V<sub>p</sub> ≥')} (m/s)</label>${num('jvr', J.vRock, 50)}</div><div class="f"><label>${T('sol meuble si V<sub>p</sub> <', 'loose soil if V<sub>p</sub> <')} (m/s)</label>${num('jvs', J.vSoil, 50)}</div></div>
+      <h3>${T('Grands ensembles', 'Main units')}</h3>
+      <div class="f"><label>${T('nombre de classes', 'number of classes')}</label>${num('jk', J.k, 1)}</div>
+      <button class="btn" id="jgo">${T('Calculer', 'Compute')}</button>`;
+    $('#view').innerHTML = `<div class="card"><h4>${T('Coupe interprétée', 'Interpreted section')} <span class="row"><select id="jmap">${[['classes', T('grands ensembles', 'main units')], ['thR', T('teneur en eau θ (radar)', 'water content θ (radar)')], ['thE', T('teneur en eau θ (ERT, Archie)', 'water content θ (ERT, Archie)')], ['phi', T('porosité φ (radar + ERT)', 'porosity φ (radar + ERT)')], ['sw', T('saturation S<sub>w</sub>', 'saturation S<sub>w</sub>')], ['T', T('température T(z)', 'temperature T(z)')], ['rho25', T('résistivité ramenée à 25 °C', 'resistivity at 25 °C')], ['vp', 'V<sub>p</sub>'], ['rho', T('résistivité', 'resistivity')], ['eps', 'ε<sub>r</sub>']].map(([k, t]) => `<option value="${k}" ${J.map === k ? 'selected' : ''}>${t}</option>`).join('')}</select>${pngBtn('cjoint', 'coupe_interpretee')}</span></h4><canvas id="cjoint"></canvas><div id="jleg" class="hint"></div></div>
+      <div class="card"><h4>${T('Diagramme croisé des propriétés', 'Cross-plot of the properties')} ${pngBtn('cjx', 'diagramme_croise')}</h4><canvas id="cjx"></canvas></div>
+      <div class="card"><h4>${T('Les classes et leur nom', 'The classes and their names')} <span class="row"><button class="btn alt" id="xjcsv">CSV</button></span></h4><div id="jtab"></div><p class="hint">${T('Les noms sont proposés d\'après les valeurs typiques ; corrigez-les avec ce que vous avez vu sur le terrain (affleurement, tarière, puits…).', 'Names are suggested from typical values; correct them with what you saw in the field (outcrop, auger, well…).')}</p></div>`;
+    const set = (id, k) => { const e = $('#' + id); if (e) e.onchange = () => { J[k] = e.type === 'number' ? +e.value : e.value; saveLocal(); go(); }; };
+    [['jdx', 'dx'], ['jdep', 'depth'], ['jpet', 'petro'], ['jes', 'epsS'], ['ja', 'a'], ['jm', 'm'], ['jn', 'n'], ['jrw', 'rhow'], ['jal', 'alpha'], ['jts', 'Tsurf'], ['jtd', 'Tdeep'], ['jdt', 'dT'], ['jvr', 'vRock'], ['jvs', 'vSoil'], ['jk', 'k']].forEach(([a, b]) => set(a, b));
+    for (const e of $$('[data-ju]')) e.onchange = () => { J.use[e.dataset.ju] = e.checked; saveLocal(); go(); };
+    for (const e of $$('[data-jo]')) e.onchange = () => { J.off[e.dataset.jo] = +e.value; saveLocal(); go(); };
+    $('#jgc').onchange = (e) => { J.gprConst = e.target.checked; saveLocal(); renderJoint(); };
+    $('#jmap').onchange = (e) => { J.map = e.target.value; drawJoint(); }; $('#jgo').onclick = go;
+    $('#xjcsv').onclick = () => { if (!JR) return; let s2 = 'x_m;depth_m;vp_m_s;rho_ohm_m;eps_r;theta_radar;theta_ert;porosity;saturation;T_C;class;class_name\n'; const f = (v, d = 3) => (isFinite(v) ? (+v).toFixed(d) : '');
+      for (let j = 0; j < JR.nz; j++) for (let i = 0; i < JR.nx; i++) { const q = i + j * JR.nx, c = JR.cls ? JR.cls[q] : -1; s2 += `${(JR.xa + (i + 0.5) * JR.h).toFixed(2)};${((j + 0.5) * JR.h).toFixed(2)};${f(JR.F.vp[q], 0)};${f(JR.F.rho[q], 1)};${f(JR.F.eps[q], 2)};${f(JR.P.thR[q])};${f(JR.P.thE[q])};${f(JR.P.phi[q])};${f(JR.P.sw[q])};${f(JR.P.T[q], 1)};${c >= 0 ? c + 1 : ''};${c >= 0 ? (J.names[c] || JR.cent[c].auto) : ''}\n`; }
+      download(`${slug()}_interpretation_conjointe.csv`, s2, 'text/csv'); };
+    function go() { JR = computeJoint(); drawJoint(); }
+    go(); bindPng();
+  }
+  function drawJoint() { const J = jointState(), cv = $('#cjoint'); if (!cv) return; const R = JR;
+    if (!R) { cv.style.height = '60px'; $('#jleg').textContent = T('Aucun modèle : lancez une tomographie, une inversion ERT ou une FWI radar.', 'No model: run a tomography, an ERT inversion or a radar FWI.'); $('#jtab').innerHTML = ''; return; }
+    const xE = [], zE = []; for (let i = 0; i <= R.nx; i++) xE.push(R.xa + i * R.h); for (let j = 0; j <= R.nz; j++) zE.push(j * R.h);
+    const F = frame(cv, { x: [xE[0], xE.at(-1)], y: [0, zE.at(-1)], flipY: true, aspect: Math.min(0.6, Math.max(0.22, zE.at(-1) / (xE.at(-1) - xE[0]) * 1.4)), xl: T('position sur la ligne commune (m)', 'position on the common line (m)'), yl: T('profondeur (m)', 'depth (m)') });
+    const pick = { vp: R.F.vp, rho: R.F.rho, eps: R.F.eps, thR: R.P.thR, thE: R.P.thE, phi: R.P.phi, sw: R.P.sw, T: R.P.T, rho25: R.P.rho25 };
+    if (J.map === 'classes') { if (!R.cls) { $('#jleg').textContent = T('Pas assez de cellules couvertes par toutes les méthodes cochées : décochez-en une, ou recalez les débuts.', 'Not enough cells covered by all ticked methods: untick one, or adjust the starts.'); F.axes(); }
+      else { drawGrid(F, Float64Array.from(R.cls, c => (c < 0 ? NaN : c)), R.nx, R.nz, xE, zE, (c) => [...hex(GEO_COL[c % GEO_COL.length]), 1]);
+        F.axes();
+        $('#jleg').innerHTML = R.cent.map((c, i) => `<span class="row" style="display:inline-flex;margin-right:14px"><span style="display:inline-block;width:14px;height:14px;border-radius:3px;background:${GEO_COL[i % GEO_COL.length]}"></span> ${esc(J.names[i] || c.auto)}</span>`).join(''); } }
+    else { const a = pick[J.map], vals = Array.from(a).filter(isFinite); if (!vals.length) { $('#jleg').textContent = T('Pas de données pour cette carte (il faut les méthodes correspondantes).', 'No data for this map (the matching methods are needed).'); F.axes(); }
+      else { const lg = J.map === 'rho' || J.map === 'rho25', tr = (v) => (lg ? Math.log10(v) : v), lo = Math.min(...vals.map(tr)), hi = Math.max(...vals.map(tr)), cm = ['thR', 'thE', 'sw'].includes(J.map) ? 'viridis' : J.map === 'T' ? 'plasma_r' : lg ? 'rainbow' : 'plasma_r';
+        drawGrid(F, a, R.nx, R.nz, xE, zE, (v) => cmap(cm, (tr(v) - lo) / ((hi - lo) || 1))); F.axes(); const unit = { vp: 'm/s', rho: 'Ω·m', rho25: 'Ω·m', eps: '', thR: 'm³/m³', thE: 'm³/m³', phi: '', sw: '', T: '°C' }[J.map];
+        $('#jleg').innerHTML = legend(cm, lg ? 10 ** lo : lo, lg ? 10 ** hi : hi, unit, lg); } }
+    // cross-plot
+    const cx = $('#cjx'); if (cx) { const fs = R.stats ? R.stats.feats : []; if (fs.length < 2) { cx.style.height = '40px'; } else {
+      const [fa, fb] = fs, tr = (k, v) => (k === 'rho' ? Math.log10(v) : v), xs = [], ys = [], cs = []; for (let q = 0; q < R.nx * R.nz; q++) { const u = R.F[fa][q], v = R.F[fb][q]; if (isFinite(u) && isFinite(v) && R.cls[q] >= 0) { xs.push(tr(fa, u)); ys.push(tr(fb, v)); cs.push(R.cls[q]); } }
+      const lab = { rho: 'log₁₀ ρ (Ω·m)', vp: 'V_p (m/s)', eps: 'ε_r' }, G2 = frame(cx, { x: [Math.min(...xs), Math.max(...xs)], y: [Math.min(...ys), Math.max(...ys)], aspect: 0.4, xl: lab[fa], yl: lab[fb] }); G2.axes(); G2.clip();
+      xs.forEach((x, n) => { G2.g.fillStyle = GEO_COL[cs[n] % GEO_COL.length]; G2.g.beginPath(); G2.g.arc(G2.X(x), G2.Y(ys[n]), 2.2, 0, 7); G2.g.fill(); }); G2.g.restore(); } }
+    // class table
+    const tb = $('#jtab'); if (tb) tb.innerHTML = R.cls ? `<div class="scroll"><table class="t"><tr><th></th><th>${T('nom', 'name')}</th><th>V<sub>p</sub> (m/s)</th><th>ρ (Ω·m)</th><th>ε<sub>r</sub></th><th>${T('cellules', 'cells')}</th></tr>${R.cent.map((c, i) => `<tr><td><span style="display:inline-block;width:14px;height:14px;border-radius:3px;background:${GEO_COL[i % GEO_COL.length]}"></span></td><td><input data-jn="${i}" value="${esc(J.names[i] || c.auto)}"></td><td>${fmt(c.vp, 3)}</td><td>${fmt(c.rho, 3)}</td><td>${fmt(c.eps, 3)}</td><td>${c.n}</td></tr>`).join('')}</table></div>` : '';
+    for (const e of $$('[data-jn]')) e.onchange = () => { J.names[+e.dataset.jn] = e.value; saveLocal(); drawJoint(); };
+  }
+  const hex = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
   // ================================================================== SAVE / LOAD
   function projectJSON() { const S = st.seis;
     return { app: 'flexOPT Terrain', version: 1, saved: new Date().toISOString(), lang: LANG, proj: st.proj,
       seis: { shots: S.shots.map(s => ({ name: s.name, sx: s.sx, recX: s.recX })), picks: Object.fromEntries(Object.entries(S.picks).map(([k, v]) => [k, v.map(t => (isFinite(t) ? +t.toFixed(6) : null))])), dead: S.dead, mutes: S.mutes, proc: S.proc,
         tomo: { ...S.tomo, result: S.tomo.result ? { gm: S.tomo.result.gm, v: Array.from(S.tomo.result.slow, s => +(1 / s).toFixed(1)), rms: S.tomo.result.rms, chi2: S.tomo.result.chi2 } : null, prior: S.tomo.prior ? { ...S.tomo.prior, v: Array.from(S.tomo.prior.v), w: Array.from(S.tomo.prior.w) } : null, busy: false } },
       ert: { mask: st.ert.mask, inv: st.ert.inv, thr: st.ert.thr, result: st.ert.result ? { file: st.ert.result.file, rho: Array.from(st.ert.result.m, v => +Math.exp(v).toFixed(2)), pxEdges: st.ert.result.mesh.pxEdges, pzEdges: st.ert.result.mesh.pzEdges, chi2: st.ert.result.chi2 } : null },
+      joint: st.joint || null,
       gpr: { proc: st.gpr.proc, v: st.gpr.v, hyp: st.gpr.hyp, profs: st.gpr.profs.map(p => ({ name: p.name, dxUser: p.dxUser, freqMHz: p.freqMHz })) } };
   }
   function loadProject(j) { if (!j || j.app !== 'flexOPT Terrain') throw new Error('not a flexOPT Terrain project');
@@ -878,6 +1012,7 @@
     if (j.seis) { S.picks = Object.fromEntries(Object.entries(j.seis.picks || {}).map(([k, v]) => [k, v.map(t => (t === null ? NaN : t))])); S.dead = j.seis.dead || {}; S.mutes = j.seis.mutes || {}; Object.assign(S.proc, j.seis.proc || {});
       const tm = j.seis.tomo || {}; Object.assign(S.tomo, { ...tm, result: null, prior: tm.prior ? { ...tm.prior, v: Float64Array.from(tm.prior.v), w: Float64Array.from(tm.prior.w) } : null, busy: false });
       S.pendingGeom = j.seis.shots; applyGeom(); }
+    if (j.joint) st.joint = j.joint;
     if (j.ert) { st.ert.mask = j.ert.mask || {}; Object.assign(st.ert.inv, j.ert.inv || {}); st.ert.thr = j.ert.thr; }
     if (j.gpr) { Object.assign(st.gpr.proc, j.gpr.proc || {}); st.gpr.v = j.gpr.v || st.gpr.v; st.gpr.hyp = j.gpr.hyp || []; st.gpr.pendingProfs = j.gpr.profs; }
   }
@@ -949,13 +1084,15 @@
       <h3>2 · Sismique réfraction</h3><ol><li>Vérifiez la géométrie de chaque tir (position de la source, premier géophone, pas).</li><li>Réglez le filtre et le gain pour voir les premières arrivées ; masquez les traces mortes ou les zones bruitées.</li><li>Pointez : à la main (clic, ou clic glissé sur plusieurs traces) avec l'aide AIC, ou avec un guide (2 clics ou plus) puis « pointer le long du guide ». Vérifiez toujours à l'œil.</li><li>Regardez les hodochrones : les courbes de tirs voisins doivent se ressembler ; les temps réciproques (A→B et B→A) doivent être égaux.</li><li>Tomographie : choisissez la maille, la profondeur, le modèle de départ (gradient), le lissage. Vous pouvez dessiner un a priori (zone humide plus lente, banc de grès plus rapide…) avec une confiance. Lancez, puis comparez temps calculés et pointés. Les zones pâles ne sont pas vues par les rais.</li><li>Inversion des formes d'onde (FWI, expérimental) : partant du modèle de tomo, elle ajuste les sismogrammes eux-mêmes (acoustique ou élastique avec surface libre), d'abord dans une fenêtre autour des premières arrivées et à basse fréquence, puis en élargissant la bande. Comparez formes d'onde observées et calculées : si elles sont décalées de plus d'une demi-période, revenez à la tomo (saut de cycle).</li></ol>
       <h3>3 · Résistivité</h3><ol><li>Regardez la pseudo-section ; masquez les points aberrants (clic, ou automatique), par exemple une électrode mal plantée.</li><li>Inversez (2,5-D, lissage). Un χ² proche de 1 veut dire que le modèle explique les données à l'erreur près. Comparez Wenner et Schlumberger sur la même ligne.</li></ol>
       <h3>4 · Radar</h3><ol><li>Choisissez un profil, réglez dewow, temps zéro, retrait du fond et gain.</li><li>Ajustez des hyperboles de diffraction pour mesurer la vitesse v (et ε<sub>r</sub>), qui convertit le temps en profondeur.</li><li>Marquez les réflecteurs (nappe, interfaces, murs).</li><li>FWI radar (expérimental) : sur une petite fenêtre du profil, elle cherche la permittivité ε<sub>r</sub> (donc l'eau) qui explique les traces, en ignorant l'onde directe des premières nanosecondes.</li></ol>
-      <h3>5 · Sauvegarder</h3><p>Chaque figure a un bouton PNG ; chaque résultat a un export CSV. « Tout télécharger » crée un .zip à redéposer ici pour continuer chez vous. Le projet est aussi gardé automatiquement dans ce navigateur.</p>
+      <h3>5 · Interprétation conjointe</h3><ol><li>Cochez les modèles disponibles (tomo ou FWI sismique, ERT, FWI radar ou vitesse radar constante) et placez-les sur une ligne commune.</li><li>Réglez la pétrophysique : Topp ou CRIM pour l'eau vue par le radar, Archie (a, m, n, ρ<sub>w</sub>) pour la résistivité, et la température qui change ρ<sub>w</sub> (~2 %/°C).</li><li>Regardez les cartes de teneur en eau, porosité, température ; la coupe en grands ensembles (classes k-moyennes) et le diagramme croisé.</li><li>Renommez les classes d'après vos observations de terrain, puis exportez PNG et CSV.</li></ol>
+      <h3>6 · Sauvegarder</h3><p>Chaque figure a un bouton PNG ; chaque résultat a un export CSV. « Tout télécharger » crée un .zip à redéposer ici pour continuer chez vous. Le projet est aussi gardé automatiquement dans ce navigateur.</p>
       <h3>Et ensuite</h3><p>Interprétation conjointe : la vitesse sismique, la résistivité et la permittivité radar dépendent toutes de la porosité, de la teneur en eau et de l'argile (lois d'Archie, de Topp…). La prochaine étape de la plateforme les combinera.</p>`, `
       <h3>1 · Site and surveys</h3><ol><li>Name your project (team).</li><li>Draw each line on the LiDAR map (2 clicks) or type its coordinates (Lambert-93, or GPS « lat, lon » for the start).</li><li>For each line: sensors (kind, number, Δx, first position) and topography. IGN LiDAR HD is enough where it exists; otherwise level, GNSS, or a phone: an iPhone or iPad « Pro » with a 3-D scanning app (Polycam, Scaniverse, 3d Scanner App…) gives a point cloud (PLY, LAS, XYZ) from which the page extracts the profile.</li><li>Drop the data folder: the survey log fills in (date, time, number of shots…). Complete the line, first sensor position, spacing and your field notes.</li></ol>
       <h3>2 · Refraction seismic</h3><ol><li>Check the geometry of each shot (source position, first geophone, spacing).</li><li>Set filter and gain to see the first arrivals; mask dead traces or noisy zones.</li><li>Pick: by hand (click, or drag across traces) with the AIC aid, or with a guide (2+ clicks) then « pick along the guide ». Always check by eye.</li><li>Look at the travel-time curves: neighbouring shots should look alike; reciprocal times (A→B and B→A) must be equal.</li><li>Tomography: choose cell size, depth, starting model (gradient), smoothing. You can draw a prior (slower wet zone, faster sandstone bank…) with a confidence. Run, then compare computed and picked times. Pale zones are not sampled by rays.</li><li>Full-waveform inversion (FWI, experimental): starting from the tomography model, it fits the seismograms themselves (acoustic or elastic with a free surface), first in a window around the first arrivals and at low frequency, then widening the band. Compare observed and computed waveforms: if they are shifted by more than half a period, go back to the tomography (cycle skipping).</li></ol>
       <h3>3 · Resistivity</h3><ol><li>Look at the pseudosection; mask outliers (click, or automatic), e.g. a badly planted electrode.</li><li>Invert (2.5-D, smoothing). χ² close to 1 means the model explains the data within their errors. Compare Wenner and Schlumberger on the same line.</li></ol>
       <h3>4 · Radar</h3><ol><li>Pick a profile, set dewow, time zero, background removal and gain.</li><li>Fit diffraction hyperbolas to measure the velocity v (and ε<sub>r</sub>), which converts time to depth.</li><li>Mark reflectors (water table, interfaces, walls).</li><li>Radar FWI (experimental): on a small window of the profile, it looks for the permittivity ε<sub>r</sub> (hence water) that explains the traces, ignoring the direct wave of the first nanoseconds.</li></ol>
-      <h3>5 · Save</h3><p>Each figure has a PNG button; each result has a CSV export. « Download everything » makes a .zip to drop here again to continue at home. The project is also kept automatically in this browser.</p>
+      <h3>5 · Joint interpretation</h3><ol><li>Tick the available models (seismic tomo or FWI, ERT, radar FWI or constant radar velocity) and place them on a common line.</li><li>Set the petrophysics: Topp or CRIM for the water seen by radar, Archie (a, m, n, ρ<sub>w</sub>) for resistivity, and the temperature that changes ρ<sub>w</sub> (~2 %/°C).</li><li>Look at the water content, porosity and temperature maps; the section in main units (k-means classes) and the cross-plot.</li><li>Rename the classes from your field observations, then export PNG and CSV.</li></ol>
+      <h3>6 · Save</h3><p>Each figure has a PNG button; each result has a CSV export. « Download everything » makes a .zip to drop here again to continue at home. The project is also kept automatically in this browser.</p>
       <h3>Next</h3><p>Joint interpretation: seismic velocity, resistivity and radar permittivity all depend on porosity, water content and clay (Archie, Topp…). The next step of the platform will combine them.</p>`)}</div>`;
   }
 

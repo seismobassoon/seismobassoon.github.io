@@ -76,23 +76,33 @@
       const F = wienerWavelet(syn0, ob0, dt), wav = bp(applyFilter(Float64Array.from(wavS), F), dt, f1, f2);
       yield { type: 'stage', stage: stageNo, f1, f2, dt, nt, wavelet: Array.from(wav) };
       // misfit and gradient over all shots
-      const evalJ = (pp, grad) => { S.setModel(model(pp)); let J = 0, ntr = 0; const gsum = {}, illum = new Float64Array(g.n), syn = [];
-        for (let si = 0; si < shots.length; si++) { const sh = shots[si], fw = E.runForward(S, [{ k: sh.src, w: wav }], sh.rec, nt, dt, grad); const adj = [], ss = [];
-          fw.traces.forEach((t, r) => { const w = win[si][r]; ss.push(t); if (!w) return; const s = Float64Array.from(t, (v, n) => v * w[n]), d = Float64Array.from(obs[si][r], (v, n) => v * w[n]);
-            const ns = Math.sqrt(dot(s, s)) || 1e-30, nd = Math.sqrt(dot(d, d)) || 1e-30, c = dot(s, d) / (ns * nd); J += 1 - c; ntr++;
-            // dJ/ds = -(d/|d| - c s/|s|) / |s|, then the window chain rule
-            const a = new Float64Array(nt + 1); for (let n = 0; n <= nt; n++) a[n] = -(d[n] / nd - c * s[n] / ns) / ns * w[n]; adj.push({ k: sh.rec[r], w: a }); });
-          syn.push(ss);
-          if (grad) { const gr = E.runAdjoint(S, adj, nt, dt, fw.hist, wants); for (const [v, a] of Object.entries(gr)) { gsum[v] = gsum[v] || new Float64Array(g.n); for (let k = 0; k < g.n; k++) gsum[v][k] += a[k]; }
-            for (let n = 1; n < fw.hist.length; n += 2) { const u = fw.hist[n]; for (let k = 0; k < g.n; k++) { const v = u[comp + k]; illum[k] += v * v; } } } }
-        return { J: J / Math.max(1, ntr), g: grad ? chain(gsum, pp) : null, illum, syn, ntr }; };
+      // misfit: per-trace normalised zero-lag correlation of windowed traces; with cfg.removeMean (GPR background removal) the mean
+      // trace over all shots is removed from observed and computed data alike (a linear, symmetric operator: its adjoint is itself)
+      const obsW = obs.map((o, si) => o.map((d, r) => { const w = win[si][r]; return w ? Float64Array.from(d, (v, n) => v * w[n]) : null; }));
+      const meanOf = (list) => { let m = null, c = 0; for (const a of list) if (a) { if (!m) m = new Float64Array(a.length); for (let n = 0; n < a.length; n++) m[n] += a[n]; c++; } if (m) for (let n = 0; n < m.length; n++) m[n] /= c; return m; };
+      const obsMean = cfg.removeMean ? meanOf(obsW.flat()) : null, obsD = obsW.map(sh => sh.map(d => (d && obsMean ? d.map((v, n) => v - obsMean[n]) : d)));
+      const evalJ = (pp, grad) => { S.setModel(model(pp)); let J = 0, ntr = 0; const gsum = {}, illum = new Float64Array(g.n);
+        const twoPass = !!cfg.removeMean, raw = [], fws = [];
+        for (let si = 0; si < shots.length; si++) { const fw = E.runForward(S, [{ k: shots[si].src, w: wav }], shots[si].rec, nt, dt, grad && !twoPass); raw.push(fw.traces.map(t => Float64Array.from(t))); fws.push(grad && !twoPass ? fw : null); }
+        const synW = raw.map((sh, si) => sh.map((t, r) => { const w = win[si][r]; return w ? t.map((v, n) => v * w[n]) : null; }));
+        const synMean = cfg.removeMean ? meanOf(synW.flat()) : null, synD = synW.map(sh => sh.map(s2 => (s2 && synMean ? s2.map((v, n) => v - synMean[n]) : s2)));
+        const adjD = synD.map((sh, si) => sh.map((s2, r) => { if (!s2) return null; const d = obsD[si][r];
+          const ns = Math.sqrt(dot(s2, s2)) || 1e-30, nd = Math.sqrt(dot(d, d)) || 1e-30, c = dot(s2, d) / (ns * nd); J += 1 - c; ntr++;
+          return s2.map((v, n) => -(d[n] / nd - c * v / ns) / ns); }));   // dJ/ds' = -(d/|d| - c s/|s|)/|s|
+        const adjMean = cfg.removeMean ? meanOf(adjD.flat()) : null;
+        if (grad) for (let si = 0; si < shots.length; si++) { const sh = shots[si], adj = [];
+          adjD[si].forEach((a, r) => { if (!a) return; const w = win[si][r]; adj.push({ k: sh.rec[r], w: a.map((v, n) => (v - (adjMean ? adjMean[n] : 0)) * w[n]) }); });
+          if (!adj.length) continue; const fw = fws[si] || E.runForward(S, [{ k: sh.src, w: wav }], sh.rec, nt, dt, true);
+          const gr = E.runAdjoint(S, adj, nt, dt, fw.hist, wants); for (const [v, a] of Object.entries(gr)) { gsum[v] = gsum[v] || new Float64Array(g.n); for (let k = 0; k < g.n; k++) gsum[v][k] += a[k]; }
+          for (let n = 1; n < fw.hist.length; n += 2) { const u = fw.hist[n]; for (let k = 0; k < g.n; k++) { const v = u[comp + k]; illum[k] += v * v; } } fws[si] = null; }
+        return { J: J / Math.max(1, ntr), g: grad ? chain(gsum, pp) : null, illum, syn: cfg.removeMean ? synD : raw, ntr }; };
       // gradient conditioning: divide by sqrt(illumination), Gaussian smoothing, mute a few cells around the sources and at the edges
       const condition = (gp, illum) => { const out = {}, ill = new Float64Array(Ninner); let im = 0;
         for (let j = 0; j < cfg.nz; j++) for (let i = 0; i < cfg.nx; i++) { const q = i + j * cfg.nx; ill[q] = Math.sqrt(illum[g.idx(i, j)]); im = Math.max(im, ill[q]); }
         for (const [v, a] of Object.entries(gp)) { let b = a.map((x, q) => x / (ill[q] + 0.02 * im)); b = smooth(b, cfg.nx, cfg.nz, cfg.smooth || 2); if (cfg.airRows) b.fill(0, 0, cfg.airRows * cfg.nx);
           const j0 = cfg.airRows || 0; for (const s of cfg.shots) { const si = Math.round((s.sx - cfg.x0) / cfg.h); for (let j = j0; j < j0 + 3; j++) for (let i = si - 3; i <= si + 3; i++) if (i >= 0 && i < cfg.nx) b[i + j * cfg.nx] *= (Math.hypot(i - si, j - j0) / 3.2) ** 2; }
           out[v] = b; } return out; };
-      let cur = evalJ(par, true); history.push({ stage: stageNo, it: 0, J: cur.J }); yield { type: 'iter', stage: stageNo, it: 0, J: cur.J, par, syn: cur.syn, obs, win };
+      let cur = evalJ(par, true); history.push({ stage: stageNo, it: 0, J: cur.J }); yield { type: 'iter', stage: stageNo, it: 0, J: cur.J, par, syn: cur.syn, obs: cfg.removeMean ? obsD : obs, win: cfg.removeMean ? win.map(sh => sh.map(w => w && w.map(() => 1))) : win };
       const mem = []; let gc = condition(cur.g, cur.illum);
       for (let it = 1; it <= cfg.iters; it++) {
         const flat = (o) => { const a = new Float64Array(Ninner * cfg.invert.length); cfg.invert.forEach((v, m) => a.set(o[v], m * Ninner)); return a; };
@@ -109,11 +119,11 @@
           if (cfg.airRows && pn.epsr) pn.epsr.fill(1, 0, cfg.airRows * cfg.nx);
           if (pde === 'elastic' && pn.vs) for (let q = 0; q < Ninner; q++) { const vp = (pn.vp || fixedPar.vp)[q]; pn.vs[q] = Math.min(pn.vs[q], vp / 1.45); }
           trial = evalJ(pn, true); if (trial.J < cur.J) { ok = true; break; } alpha *= 0.4; }
-        if (!ok) { yield { type: 'iter', stage: stageNo, it, J: cur.J, par, syn: cur.syn, obs, win, stalled: true }; break; }
+        if (!ok) { yield { type: 'iter', stage: stageNo, it, J: cur.J, par, syn: cur.syn, obs: cfg.removeMean ? obsD : obs, win: cfg.removeMean ? win.map(sh => sh.map(w => w && w.map(() => 1))) : win, stalled: true }; break; }
         const gn = condition(trial.g, trial.illum), s = flat(pn).map((x, k) => x - xv[k]), y = flat(gn).map((x, k) => x - gv[k]), sy = dot(s, y);
         if (sy > 1e-30) { mem.push({ s, y, r: 1 / sy }); if (mem.length > 5) mem.shift(); }
         par = pn; cur = trial; gc = gn; history.push({ stage: stageNo, it, J: cur.J });
-        yield { type: 'iter', stage: stageNo, it, J: cur.J, par, syn: cur.syn, obs, win, step: alpha };
+        yield { type: 'iter', stage: stageNo, it, J: cur.J, par, syn: cur.syn, obs: cfg.removeMean ? obsD : obs, win: cfg.removeMean ? win.map(sh => sh.map(w => w && w.map(() => 1))) : win, step: alpha };
       }
     }
     return { par, history };
