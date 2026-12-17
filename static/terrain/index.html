@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>flexOPT Terrain</title>
+<meta name="claude:search" content="Plateforme web pour traiter les données brutes d'un stage de géophysique de terrain : sismique réfraction, tomographie de résistivité électrique et géoradar. On charge les fichiers, on contrôle et masque les données, on pointe les premières arrivées, on inverse, et on exporte figures et résultats. Carte LiDAR du site, journal des manips, tout tourne dans le navigateur.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fffaf6,#1b1210);--ink:light-dark(#3a1d16,#f6e6dd);--mute:light-dark(#8a5d50,#c9a596);--sea:#b9442f;--sky:#e8b22e;--pink:#c2412d;--peach:light-dark(#f3ddd2,#2a1a16);--panel:light-dark(#f8ece5,#241713);--line:light-dark(#ead2c6,#4a2e27);--ok:#2f7d4a;--warn:#c2410c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{background:var(--peach);color:var(--ink)}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 20px}
+.bar a{color:var(--sea);font-weight:600;text-decoration:none;font-size:14px}.bar a:hover{text-decoration:underline}
+.bar img{height:44px;width:auto;display:block}
+.card h4 select{min-height:34px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);padding:2px 6px;font-size:13px}
+.bar select{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:4px 6px}
+.hero{position:relative;height:150px;background:#d9775f url(img/ill_band.jpg) center 62%/cover no-repeat;display:flex;align-items:flex-start;padding:16px 20px}
+.hero h1{margin:0;font-size:34px;line-height:1.05;font-weight:750;letter-spacing:.2px}
+.hero p{margin:6px 0 0;font-size:15px;max-width:40ch;font-weight:600}
+/* text colour follows the picture: terracotta on the pale sky, white below the horizon (--hz: horizon height inside the text box, set by script) */
+.hero>div{--hz:200px;background:linear-gradient(to bottom,#7a2618 0,#7a2618 calc(var(--hz) - 3px),#fff calc(var(--hz) + 3px),#fff 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero h1,.hero p{color:inherit}
+nav{display:flex;gap:2px;flex-wrap:wrap;padding:0 14px;background:var(--peach);border-bottom:1px solid var(--line)}
+nav button{background:transparent;border:0;color:var(--mute);padding:10px 12px;font-size:15px;cursor:pointer;border-bottom:3px solid transparent}
+nav button[aria-selected=true]{color:var(--sea);border-bottom-color:var(--sea);font-weight:650}
+footer{background:var(--peach);border-top:1px solid var(--line);padding:16px 20px;display:flex;gap:28px;align-items:center;flex-wrap:wrap;color:var(--mute);font-size:13px}
+footer img{height:44px;width:auto;display:block}
+footer .sp{flex:1}
+@media (max-width:600px){.hero{height:120px}.hero h1{font-size:26px}.bar img{height:24px}footer img{height:34px}}
+main{display:grid;grid-template-columns:340px 1fr;min-height:calc(100vh - 120px)}
+@media (max-width:900px){main{grid-template-columns:minmax(0,1fr)}.ctl{border-right:0;border-bottom:1px solid var(--line)}}
+.ctl,.view,.card{min-width:0}.scroll,#ltab,#mtab{overflow-x:auto;max-width:100%}
+@media (max-width:600px){.view{padding:10px 8px 24px}header h1{font-size:20px}nav button{padding:8px 9px;font-size:14px}.card h4>span.row{float:none;margin:4px 0 0}}
+.ctl{background:var(--panel);border-right:1px solid var(--line);padding:14px 16px 24px;display:flex;flex-direction:column;gap:10px}
+.ctl h2{font-size:16px;margin:8px 0 0}
+.ctl h3{font-size:14px;margin:6px 0 0;color:var(--mute);text-transform:uppercase;letter-spacing:.4px}
+.f{display:flex;flex-direction:column;gap:3px}.f label{font-size:13px;color:var(--mute)}
+.f input,.f select,.f textarea{width:100%;min-height:34px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);padding:4px 8px;font:inherit;font-size:14px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.btn{min-height:36px;border:1px solid var(--sea);background:var(--sea);color:#fff;border-radius:6px;padding:6px 12px;cursor:pointer;font:inherit;font-size:14px;font-weight:600}
+.btn.alt{background:transparent;color:var(--ink);border-color:var(--line);font-weight:400}
+.btn:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.mode{display:flex;flex-wrap:wrap;gap:4px}
+.mode button{min-height:34px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;padding:4px 9px;cursor:pointer;font-size:13.5px}
+.mode button[aria-pressed=true]{background:var(--sky);border-color:var(--sky);color:#3a1d16;font-weight:650}
+.hint{font-size:13px;color:var(--mute);margin:0}
+.view{padding:14px 18px 30px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.card h4{margin:0 0 6px;font-size:14px;line-height:2.2;overflow:hidden}.card h4>span.row{float:right;margin-left:8px;font-weight:400}
+.card h4 .row{font-weight:400}
+canvas{display:block;width:100%;background:var(--bg);border-radius:4px;touch-action:none}
+table.t{border-collapse:collapse;width:100%;font-size:13.5px}
+table.t th,table.t td{border-bottom:1px solid var(--line);padding:3px 5px;text-align:left;vertical-align:middle}
+table.t input,table.t select{width:100%;min-width:60px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);padding:2px 4px;font-size:13px}
+.drop{border:2px dashed var(--line);border-radius:8px;padding:14px;text-align:center;color:var(--mute);cursor:pointer}
+.drop.over{border-color:var(--pink);color:var(--ink)}
+.status{font-size:13px;color:var(--mute);min-height:1.4em}
+.ok{color:var(--ok)}.warn{color:var(--warn)}
+.chips{display:flex;flex-wrap:wrap;gap:4px}.chip{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:1px 8px;cursor:pointer;background:var(--bg)}
+.chip[aria-pressed=true]{background:var(--sky);color:#3a1d16;border-color:var(--sky)}
+.chip.bad{text-decoration:line-through;opacity:.6}
+.legend{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mute)}
+.legend canvas{width:160px;height:10px}
+details summary{cursor:pointer;color:var(--mute);font-size:13.5px}
+.guide{font-size:14px}.guide ol{padding-left:20px;margin:4px 0}.guide li{margin:2px 0}
+small.k{color:var(--mute)}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar"><a id="back" href="https://seismobassoon.github.io/fr/">← Retour à la page de Nobuaki Fuji</a>
+    <div class="row"><img src="img/logo_museselfie.png" alt="MuseSeLFiE — quand la science te chantonne au cœur"><select id="lang" aria-label="langue / language"><option value="fr">Français</option><option value="en">English</option></select></div></div>
+  <div class="hero"><div><h1>flexOPT Terrain</h1><p id="sub"></p></div></div>
+  <nav id="tabs"></nav>
+</header>
+<main><aside class="ctl" id="ctl"></aside><section class="view" id="view"></section></main>
+<footer><img src="img/logo_ipgp_upc.png" alt="IPGP — Université Paris Cité"><img src="img/logo_iuf.png" alt="Institut universitaire de France"><span class="sp"></span><span id="foot"></span></footer>
+<script src="tio.js"></script>
+<script src="tseis.js"></script>
+<script src="tert.js"></script>
+<script src="tgpr.js"></script>
+<script src="lab-engine.js"></script>
+<script src="tfwi.js"></script>
+<script src="tui.js"></script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+{"crs": "EPSG:2154", "x0": 641000, "y0": 6848000, "dx": 2, "nx": 500, "ny": 500, "unit": "dm", "note": "IGN LiDAR HD (IGN LiDAR HD tile), 4x4 mean of 0.5 m pixels; row 0 = north"}
