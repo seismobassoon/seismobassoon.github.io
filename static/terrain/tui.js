@@ -33,15 +33,44 @@
     plasma_r: [[240, 249, 33], [252, 206, 37], [252, 166, 54], [242, 132, 75], [225, 100, 98], [204, 71, 120], [177, 42, 144], [143, 13, 164], [106, 0, 168], [13, 8, 135]],
     rainbow: [[48, 18, 59], [70, 107, 227], [40, 187, 236], [50, 241, 152], [164, 252, 60], [237, 208, 58], [251, 128, 34], [210, 49, 5], [122, 4, 3]],
   };
-  function cmap(name, t) { const c = CM[name]; t = Math.min(1, Math.max(0, isFinite(t) ? t : 0)) * (c.length - 1); const i = Math.min(c.length - 2, Math.floor(t)), a = t - i; return [0, 1, 2].map(k => c[i][k] * (1 - a) + c[i + 1][k] * a); }
-  function legend(name, lo, hi, unit, log = false) { const c = document.createElement('canvas'); c.width = 160; c.height = 10; const g = c.getContext('2d');
+  CM.gray = [[20, 20, 20], [250, 250, 250]]; CM.rdbu = [[33, 102, 172], [146, 197, 222], [247, 247, 247], [244, 165, 130], [178, 24, 43]];
+  CM.cividis = [[0, 34, 78], [53, 66, 108], [102, 105, 112], [149, 143, 120], [201, 184, 108], [254, 232, 56]];
+  const CM_NAMES = () => [['viridis', 'viridis'], ['plasma_r', 'plasma'], ['rainbow', 'turbo'], ['cividis', 'cividis'], ['rdbu', 'RdBu'], ['gray', T('gris', 'grey')]];
+  // a palette name ending in '~' is the same palette reversed
+  function cmap(name, t) { const rev = name.endsWith('~'), c = CM[rev ? name.slice(0, -1) : name] || CM.viridis; t = Math.min(1, Math.max(0, isFinite(t) ? t : 0)); if (rev) t = 1 - t; t *= (c.length - 1); const i = Math.min(c.length - 2, Math.floor(t)), a = t - i; return [0, 1, 2].map(k => c[i][k] * (1 - a) + c[i + 1][k] * a); }
+  function legend(name, lo, hi, unit, log = false, id = null) { const c = document.createElement('canvas'); c.width = 160; c.height = 10; const g = c.getContext('2d');
     for (let i = 0; i < 160; i++) { const [r, gg, b] = cmap(name, i / 159); g.fillStyle = `rgb(${r},${gg},${b})`; g.fillRect(i, 0, 1, 10); }
-    return `<span class="legend">${fmt(lo)} <img src="${c.toDataURL()}" width="160" height="10" alt=""> ${fmt(hi)} ${unit}${log ? ' (log)' : ''}</span>`; }
+    const inner = `${fmt(lo)} <img src="${c.toDataURL()}" width="160" height="10" alt=""> ${fmt(hi)} ${unit}${log ? ' (log)' : ''}`;
+    if (!id) return `<span class="legend">${inner}</span>`;
+    const a = (st.cbarAuto[id] = st.cbarAuto[id] || {}); a.unit = unit; a.log = log;
+    return `<button class="legend cbe" data-cb="${id}" title="${T('changer l\'échelle de couleurs', 'change the colour scale')}">${inner} <span class="k">✎</span></button>`; }
+  // colour scales the student can change afterwards: per figure, min / max (in the figure's units) and palette
+  st.cbar = st.cbar || {}; st.cbarAuto = {};
+  function CB(id, lo, hi, cm, log = false) { st.cbarAuto[id] = { lo: log ? 10 ** lo : lo, hi: log ? 10 ** hi : hi, cm }; const o = st.cbar[id], r = { lo, hi, cm };
+    if (o) { const tr = (v) => (log ? Math.log10(v) : v); if (isFinite(o.lo) && (!log || o.lo > 0)) r.lo = tr(o.lo); if (isFinite(o.hi) && (!log || o.hi > 0)) r.hi = tr(o.hi); if (o.cm) r.cm = o.cm; }
+    return r; }
+  function cbEditor(btn) { const id = btn.dataset.cb, a = st.cbarAuto[id] || {}, o = st.cbar[id] || {}, cur = (o.cm || a.cm || 'viridis'), base = cur.replace('~', '');
+    $$('.cbpop').forEach(x => x.remove()); const pop = document.createElement('div'); pop.className = 'cbpop';
+    pop.innerHTML = `<div class="two"><div class="f"><label>min (${esc(a.unit || '')})</label><input id="cbmin" type="number" step="any" value="${isFinite(o.lo) ? o.lo : ''}" placeholder="${fmt(a.lo)}"></div><div class="f"><label>max (${esc(a.unit || '')})</label><input id="cbmax" type="number" step="any" value="${isFinite(o.hi) ? o.hi : ''}" placeholder="${fmt(a.hi)}"></div></div>
+      <div class="f"><label>${T('palette', 'palette')}</label><select id="cbcm">${CM_NAMES().map(([k, l]) => `<option value="${k}" ${k === base ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <label class="row hint"><input type="checkbox" id="cbrev" ${cur.endsWith('~') ? 'checked' : ''}> ${T('inverser les couleurs', 'reverse the colours')}</label>
+      <p class="hint">${T('Case vide = valeur automatique (min et max du modèle). Les valeurs hors échelle prennent la couleur du bout.', 'Empty box = automatic value (model min and max). Values out of range take the end colour.')}</p>
+      <div class="row" style="gap:6px"><button class="btn" id="cbok">${T('appliquer', 'apply')}</button><button class="btn alt" id="cbauto">${T('automatique', 'automatic')}</button><button class="btn alt" id="cbx">✕</button></div>`;
+    document.body.appendChild(pop); const r = btn.getBoundingClientRect(); pop.style.top = Math.min(window.innerHeight - pop.offsetHeight - 8, r.bottom + 6) + 'px'; pop.style.left = Math.max(8, Math.min(window.innerWidth - pop.offsetWidth - 8, r.left)) + 'px';
+    const apply = (auto) => { if (auto) delete st.cbar[id]; else { const lo = $('#cbmin', pop).value, hi = $('#cbmax', pop).value; st.cbar[id] = { lo: lo === '' ? NaN : +lo, hi: hi === '' ? NaN : +hi, cm: $('#cbcm', pop).value + ($('#cbrev', pop).checked ? '~' : '') }; }
+      pop.remove(); render(); };
+    $('#cbok', pop).onclick = () => apply(false); $('#cbauto', pop).onclick = () => apply(true); $('#cbx', pop).onclick = () => pop.remove();
+    pop.onkeydown = (e) => { if (e.key === 'Enter') apply(false); if (e.key === 'Escape') pop.remove(); }; }
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-cb]'); if (b) { e.preventDefault(); cbEditor(b); } else if (!e.target.closest('.cbpop')) $$('.cbpop').forEach(x => x.remove()); });
 
   // ------------------------------------------------------------------ plotting frame
   // frame(canvas, {x:[a,b], y:[a,b], xl, yl, flipY}) -> {X(x), Y(y), ix(px), iy(py), g, L,R,Tp,B}
   function frame(cv, o) {
-    const dpr = window.devicePixelRatio || 1, W = cv.clientWidth || 800, H = o.h || Math.round(W * (o.aspect || 0.5));
+    // enlarged figure: its card fills the window (class set before measuring, so the width is right at once)
+    const big = st.big && st.big === cv.id; if (big) { const c = cv.closest('.card'); if (c && !c.classList.contains('big')) { c.classList.add('big'); document.body.classList.add('hasbig'); } }
+    const dpr = window.devicePixelRatio || 1, W = cv.clientWidth || 800;
+    let H = o.h || Math.round(W * (o.aspect || 0.5)); if (!o.h && W > 700) H = Math.max(H, Math.min(340, Math.round(W * 0.3)));   // on a computer, flat figures get some height
+    if (big) H = Math.max(200, window.innerHeight - 120);
     cv.style.height = H + 'px'; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
     const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
     const L = o.L || 56, R = 12, Tp = 10, B = 38, [x0, x1] = o.x, [y0, y1] = o.y;
@@ -76,8 +105,11 @@
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
     document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   }
-  const pngBtn = (id, name) => `<span class="row"><button class="btn alt" data-png="${id}" data-name="${name}">PNG</button></span>`;
-  function bindPng() { for (const b of $$('[data-png]')) b.onclick = () => { const c = $('#' + b.dataset.png); if (!c) return; try { c.toBlob(bl => download(`${b.dataset.name}.png`, bl), 'image/png'); } catch (e) { status(T('Image bloquée par le fond en ligne : choisissez le fond « LiDAR » pour l\'export.', 'Image blocked by the online background: choose the « LiDAR » background to export.'), true); } }; }
+  const pngBtn = (id, name) => `<span class="row"><button class="btn alt" data-big="${id}" title="${T('agrandir / réduire', 'enlarge / shrink')}">${st.big === id ? '✕' : '⤢'}</button><button class="btn alt" data-png="${id}" data-name="${name}">PNG</button></span>`;
+  function toggleBig(id) { st.big = st.big === id ? null : id; if (!st.big) { document.body.classList.remove('hasbig'); for (const c of $$('.card.big')) c.classList.remove('big'); } render(); if (st.big) { const c = $('#' + st.big); if (c) c.closest('.card').scrollTop = 0; } }
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && st.big) toggleBig(st.big); });
+  window.addEventListener('resize', () => { clearTimeout(window.__rz); window.__rz = setTimeout(() => { if (!document.querySelector('input:focus,textarea:focus,select:focus')) render(); }, 250); });
+  function bindPng() { for (const b of $$('[data-big]')) b.onclick = () => toggleBig(b.dataset.big); for (const b of $$('[data-png]')) b.onclick = () => { const c = $('#' + b.dataset.png); if (!c) return; try { c.toBlob(bl => download(`${b.dataset.name}.png`, bl), 'image/png'); } catch (e) { status(T('Image bloquée par le fond en ligne : choisissez le fond « LiDAR » pour l\'export.', 'Image blocked by the online background: choose the « LiDAR » background to export.'), true); } }; }
 
   // ------------------------------------------------------------------ files: drop zone, sniffing, loading
   const isSEG2 = (buf) => { const v = new DataView(buf); return buf.byteLength > 32 && (v.getUint16(0, true) === 0x3a55 || v.getUint16(0, false) === 0x3a55); };
@@ -149,8 +181,10 @@
     $('#sub').textContent = T('Données brutes du stage de terrain : lire, contrôler, pointer, inverser — tout dans le navigateur', 'Raw field-camp data: read, check, pick, invert — all in the browser');
     const back = $('#back'); back.textContent = T('← Retour à la page de Nobuaki Fuji', '← Back to Nobuaki Fuji\'s page'); back.href = 'https://seismobassoon.github.io/' + (LANG === 'en' ? '' : LANG + '/') + 'education/';
     $('#foot').textContent = T('Stage de terrain de géophysique — IPGP · MuseSeLFiE (médiation, IUF)', 'Geophysics field camp — IPGP · MuseSeLFiE (outreach, IUF)');
-    $('#tabs').innerHTML = TABS.map(([k, fr, en]) => `<button data-tab="${k}" aria-selected="${st.tab === k}">${T(fr, en)}</button>`).join('');
-    for (const b of $$('#tabs button')) b.onclick = () => { st.tab = b.dataset.tab; render(); };
+    document.body.classList.remove('hasbig');
+    $('#tabs').innerHTML = TABS.map(([k, fr, en]) => `<button data-tab="${k}" aria-selected="${st.tab === k}">${T(fr, en)}</button>`).join('') + `<button id="sidetog" class="sidetog" title="${T('masquer / afficher le panneau de gauche (figures plus grandes)', 'hide / show the left panel (bigger figures)')}">${document.body.classList.contains('noctl') ? '⇥ ' + T('panneau', 'panel') : '⇤ ' + T('figures en grand', 'big figures')}</button>`;
+    for (const b of $$('#tabs button[data-tab]')) b.onclick = () => { st.tab = b.dataset.tab; st.big = null; render(); };
+    $('#sidetog').onclick = () => { document.body.classList.toggle('noctl'); render(); };
     ({ site: renderSite, seis: renderSeis, ert: renderERT, gpr: renderGPR, joint: renderJoint, save: renderSave, help: renderHelp })[st.tab]();
     bindPng();
   }
@@ -188,8 +222,8 @@
   function topoFn(l) { if (!l) return null; fixLine(l); const T0 = l.topo;
     if ((T0.mode === 'table' || T0.mode === 'rel') && T0.pts.length >= 2) { const P = T0.pts.slice().sort((a, b) => a[0] - b[0]);
       return (d) => { if (d <= P[0][0]) return P[0][1]; for (let i = 1; i < P.length; i++) if (d <= P[i][0]) return P[i - 1][1] + (P[i][1] - P[i - 1][1]) * (d - P[i - 1][0]) / (P[i][0] - P[i - 1][0]); return P.at(-1)[1]; }; }
-    if (T0.mode === 'lidar' && st.dem) { const L = lineLen(l); const f = (d) => demAt(...lineAt(l, Math.min(L, Math.max(0, d))));
-      return isFinite(f(0)) ? f : null; }
+    if (T0.mode === 'lidar') { const L = lineLen(l); const f = (d) => demAt(...lineAt(l, Math.min(L, Math.max(0, d))));
+      if (st.dem && isFinite(f(0))) return f; const g = ignFn(l); if (g) return g; }
     return null; }
   const nowHMS = () => { const d = new Date(), z = (n) => String(n).padStart(2, '0'); return `${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`; };
   const today = () => { const d = new Date(), z = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
@@ -291,7 +325,7 @@
       <div class="card"><h4>${T('Journal des manips (configuration de chaque acquisition)', 'Survey log (configuration of each acquisition)')} <span class="row"><button class="btn alt" id="addm">+ ${T('manip', 'survey')}</button><button class="btn alt" id="csvm">CSV</button></span></h4><div id="mtab"></div>
         <p class="hint">${T('Une ligne par acquisition : méthode, ligne, date et heure, fichiers, position du premier capteur sur la ligne et espacement, remarques (météo, problèmes…). Les fichiers chargés remplissent la date et l\'heure automatiquement.', 'One row per acquisition: method, line, date and time, files, position of the first sensor on the line and spacing, notes (weather, problems…). Loaded files fill in date and time automatically.')}</p></div>
       <div class="card" id="lcard"></div>
-      <div class="card"><h4>${T('Profil topographique de la ligne choisie', 'Topographic profile of the selected line')} ${pngBtn('cprof', 'profil_topo')}</h4><canvas id="cprof"></canvas></div>`;
+      <div class="card"><h4>${T('Profil topographique de la ligne choisie', 'Topographic profile of the selected line')} ${pngBtn('cprof', 'profil_topo')}</h4><canvas id="cprof"></canvas><p class="hint" id="profmsg"></p></div>`;
     $('#pname').onchange = (e) => { P.name = e.target.value; saveLocal(); };
     $('#gpOut').onclick = geopointsZip;
     for (const b of $$('[data-mm]')) b.onclick = () => { st.map.mode = b.dataset.mm; st.map.pending = null; for (const o of $$('[data-mm]')) o.setAttribute('aria-pressed', o === b); drawMap(); };
@@ -491,7 +525,8 @@ println("flexOPT Terrain: ", join(["\$(s.name) (\$(length(s.points)))" for s in 
   function drawMap() {
     const cv = $('#cmap'); if (!cv) return; const d = st.dem, P = st.proj;
     if (!st.map.view) { const l = P.lines[0]; st.map.view = l ? [Math.min(l.e0, l.e1) - 80, Math.max(l.e0, l.e1) + 80, Math.min(l.n0, l.n1) - 80, Math.max(l.n0, l.n1) + 80] : [641250, 641750, 6847250, 6847750]; }
-    let [x0, x1, y0, y1] = st.map.view; const W = cv.clientWidth || 800, H = Math.round(W * (W < 600 ? 1.05 : 0.62)), sc = Math.max((x1 - x0) / (W - 84), (y1 - y0) / (H - 48));
+    if (st.big === 'cmap') { const c = cv.closest('.card'); if (c && !c.classList.contains('big')) { c.classList.add('big'); document.body.classList.add('hasbig'); } }
+    let [x0, x1, y0, y1] = st.map.view; const W = cv.clientWidth || 800, H = st.big === 'cmap' ? Math.max(300, window.innerHeight - 140) : Math.round(W * (W < 600 ? 1.05 : 0.62)), sc = Math.max((x1 - x0) / (W - 84), (y1 - y0) / (H - 48));
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; x0 = cx - sc * (W - 84) / 2; x1 = cx + sc * (W - 84) / 2; y0 = cy - sc * (H - 48) / 2; y1 = cy + sc * (H - 48) / 2; st.map.view = [x0, x1, y0, y1];
     const F = frame(cv, { x: [x0, x1], y: [y0, y1], h: H, L: 72, xl: 'E (m, Lambert-93)', yl: 'N (m)' }), { g, X, Y } = F;
     const base = st.map.base || 'lidar'; F.clip(); let tq = 0;
@@ -549,15 +584,43 @@ println("flexOPT Terrain: ", join(["\$(s.name) (\$(length(s.points)))" for s in 
     cv.onwheel = (e) => { e.preventDefault(); const r = cv.getBoundingClientRect(), E = F.ix(e.clientX - r.left), N = F.iy(e.clientY - r.top), f = e.deltaY > 0 ? 1.25 : 0.8, v = st.map.view;
       st.map.view = [E + (v[0] - E) * f, E + (v[1] - E) * f, N + (v[2] - N) * f, N + (v[3] - N) * f]; drawMap(); };
   }
-  function drawProfile() { const cv = $('#cprof'), l = st.proj.lines[st.map.sel]; if (!cv) return; if (!l || !st.dem) { cv.style.height = '40px'; return; } fixLine(l);
-    const L = lineLen(l), n = Math.max(2, Math.round(L / 0.5)), xs = [], zs = []; for (let i = 0; i <= n; i++) { const d = i / n * L; xs.push(d); zs.push(demAt(...lineAt(l, d))); }
-    const ok = zs.filter(isFinite); if (!ok.length) return; const z0 = Math.min(...ok), z1 = Math.max(...ok), pad = Math.max(1, (z1 - z0) * 0.2);
-    const F = frame(cv, { x: [0, L], y: [z0 - pad, z1 + pad], aspect: 0.22, xl: T('distance le long de la ligne ' + l.name + ' (m)', 'distance along line ' + l.name + ' (m)'), yl: 'z (m)' }); F.axes(); F.clip();
-    F.g.strokeStyle = '#ff5c8a'; F.g.lineWidth = 2; F.g.beginPath(); xs.forEach((x, i) => { if (isFinite(zs[i])) F.g[i ? 'lineTo' : 'moveTo'](F.X(x), F.Y(zs[i])); }); F.g.stroke();
-    fixLine(l); const tf = topoFn(l), S0 = l.sensors; if (tf && l.topo.mode !== 'lidar') { F.g.fillStyle = '#2b5c9e'; const off = l.topo.mode === 'rel' ? (demAt(l.e0, l.n0) || 0) - tf(0) : 0; for (const [d, z] of l.topo.pts) { F.g.beginPath(); F.g.arc(F.X(d), F.Y(z + off), 3, 0, 7); F.g.fill(); } }
-    F.g.fillStyle = F.ink; for (let i = 0; i < S0.n; i++) { const d = S0.x0 + i * S0.dx; const z = tf ? tf(d) + (l.topo.mode === 'rel' ? (demAt(l.e0, l.n0) || 0) - tf(0) : 0) : NaN; F.g.fillText('▼', F.X(d) - 4, (isFinite(z) ? F.Y(z) : F.Y(z0)) - 2); }
+  // ground elevation along the line from the IGN altimetry service (RGE ALTI, all of France), when the loaded LiDAR tile does not cover the line
+  const IGN_ALTI = 'https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json';
+  const lineKey = (l) => { const A = lineAnchors(l); return [l.e0, l.n0, l.e1, l.n1].map(v => v.toFixed(1)).join(',') + (A ? '|' + A.map(a => a.e.toFixed(1) + ',' + a.n.toFixed(1)).join(';') : ''); };
+  const coveredByDEM = (l) => st.dem && isFinite(demAt(l.e0, l.n0)) && isFinite(demAt(l.e1, l.n1));
+  const ignBlocked = () => /claude\.ai|claudeusercontent|claude\.site/.test(location.hostname) || window.__noTiles;
+  async function fetchIGNProfile(l) { const L = lineLen(l), n = Math.min(150, Math.max(10, Math.round(L / 0.5) + 1)), d = [], lo = [], la = [];
+    for (let i = 0; i < n; i++) { const x = i / (n - 1) * L, [E, N] = lineAt(l, x), [ln, lt] = TIO.L93.inv(E, N); d.push(+x.toFixed(2)); lo.push(ln.toFixed(7)); la.push(lt.toFixed(7)); }
+    const r = await fetch(`${IGN_ALTI}?lon=${lo.join('|')}&lat=${la.join('|')}&resource=ign_rgealti_world&zonly=true`); if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json(), zz = (j.elevations || []).map(v => (typeof v === 'number' ? v : v && v.z)).map(v => (v > -1000 ? +v : NaN));
+    if (zz.length !== n || !zz.some(isFinite)) throw new Error(T('réponse vide', 'empty answer'));
+    l.topo.ign = { key: lineKey(l), d, z: zz }; saveLocal(); }
+  function ignFn(l) { const g = l.topo && l.topo.ign; if (!g || g.key !== lineKey(l)) return null; const D = g.d, Z = g.z;
+    return (x) => { if (x <= D[0]) return Z[0]; for (let i = 1; i < D.length; i++) if (x <= D[i]) return Z[i - 1] + (Z[i] - Z[i - 1]) * (x - D[i - 1]) / (D[i] - D[i - 1]); return Z.at(-1); }; }
+  function drawProfile() { const cv = $('#cprof'), l = st.proj.lines[st.map.sel], msg = $('#profmsg'); if (!cv) return;
+    const say = (t) => { cv.style.height = '0px'; if (msg) { msg.innerHTML = t; const b = $('#ignRetry', msg); if (b) b.onclick = () => { l._ignTry = false; l._ignErr = null; drawProfile(); }; } };
+    if (!l) return say(T('Choisissez ou tracez une ligne.', 'Choose or draw a line.')); fixLine(l); if (msg) msg.textContent = '';
+    const L = lineLen(l), mode = l.topo.mode; let ground = null, src = '';
+    if (coveredByDEM(l)) { ground = (d) => demAt(...lineAt(l, Math.min(L, Math.max(0, d)))); src = T('LiDAR HD IGN (dalle chargée)', 'IGN LiDAR HD (loaded tile)'); }
+    else if (ignFn(l)) { ground = ignFn(l); src = T('IGN RGE ALTI (service en ligne)', 'IGN RGE ALTI (online service)'); }
+    else if (mode === 'lidar' && !ignBlocked() && !l._ignTry) { l._ignTry = true; say(T('Altitude IGN en cours de chargement…', 'Loading IGN elevation…'));
+      fetchIGNProfile(l).then(() => { l._ignTry = false; drawProfile(); }).catch((e) => { l._ignErr = e.message; drawProfile(); }); return; }
+    const tf = topoFn(l), S0 = l.sensors, off = mode === 'rel' ? ((ground ? ground(0) : demAt(l.e0, l.n0)) || 0) - (tf ? tf(0) : 0) : 0;
+    if (!ground && !(tf && mode !== 'lidar')) {
+      return say(`<b>${T('Pas de topographie pour cette ligne.', 'No topography for this line.')}</b> ${mode === 'lidar' ? (ignBlocked() ? T('La dalle LiDAR chargée ne couvre pas la ligne, et l\'altitude IGN en ligne n\'est disponible que sur la version du site.', 'The loaded LiDAR tile does not cover the line, and online IGN elevation is only available on the website version.') : T('La dalle LiDAR chargée ne couvre pas la ligne et le service d\'altitude IGN n\'a pas répondu', 'The loaded LiDAR tile does not cover the line and the IGN elevation service did not answer') + (l._ignErr ? ` (${esc(l._ignErr)})` : '') + ` <button class="chip" id="ignRetry">${T('réessayer', 'retry')}</button>.`) : ''}
+        ${T('Sinon, dans la fiche de la ligne, « Topographie » : tapez les altitudes mesurées, des hauteurs relatives (niveau, décamètre), ou importez un scan 3-D du téléphone.', 'Otherwise, in the line card, « Topography »: type measured elevations, relative heights (level, tape), or import a 3-D phone scan.')}`); }
+    const xs = [], zs = [], n = Math.max(2, Math.round(L / 0.5)); if (ground) for (let i = 0; i <= n; i++) { const d = i / n * L; xs.push(d); zs.push(ground(d)); }
+    const pts = tf && mode !== 'lidar' ? l.topo.pts.map(([d, z]) => [d, z + off]) : [];
+    const ok = [...zs.filter(isFinite), ...pts.map(p => p[1])]; if (!ok.length) return say(T('Pas d\'altitude utilisable.', 'No usable elevation.'));
+    cv.style.height = ''; const z0 = Math.min(...ok), z1 = Math.max(...ok), pad = Math.max(1, (z1 - z0) * 0.2);
+    const F = frame(cv, { x: [0, Math.max(L, ...pts.map(p => p[0]))], y: [z0 - pad, z1 + pad], aspect: 0.22, xl: T('distance le long de la ligne ' + l.name + ' (m)', 'distance along line ' + l.name + ' (m)'), yl: 'z (m)' }); F.axes(); F.clip();
+    if (ground) { F.g.strokeStyle = '#ff5c8a'; F.g.lineWidth = 2; F.g.beginPath(); let first = true; xs.forEach((x, i) => { if (isFinite(zs[i])) { F.g[first ? 'moveTo' : 'lineTo'](F.X(x), F.Y(zs[i])); first = false; } }); F.g.stroke(); }
+    if (pts.length) { F.g.fillStyle = '#2b5c9e'; for (const [d, z] of pts) { F.g.beginPath(); F.g.arc(F.X(d), F.Y(z), 3, 0, 7); F.g.fill(); } }
+    const zSens = (d) => (tf && mode !== 'lidar' ? tf(d) + off : ground ? ground(d) : NaN);
+    F.g.fillStyle = F.ink; for (let i = 0; i < S0.n; i++) { const d = S0.x0 + i * S0.dx, z = zSens(d); F.g.fillText('▼', F.X(d) - 4, (isFinite(z) ? F.Y(z) : F.Y(z0)) - 2); }
     for (const r of l.log) if (isFinite(r.x)) { F.g.fillStyle = '#ff5c8a'; F.g.fillText('★', F.X(r.x) - 4, F.Tp + 12); }
-    F.g.restore(); }
+    F.g.restore();
+    if (msg) msg.textContent = (ground ? `${T('trait rose', 'pink line')} : ${src}` : '') + (pts.length ? `${ground ? ' · ' : ''}${T('points bleus : altitudes de la fiche', 'blue dots: elevations from the line card')}` : '') + ` · ▼ ${T('capteurs', 'sensors')} · ★ ${T('tirs du carnet', 'shots from the log')}`; }
 
   // ================================================================== SEISMIC
   const curShot = () => st.seis.shots[st.seis.cur];
@@ -772,8 +835,8 @@ println("flexOPT Terrain: ", join(["\$(s.name) (\$(length(s.points)))" for s in 
   const status3 = (m) => { const e = $('#wstat'); if (e) e.textContent = m; };
   function drawFWI() { const W = st.fwi, R = W.res; if (!R || !$('#cwvp')) return;
     const xE = [], zE = []; for (let i = 0; i <= R.nx; i++) xE.push(R.x0 + (i - 0.5) * R.h); for (let j = 0; j <= R.nz; j++) zE.push(Math.max(0, (j - 0.5) * R.h));
-    const img = (id, a, leg) => { const cv = $('#' + id); if (!cv || !a) return; const lo = Math.min(...a), hi = Math.max(...a); const F = frame(cv, { x: [xE[0], xE.at(-1)], y: [0, zE.at(-1)], flipY: true, aspect: Math.min(0.6, Math.max(0.22, zE.at(-1) / (xE.at(-1) - xE[0]) * 1.2)), xl: T('position (m)', 'position (m)'), yl: T('profondeur (m)', 'depth (m)') });
-      drawGrid(F, a, R.nx, R.nz, xE, zE, (v) => cmap('plasma_r', (v - lo) / ((hi - lo) || 1))); F.g.fillStyle = '#ff5c8a'; for (const s of R.shots) F.g.fillText('★', F.X(s.sx) - 4, F.Y(0) + 10); F.axes(); $('#' + leg).innerHTML = legend('plasma_r', lo, hi, 'm/s'); };
+    const img = (id, a, leg) => { const cv = $('#' + id); if (!cv || !a) return; const cb = CB(id, Math.min(...a), Math.max(...a), 'plasma_r'), lo = cb.lo, hi = cb.hi; const F = frame(cv, { x: [xE[0], xE.at(-1)], y: [0, zE.at(-1)], flipY: true, aspect: Math.min(0.6, Math.max(0.22, zE.at(-1) / (xE.at(-1) - xE[0]) * 1.2)), xl: T('position (m)', 'position (m)'), yl: T('profondeur (m)', 'depth (m)') });
+      drawGrid(F, a, R.nx, R.nz, xE, zE, (v) => cmap(cb.cm, (v - lo) / ((hi - lo) || 1))); F.g.fillStyle = '#ff5c8a'; for (const s of R.shots) F.g.fillText('★', F.X(s.sx) - 4, F.Y(0) + 10); F.axes(); $('#' + leg).innerHTML = legend(cb.cm, lo, hi, 'm/s', false, id); };
     img('cwvp', R.par.vp, 'wleg'); img('cwvs', R.par.vs, 'wleg2');
     const sel = $('#wshot'); if (sel && sel.options.length !== R.shots.length) { sel.innerHTML = R.shots.map((s, k) => `<option value="${k}" ${k === W.shot ? 'selected' : ''}>${esc(s.name.split('/').pop())} (${s.sx} m)</option>`).join(''); sel.onchange = () => { W.shot = +sel.value; drawFWI(); }; }
     const cv = $('#cwav'); if (cv && R.syn && R.obs) { const k = Math.min(W.shot, R.syn.length - 1), sy = R.syn[k], ob = R.obs[k], wn = R.win[k], xs = R.shots[k].xs, dt = R.dt, nt = ob[0].length, tm = nt * dt * 1e3;
@@ -848,14 +911,14 @@ println("flexOPT Terrain: ", join(["\$(s.name) (\$(length(s.points)))" for s in 
     const gm = Tm.result ? Tm.result.gm : tomoGrid(), N = gm.nx * gm.nz, slow = Tm.result ? Tm.result.slow : startModel(gm), v = Array.from(slow, s => 1 / s), cov = Tm.result ? Tm.result.cov : null;
     const xE = [], zE = []; for (let i = 0; i <= gm.nx; i++) xE.push(gm.x0 + (i - 0.5) * gm.h); for (let j = 0; j <= gm.nz; j++) zE.push(Math.max(0, (j - 0.5) * gm.h));
     const topo = !!gm.surf, ZE = topo ? zE.map(z => gm.ztop - z) : zE, vv = v.map((x, k) => (gm.fixed && gm.fixed[k] ? null : x)), ok = vv.filter(x => x !== null);
-    const lo = Math.min(...ok), hi = Math.max(...ok), F = frame(cv, { x: [xE[0], xE.at(-1)], y: topo ? [ZE.at(-1), gm.ztop + gm.h / 2] : [0, zE.at(-1)], flipY: !topo, aspect: Math.min(0.6, Math.max(0.22, (zE.at(-1)) / (xE.at(-1) - xE[0]) * 1.2)), xl: T('position (m)', 'position (m)'), yl: topo ? T('altitude (m)', 'elevation (m)') : T('profondeur (m)', 'depth (m)') });
+    const tcb = CB('cmod', Math.min(...ok), Math.max(...ok), 'plasma_r'), lo = tcb.lo, hi = tcb.hi, F = frame(cv, { x: [xE[0], xE.at(-1)], y: topo ? [ZE.at(-1), gm.ztop + gm.h / 2] : [0, zE.at(-1)], flipY: !topo, aspect: Math.min(0.6, Math.max(0.22, (zE.at(-1)) / (xE.at(-1) - xE[0]) * 1.2)), xl: T('position (m)', 'position (m)'), yl: topo ? T('altitude (m)', 'elevation (m)') : T('profondeur (m)', 'depth (m)') });
     const Zd = (z) => (topo ? gm.ztop - z : z);   // grid depth -> plotted coordinate
-    drawGrid(F, vv, gm.nx, gm.nz, xE, ZE, (val, i, j) => { const c = cmap('plasma_r', (val - lo) / ((hi - lo) || 1)); const cv2 = cov ? cov[i + j * gm.nx] : 1; return [...c, cov ? (cv2 > 0.05 * gm.h ? 1 : 0.25) : 1]; });
+    drawGrid(F, vv, gm.nx, gm.nz, xE, ZE, (val, i, j) => { const c = cmap(tcb.cm, (val - lo) / ((hi - lo) || 1)); const cv2 = cov ? cov[i + j * gm.nx] : 1; return [...c, cov ? (cv2 > 0.05 * gm.h ? 1 : 0.25) : 1]; });
     const pr = priorOn(gm); if (pr) { F.g.strokeStyle = '#fff'; F.g.lineWidth = 1; for (let k = 0; k < N; k++) if (pr.w[k] > 0) { const i = k % gm.nx, j = (k / gm.nx) | 0; F.g.strokeRect(F.X(xE[i]) + 1, F.Y(ZE[j]) + 1, F.X(xE[i + 1]) - F.X(xE[i]) - 2, F.Y(ZE[j + 1]) - F.Y(ZE[j]) - 2); } }
     if (Tm.rays && Tm.result) { const R = Tm.result, paths = TSEIS.forward(gm, R.slow, R.picks, { rays: true }).paths; F.clip(); F.g.strokeStyle = 'rgba(0,0,0,0.35)'; F.g.lineWidth = 0.6; for (const p of paths) { F.g.beginPath(); p.forEach(([x, z], k) => F.g[k ? 'lineTo' : 'moveTo'](F.X(x), F.Y(Zd(z)))); F.g.stroke(); } F.g.restore(); }
     if (topo) { F.g.strokeStyle = F.ink; F.g.lineWidth = 1.5; F.g.beginPath(); gm.surf.forEach((d, i) => F.g[i ? 'lineTo' : 'moveTo'](F.X(gm.x0 + i * gm.h), F.Y(gm.ztop - d))); F.g.stroke(); }
     F.g.fillStyle = '#ff5c8a'; for (const s of S.shots) F.g.fillText('★', F.X(s.sx) - 4, F.Y(Zd(surfDepth(gm, s.sx))) - 2); F.axes();
-    $('#tleg').innerHTML = legend('plasma_r', lo, hi, 'm/s');
+    $('#tleg').innerHTML = legend(tcb.cm, lo, hi, 'm/s', false, 'cmod');
     $('#tinfo').textContent = Tm.result && Tm.result.sim ? T('Modèle dessiné à la main (pas d\'inversion). Zones pâles : traversées par aucun rai.', 'Hand-drawn model (no inversion). Pale zones: crossed by no ray.') : Tm.result ? T(`Zones pâles : peu ou pas de rais (non contraintes). ${Tm.result.picks.length} pointés, RMS ${(Tm.result.rms * 1e3).toFixed(2)} ms.`, `Pale zones: few or no rays (unconstrained). ${Tm.result.picks.length} picks, RMS ${(Tm.result.rms * 1e3).toFixed(2)} ms.`) : T('Modèle de départ (gradient). Lancez la tomographie.', 'Starting model (gradient). Run the tomography.');
     // painting the prior
     const paintAt = (e) => { const r = cv.getBoundingClientRect(), x = F.ix(e.clientX - r.left), z = Zd(F.iy(e.clientY - r.top)), i = Math.round((x - gm.x0) / gm.h), j = Math.round(z / gm.h);
@@ -917,18 +980,18 @@ println("flexOPT Terrain: ", join(["\$(s.name) (\$(length(s.points)))" for s in 
       const nb = pts.map((q, j) => [Math.hypot(q.x - p.x, 2 * (q.z - p.z)), j]).filter(([d, j]) => j !== i && pts[j].r > 0).sort((a, b) => a[0] - b[0]).slice(0, 8).map(([, j]) => Math.log(pts[j].r)).sort((a, b) => a - b);
       if (nb.length > 3 && Math.abs(Math.log(p.r) - nb[nb.length >> 1]) > Math.log(thr)) m[i] = true; }); saveLocal(); }
   function drawPseudo() { const e = curERT(), cv = $('#cps'); if (!cv || !e) return; const m = ertMask(e), pts = e.data.map(d => ({ ...TERT.pseudo(d), r: rhoaOf(e, d) }));
-    const ok = pts.filter((p, i) => !m[i] && p.r > 0), lr = ok.map(p => Math.log10(p.r)), lo = Math.min(...lr), hi = Math.max(...lr), xs = pts.map(p => p.x), zs = pts.map(p => p.z);
+    const ok = pts.filter((p, i) => !m[i] && p.r > 0), lr = ok.map(p => Math.log10(p.r)), pcb = CB('cps', Math.min(...lr), Math.max(...lr), 'rainbow', true), lo = pcb.lo, hi = pcb.hi, xs = pts.map(p => p.x), zs = pts.map(p => p.z);
     const F = frame(cv, { x: [Math.min(...xs) - 1, Math.max(...xs) + 1], y: [0, Math.max(...zs) * 1.08], flipY: true, aspect: 0.4, xl: T('position du centre (m)', 'centre position (m)'), yl: T('pseudo-profondeur (m)', 'pseudo-depth (m)') }), { g, X, Y } = F;
     F.clip(); pts.forEach((p, i) => { const masked = m[i] || !(p.r > 0); if (masked) { g.strokeStyle = '#999'; g.lineWidth = 1; g.beginPath(); g.moveTo(X(p.x) - 3, Y(p.z) - 3); g.lineTo(X(p.x) + 3, Y(p.z) + 3); g.moveTo(X(p.x) + 3, Y(p.z) - 3); g.lineTo(X(p.x) - 3, Y(p.z) + 3); g.stroke(); return; }
-      const [r, gg, b] = cmap('rainbow', (Math.log10(p.r) - lo) / ((hi - lo) || 1)); g.fillStyle = `rgb(${r | 0},${gg | 0},${b | 0})`; g.beginPath(); g.arc(X(p.x), Y(p.z), 4, 0, 7); g.fill(); }); g.restore(); F.axes();
-    $('#eleg').innerHTML = legend('rainbow', 10 ** lo, 10 ** hi, 'Ω·m', true);
+      const [r, gg, b] = cmap(pcb.cm, (Math.log10(p.r) - lo) / ((hi - lo) || 1)); g.fillStyle = `rgb(${r | 0},${gg | 0},${b | 0})`; g.beginPath(); g.arc(X(p.x), Y(p.z), 4, 0, 7); g.fill(); }); g.restore(); F.axes();
+    $('#eleg').innerHTML = legend(pcb.cm, 10 ** lo, 10 ** hi, 'Ω·m', true, 'cps');
     $('#emsk').textContent = `${Object.values(m).filter(Boolean).length} ${T('points masqués sur', 'masked points out of')} ${pts.length}`;
     cv.onclick = (ev) => { const r = cv.getBoundingClientRect(), px = ev.clientX - r.left, py = ev.clientY - r.top; let best = -1, bd = 12; pts.forEach((p, i) => { const d = Math.hypot(X(p.x) - px, Y(p.z) - py); if (d < bd) { bd = d; best = i; } }); if (best >= 0) { m[best] = !m[best]; saveLocal(); drawPseudo(); } }; }
   function drawPseudoCalc(R) { const e = curERT(), cv = $('#cpsc'); if (!cv || !e) return; if (!R || !R.qi) { cv.style.height = '30px'; return; }
-    const m = ertMask(e), obs = e.data.map((d, i) => (m[i] ? NaN : rhoaOf(e, d))).filter(r => r > 0).map(Math.log10), lo = Math.min(...obs), hi = Math.max(...obs);
+    const m = ertMask(e), obs = e.data.map((d, i) => (m[i] ? NaN : rhoaOf(e, d))).filter(r => r > 0).map(Math.log10), pcb = CB('cps', Math.min(...obs), Math.max(...obs), 'rainbow', true), lo = pcb.lo, hi = pcb.hi;
     const all = e.data.map(d => TERT.pseudo(d)), xs = all.map(p => p.x), zs = all.map(p => p.z);
     const F = frame(cv, { x: [Math.min(...xs) - 1, Math.max(...xs) + 1], y: [0, Math.max(...zs) * 1.08], flipY: true, aspect: 0.4, xl: T('position du centre (m)', 'centre position (m)'), yl: T('pseudo-profondeur (m)', 'pseudo-depth (m)') }), { g, X, Y } = F;
-    F.clip(); R.qi.forEach((qi, n) => { const p = all[qi], v = R.f[n] / Math.LN10, [r, gg, b] = cmap('rainbow', (v - lo) / ((hi - lo) || 1)); g.fillStyle = `rgb(${r | 0},${gg | 0},${b | 0})`; g.beginPath(); g.arc(X(p.x), Y(p.z), 4, 0, 7); g.fill(); }); g.restore(); F.axes(); }
+    F.clip(); R.qi.forEach((qi, n) => { const p = all[qi], v = R.f[n] / Math.LN10, [r, gg, b] = cmap(pcb.cm, (v - lo) / ((hi - lo) || 1)); g.fillStyle = `rgb(${r | 0},${gg | 0},${b | 0})`; g.beginPath(); g.arc(X(p.x), Y(p.z), 4, 0, 7); g.fill(); }); g.restore(); F.axes(); }
   let ertWorker = null;
   // the hand-drawn ERT model: log rho on the inversion's parameter grid (same mesh as the inversion would build)
   function ertDrawn(e, reset) { const E = st.ert, I = E.inv, key = `${e.file}|${I.depth}`;
@@ -957,11 +1020,11 @@ println("flexOPT Terrain: ", join(["\$(s.name) (\$(length(s.points)))" for s in 
     const D = !R && (E.paint || (E.drawn && E.drawn.file === e.file)) ? ertDrawn(e) : null;
     if (!R && !D) { cv.style.height = '40px'; const c = $('#cfit'); if (c) c.style.height = '30px'; return; }
     const ms = R ? R.mesh : D.mesh, mm = R ? R.m : D.m, rho = Array.from(mm, Math.exp), lr = rho.map(Math.log10);
-    const lo = Math.min(...lr, Math.log10(E.pval || 30)), hi = Math.max(...lr, Math.log10(E.pval || 30));
+    const mcb = CB('cem', Math.min(...lr, Math.log10(E.pval || 30)), Math.max(...lr, Math.log10(E.pval || 30)), 'rainbow', true), lo = mcb.lo, hi = mcb.hi;
     const F = frame(cv, { x: [ms.pxEdges[0], ms.pxEdges.at(-1)], y: [0, ms.pzEdges.at(-1)], flipY: true, aspect: Math.min(0.6, Math.max(0.25, ms.pzEdges.at(-1) / (ms.pxEdges.at(-1) - ms.pxEdges[0]) * 1.4)), xl: T('position (m)', 'position (m)'), yl: T('profondeur (m)', 'depth (m)') });
-    drawGrid(F, lr, ms.npx, ms.npz, ms.pxEdges, ms.pzEdges, (v) => cmap('rainbow', (v - lo) / ((hi - lo) || 1)));
+    drawGrid(F, lr, ms.npx, ms.npz, ms.pxEdges, ms.pzEdges, (v) => cmap(mcb.cm, (v - lo) / ((hi - lo) || 1)));
     F.g.fillStyle = F.ink; for (const x of ms.elecX) { F.g.fillRect(F.X(x) - 1, F.Y(0), 2, 5); } F.axes();
-    $('#mleg').innerHTML = legend('rainbow', 10 ** lo, 10 ** hi, 'Ω·m', true) + (R && R.sim ? ' · ' + T('modèle dessiné', 'hand-drawn model') : !R ? ' · ' + T('modèle dessiné (pas encore simulé)', 'hand-drawn model (not simulated yet)') : '');
+    $('#mleg').innerHTML = legend(mcb.cm, 10 ** lo, 10 ** hi, 'Ω·m', true, 'cem') + (R && R.sim ? ' · ' + T('modèle dessiné', 'hand-drawn model') : !R ? ' · ' + T('modèle dessiné (pas encore simulé)', 'hand-drawn model (not simulated yet)') : '');
     // painting log rho on the parameter cells under the brush (radius = pen × half the electrode spacing)
     const paintAt = (ev) => { const r = cv.getBoundingClientRect(), x = F.ix(ev.clientX - r.left), z = F.iy(ev.clientY - r.top), DD = ertDrawn(e), M = DD.mesh, rad = (E.pen || 2) * (e.spacing || 1) / 2, lv = Math.log(Math.max(0.1, E.pval || 30));
       for (let pz = 0; pz < M.npz; pz++) { const zc = (M.pzEdges[pz] + M.pzEdges[pz + 1]) / 2; if (Math.abs(zc - z) > rad + (M.pzEdges[pz + 1] - M.pzEdges[pz]) / 2) continue;
@@ -1077,9 +1140,9 @@ println("flexOPT Terrain: ", join(["\$(s.name) (\$(length(s.points)))" for s in 
     gfwiWorker.postMessage(cfg); }
   function drawGFWI() { const W = st.gpr.fwi, R = W && W.res; if (!R || !$('#cgweps')) return;
     const xE = [], zE = []; for (let i = 0; i <= R.nx; i++) xE.push(R.x0 + (i - 0.5) * R.h); for (let j = 0; j <= R.nz - R.air; j++) zE.push(Math.max(0, (j - 0.5) * R.h));
-    const e = R.par.epsr.slice(R.air * R.nx), lo = Math.min(...e), hi = Math.max(...e), cv = $('#cgweps');
+    const e = R.par.epsr.slice(R.air * R.nx), gcb = CB('cgweps', Math.min(...e), Math.max(...e), 'viridis'), lo = gcb.lo, hi = gcb.hi, cv = $('#cgweps');
     const F = frame(cv, { x: [xE[0], xE.at(-1)], y: [0, zE.at(-1)], flipY: true, aspect: Math.min(0.6, Math.max(0.22, zE.at(-1) / (xE.at(-1) - xE[0]) * 1.3)), xl: T('distance (m)', 'distance (m)'), yl: T('profondeur (m)', 'depth (m)') });
-    drawGrid(F, e, R.nx, R.nz - R.air, xE, zE, (v) => cmap('viridis', (v - lo) / ((hi - lo) || 1))); F.axes(); $('#gwleg').innerHTML = legend('viridis', lo, hi, 'ε_r');
+    drawGrid(F, e, R.nx, R.nz - R.air, xE, zE, (v) => cmap(gcb.cm, (v - lo) / ((hi - lo) || 1))); F.axes(); $('#gwleg').innerHTML = legend(gcb.cm, lo, hi, 'ε_r', false, 'cgweps');
     const c2 = $('#cgwav'); if (c2 && R.syn) { const nt = R.obs[0][0].length, dt = R.dt * 1e9, xs = R.xs, dx = xs.length > 1 ? xs[1] - xs[0] : 0.5, G2 = frame(c2, { x: [xs[0] - dx, xs.at(-1) + dx], y: [0, nt * dt], flipY: true, aspect: 0.55, xl: T('distance (m)', 'distance (m)'), yl: 't (ns)' }), g = G2.g; G2.clip();
       xs.forEach((x, k) => { const w = R.win[k][0] || null, o = R.obs[k][0], s2 = R.syn[k][0], f = (a) => (w ? a.map((v, n) => v * w[n]) : a), oo = f(o), ss = f(s2), no = Math.max(...oo.map(Math.abs)) || 1, ns = Math.max(...ss.map(Math.abs)) || 1;
         for (const [arr, nm, col] of [[oo, no, G2.ink], [ss, ns, '#ff5c8a']]) { g.strokeStyle = col; g.lineWidth = 1.1; g.beginPath(); for (let n = 0; n < nt; n++) g[n ? 'lineTo' : 'moveTo'](G2.X(x + 0.45 * dx * arr[n] / nm), G2.Y(n * dt)); g.stroke(); } });
@@ -1198,9 +1261,9 @@ println("flexOPT Terrain: ", join(["\$(s.name) (\$(length(s.points)))" for s in 
         F.axes();
         $('#jleg').innerHTML = R.cent.map((c, i) => `<span class="row" style="display:inline-flex;margin-right:14px"><span style="display:inline-block;width:14px;height:14px;border-radius:3px;background:${GEO_COL[i % GEO_COL.length]}"></span> ${esc(J.names[i] || c.auto)}</span>`).join(''); } }
     else { const a = pick[J.map], vals = Array.from(a).filter(isFinite); if (!vals.length) { $('#jleg').textContent = T('Pas de données pour cette carte (il faut les méthodes correspondantes).', 'No data for this map (the matching methods are needed).'); F.axes(); }
-      else { const lg = J.map === 'rho' || J.map === 'rho25', tr = (v) => (lg ? Math.log10(v) : v), lo = Math.min(...vals.map(tr)), hi = Math.max(...vals.map(tr)), cm = ['thR', 'thE', 'sw'].includes(J.map) ? 'viridis' : J.map === 'T' ? 'plasma_r' : lg ? 'rainbow' : 'plasma_r';
+      else { const lg = J.map === 'rho' || J.map === 'rho25', tr = (v) => (lg ? Math.log10(v) : v), jcb = CB('cjoint_' + J.map, Math.min(...vals.map(tr)), Math.max(...vals.map(tr)), ['thR', 'thE', 'sw'].includes(J.map) ? 'viridis' : J.map === 'T' ? 'plasma_r' : lg ? 'rainbow' : 'plasma_r', lg), lo = jcb.lo, hi = jcb.hi, cm = jcb.cm;
         drawGrid(F, a, R.nx, R.nz, xE, zE, (v) => cmap(cm, (tr(v) - lo) / ((hi - lo) || 1))); F.axes(); const unit = { vp: 'm/s', rho: 'Ω·m', rho25: 'Ω·m', eps: '', thR: 'm³/m³', thE: 'm³/m³', phi: '', sw: '', T: '°C' }[J.map];
-        $('#jleg').innerHTML = legend(cm, lg ? 10 ** lo : lo, lg ? 10 ** hi : hi, unit, lg); } }
+        $('#jleg').innerHTML = legend(cm, lg ? 10 ** lo : lo, lg ? 10 ** hi : hi, unit, lg, 'cjoint_' + J.map); } }
     // cross-plot
     const cx = $('#cjx'); if (cx) { const fs = R.stats ? R.stats.feats : []; if (fs.length < 2) { cx.style.height = '40px'; } else {
       const [fa, fb] = fs, tr = (k, v) => (k === 'rho' ? Math.log10(v) : v), xs = [], ys = [], cs = []; for (let q = 0; q < R.nx * R.nz; q++) { const u = R.F[fa][q], v = R.F[fb][q]; if (isFinite(u) && isFinite(v) && R.cls[q] >= 0) { xs.push(tr(fa, u)); ys.push(tr(fb, v)); cs.push(R.cls[q]); } }
@@ -1217,7 +1280,7 @@ println("flexOPT Terrain: ", join(["\$(s.name) (\$(length(s.points)))" for s in 
       seis: { shots: S.shots.map(s => ({ name: s.name, sx: s.sx, recX: s.recX })), picks: Object.fromEntries(Object.entries(S.picks).map(([k, v]) => [k, v.map(t => (isFinite(t) ? +t.toFixed(6) : null))])), dead: S.dead, mutes: S.mutes, proc: S.proc,
         tomo: { ...S.tomo, result: S.tomo.result ? { gm: S.tomo.result.gm, v: Array.from(S.tomo.result.slow, s => +(1 / s).toFixed(1)), rms: S.tomo.result.rms, chi2: S.tomo.result.chi2 } : null, prior: S.tomo.prior ? { ...S.tomo.prior, v: Array.from(S.tomo.prior.v), w: Array.from(S.tomo.prior.w) } : null, busy: false } },
       ert: { mask: st.ert.mask, inv: st.ert.inv, thr: st.ert.thr, result: st.ert.result ? { file: st.ert.result.file, rho: Array.from(st.ert.result.m, v => +Math.exp(v).toFixed(2)), pxEdges: st.ert.result.mesh.pxEdges, pzEdges: st.ert.result.mesh.pzEdges, chi2: st.ert.result.chi2 } : null },
-      joint: st.joint || null,
+      joint: st.joint || null, cbar: st.cbar || {},
       gpr: { proc: st.gpr.proc, v: st.gpr.v, hyp: st.gpr.hyp, profs: st.gpr.profs.map(p => ({ name: p.name, dxUser: p.dxUser, freqMHz: p.freqMHz })) } };
   }
   function loadProject(j) { if (!j || j.app !== 'flexOPT Terrain') throw new Error('not a flexOPT Terrain project');
@@ -1225,7 +1288,7 @@ println("flexOPT Terrain: ", join(["\$(s.name) (\$(length(s.points)))" for s in 
     if (j.seis) { S.picks = Object.fromEntries(Object.entries(j.seis.picks || {}).map(([k, v]) => [k, v.map(t => (t === null ? NaN : t))])); S.dead = j.seis.dead || {}; S.mutes = j.seis.mutes || {}; Object.assign(S.proc, j.seis.proc || {});
       const tm = j.seis.tomo || {}; Object.assign(S.tomo, { ...tm, result: null, prior: tm.prior ? { ...tm.prior, v: Float64Array.from(tm.prior.v), w: Float64Array.from(tm.prior.w) } : null, busy: false });
       S.pendingGeom = j.seis.shots; applyGeom(); }
-    if (j.joint) st.joint = j.joint;
+    if (j.joint) st.joint = j.joint; if (j.cbar) st.cbar = j.cbar;
     if (j.ert) { st.ert.mask = j.ert.mask || {}; Object.assign(st.ert.inv, j.ert.inv || {}); st.ert.thr = j.ert.thr; }
     if (j.gpr) { Object.assign(st.gpr.proc, j.gpr.proc || {}); st.gpr.v = j.gpr.v || st.gpr.v; st.gpr.hyp = j.gpr.hyp || []; st.gpr.pendingProfs = j.gpr.profs; }
   }

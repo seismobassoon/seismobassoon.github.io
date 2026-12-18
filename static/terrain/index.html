@@ -53,6 +53,14 @@ button:active,.btn:active,.chip:active,.mode button:active{transform:scale(.96);
 .pickmap canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
 .pin{position:absolute;left:50%;top:50%;transform:translate(-50%,-100%);pointer-events:none;filter:drop-shadow(0 2px 2px rgba(0,0,0,.5))}
 .pickinfo{font-size:13px;margin:6px 0;line-height:1.45}
+.card.big{position:fixed;inset:8px;z-index:40;overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.4)}
+body.hasbig{overflow:hidden}
+body.noctl main{grid-template-columns:minmax(0,1fr)}body.noctl .ctl{display:none}
+.sidetog{margin-left:auto;font-size:13px!important}
+@media (max-width:900px){.sidetog{display:none}}
+.cbe{background:transparent;border:1px dashed var(--line);border-radius:6px;padding:2px 6px;cursor:pointer;font:inherit;color:inherit}
+.cbe:hover{border-color:var(--sea)}
+.cbpop{position:fixed;z-index:60;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:280px;box-shadow:0 8px 28px rgba(0,0,0,.3)}
 .mode button{min-height:34px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;padding:4px 9px;cursor:pointer;font-size:13.5px}
 .mode button[aria-pressed=true]{background:var(--sky);border-color:var(--sky);color:#3a1d16;font-weight:650}
 .hint{font-size:13px;color:var(--mute);margin:0}
