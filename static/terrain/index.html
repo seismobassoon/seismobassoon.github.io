@@ -65,6 +65,13 @@ body.noctl main{grid-template-columns:minmax(0,1fr)}body.noctl .ctl{display:none
 .wphotos figure{margin:0}.wphotos img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:6px;cursor:zoom-in;background:var(--peach)}
 .wphotos figcaption{font-size:12px;display:flex;justify-content:space-between;align-items:center}
 @media (max-width:520px){.three{grid-template-columns:1fr 1fr}}
+.foldh{cursor:pointer;user-select:none}
+.fold-ic{display:inline-block;width:1em;margin-right:4px;color:var(--sea);transition:transform .15s}
+.fold-ic::before{content:'▾'}.foldh.folded .fold-ic{transform:rotate(-90deg)}
+.card.folded>:not(h4){display:none!important}.card.folded{padding-bottom:4px}
+.foldmore{margin-top:6px;width:100%}
+.totop{position:fixed;right:14px;bottom:18px;z-index:30;width:44px;height:44px;border-radius:50%;border:none;background:var(--sea);color:#fff;font-size:22px;box-shadow:0 3px 10px rgba(0,0,0,.3);opacity:0;pointer-events:none;transition:opacity .2s}
+.totop.on{opacity:.9;pointer-events:auto}
 .mode button{min-height:34px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;padding:4px 9px;cursor:pointer;font-size:13.5px}
 .mode button[aria-pressed=true]{background:var(--sky);border-color:var(--sky);color:#3a1d16;font-weight:650}
 .hint{font-size:13px;color:var(--mute);margin:0}

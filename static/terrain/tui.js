@@ -188,6 +188,38 @@
     ({ site: renderSite, seis: renderSeis, ert: renderERT, gpr: renderGPR, water: renderWater, joint: renderJoint, save: renderSave, help: renderHelp })[st.tab]();
     bindPng();
   }
+  // ---------------- folding long things (mainly for phones): every card (h4) and every section of the left panel (h3) can be folded,
+  // and long tables show their first rows with a « show all » button. The state is remembered per tab and per heading.
+  let FOLD = {}; try { FOLD = JSON.parse(localStorage.getItem('terrain.fold') || '{}'); } catch (e) {}
+  const saveFold = () => { try { localStorage.setItem('terrain.fold', JSON.stringify(FOLD)); } catch (e) {} };
+  const headText = (h) => { const c = h.cloneNode(true); c.querySelectorAll('button,select,input,label,.row,.k').forEach(x => x.remove()); return c.textContent.replace(/\s+/g, ' ').trim().slice(0, 60); };
+  let folding = false;
+  function enhanceFold() { if (folding) return; folding = true; try {
+    // left panel: wrap what follows each h3 (direct child) into a foldable block
+    // h2 blocks first (they hold the h3 sections), then h3 blocks inside them
+    const ctl = $('#ctl'); if (ctl) for (const lev of ['H2', 'H3']) for (const h of [...ctl.querySelectorAll(lev === 'H2' ? ':scope > h2' : ':scope > h3, :scope > .foldbox > h3')].filter(x => !x.dataset.fold)) {
+      const key = st.tab + '|s|' + headText(h), box = document.createElement('div'); box.className = 'foldbox';
+      let n = h.nextSibling; while (n && !(n.nodeType === 1 && (n.tagName === 'H2' || (lev === 'H3' && n.tagName === 'H3')))) { const nx = n.nextSibling; box.appendChild(n); n = nx; }
+      h.after(box); h.dataset.fold = key; h.classList.add('foldh'); h.insertAdjacentHTML('afterbegin', '<span class="fold-ic"></span>');
+      const set = (c) => { h.classList.toggle('folded', c); box.hidden = c; }; set(!!FOLD[key]);
+      h.onclick = (e) => { if (e.target.closest('button,input,select,a,label')) return; FOLD[key] = !FOLD[key]; if (!FOLD[key]) delete FOLD[key]; saveFold(); set(!!FOLD[key]); }; }
+    // cards
+    for (const c of $$('#view .card, #ctl .card')) { const h = [...c.children].find(x => x.tagName === 'H4'); if (!h || h.dataset.fold) continue;
+      const key = st.tab + '|c|' + headText(h); h.dataset.fold = key; h.classList.add('foldh'); h.insertAdjacentHTML('afterbegin', '<span class="fold-ic"></span>');
+      const set = (v) => { c.classList.toggle('folded', v); h.classList.toggle('folded', v); }; set(!!FOLD[key]);
+      h.onclick = (e) => { if (e.target.closest('button,input,select,a,label')) return; const v = !FOLD[key]; if (v) FOLD[key] = 1; else delete FOLD[key]; saveFold(); set(v); if (!v) render(); }; }
+    // long tables: first rows only, unless unfolded
+    for (const t of $$('#ctl table.t, #view table.t')) { if (t.dataset.fold) continue; const rows = [...t.querySelectorAll('tr')].slice(1); const N = 8; if (rows.length <= N + 2) continue;
+      const hd = t.closest('.card, .foldbox, #ctl'), hh = hd && (hd.querySelector('h4') || (hd.previousElementSibling && hd.previousElementSibling.tagName === 'H3' ? hd.previousElementSibling : null));
+      const key = st.tab + '|t|' + (t.id || (t.parentElement && t.parentElement.id) || '') + '|' + (hh ? headText(hh) : ''); t.dataset.fold = key;
+      const btn = document.createElement('button'); btn.className = 'btn alt foldmore'; (t.closest('.scroll') || t).after(btn);
+      const set = (all) => { rows.forEach((r, i) => { r.hidden = !all && i >= N && !r.querySelector('input:focus'); }); btn.textContent = all ? T('▲ réduire', '▲ show less') : `▼ ${T('tout afficher', 'show all')} (${rows.length} ${T('lignes', 'rows')})`; };
+      set(!!FOLD[key]); btn.onclick = () => { const v = !FOLD[key]; if (v) FOLD[key] = 1; else delete FOLD[key]; saveFold(); set(v); }; }
+  } finally { folding = false; } }
+  new MutationObserver(() => { if (!folding) queueMicrotask(enhanceFold); }).observe(document.querySelector('main'), { childList: true, subtree: true });
+  // back to the top (long pages on a phone)
+  const topBtn = document.createElement('button'); topBtn.className = 'totop'; topBtn.textContent = '↑'; topBtn.title = T('haut de page', 'top of the page'); topBtn.onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' }); document.body.appendChild(topBtn);
+  window.addEventListener('scroll', () => { topBtn.classList.toggle('on', window.scrollY > window.innerHeight * 1.2); }, { passive: true });
   $('#lang').onchange = (e) => { LANG = e.target.value; try { localStorage.setItem('terrain.lang', LANG); } catch (er) {} render(); };
 
   // ================================================================== SITE
