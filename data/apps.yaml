@@ -1,0 +1,63 @@
+# Cards with a small picture, shown by the shortcode {{< appcards "playground" "geopiano" ... >}}
+# (pages apps/ and education/). Picture: static/images/apps/<id>.webp, 640 x 360.
+# url: {iso} = en fr ja zh...   {site} = en fr jp cn...   no leading / = page of the current language.
+playground:
+  url: "/playground/?lang={iso}"
+  en: ["flexOPT playground", "The same wave computed two ways: which one breaks first?"]
+  fr: ["Bac à sable flexOPT", "La même onde calculée de deux façons : laquelle se trompe la première ?"]
+  jp: ["flexOPT 遊び場", "同じ波を2つの方法で計算。先に崩れるのはどちら？"]
+  de: ["flexOPT-Spielplatz", "Dieselbe Welle, auf zwei Arten berechnet: Welche versagt zuerst?"]
+  "no": ["flexOPT-lekeplass", "Den samme bølgen beregnet på to måter: Hvilken svikter først?"]
+  cn: ["flexOPT 遊樂場", "同一個波，兩種算法：哪一個先失準？"]
+  pt: ["Playground flexOPT", "A mesma onda calculada de duas maneiras: qual falha primeiro?"]
+  ru: ["Песочница flexOPT", "Одна и та же волна, рассчитанная двумя способами: какой ошибётся первым?"]
+  it: ["Playground flexOPT", "La stessa onda calcolata in due modi: quale sbaglia per prima?"]
+  es: ["Playground flexOPT", "La misma onda calculada de dos maneras: ¿cuál falla primero?"]
+geopiano:
+  url: "/geopiano/?lang={iso}"
+  en: ["geoPiano", "Play an Idaho earthquake recorded by GEOSCOPE, or a flute computed by flexOPT."]
+  fr: ["geoPiano", "Jouez un séisme de l’Idaho enregistré par GEOSCOPE, ou une flûte calculée par flexOPT."]
+  jp: ["geoPiano", "GEOSCOPE が記録したアイダホの地震や、flexOPT で計算したフルートを弾いてみよう。"]
+  de: ["geoPiano", "Spielen Sie ein von GEOSCOPE aufgezeichnetes Erdbeben in Idaho oder eine mit flexOPT berechnete Flöte."]
+  "no": ["geoPiano", "Spill et jordskjelv i Idaho registrert av GEOSCOPE, eller en fløyte beregnet med flexOPT."]
+  cn: ["geoPiano", "彈奏 GEOSCOPE 記錄的愛達荷地震，或由 flexOPT 計算的長笛。"]
+  pt: ["geoPiano", "Toque um sismo do Idaho registado pelo GEOSCOPE, ou uma flauta calculada pelo flexOPT."]
+  ru: ["geoPiano", "Сыграйте землетрясение в Айдахо, записанное сетью GEOSCOPE, или флейту, рассчитанную flexOPT."]
+  it: ["geoPiano", "Suonate un terremoto dell’Idaho registrato da GEOSCOPE, o un flauto calcolato da flexOPT."]
+  es: ["geoPiano", "Toque un terremoto de Idaho registrado por GEOSCOPE, o una flauta calculada por flexOPT."]
+lab:
+  url: "/lab/?lang={site}"
+  en: ["flexOPT Lab", "Inverse problems (M2): the lab in your browser."]
+  fr: ["flexOPT Lab", "Problème inverse (M2) : le TP dans le navigateur."]
+  jp: ["flexOPT Lab", "逆問題（M2）：ブラウザで演習。"]
+  de: ["flexOPT Lab", "Inverse Probleme (M2): das Praktikum im Browser."]
+  "no": ["flexOPT Lab", "Inverse problemer (M2): laben i nettleseren."]
+  cn: ["flexOPT Lab", "逆問題（M2）：在瀏覽器中實作。"]
+  pt: ["flexOPT Lab", "Problemas inversos (M2): o laboratório no navegador."]
+  ru: ["flexOPT Lab", "Обратные задачи (M2): практикум в браузере."]
+  it: ["flexOPT Lab", "Problemi inversi (M2): il laboratorio nel browser."]
+  es: ["flexOPT Lab", "Problemas inversos (M2): las prácticas en el navegador."]
+terrain:
+  url: "/terrain/?lang={site}"
+  en: ["flexOPT Terrain", "Field camp: process raw seismic, ERT and radar data in the browser."]
+  fr: ["flexOPT Terrain", "Stage de terrain : traiter les données brutes de sismique, ERT et radar dans le navigateur."]
+  jp: ["flexOPT Terrain", "野外実習：地震探査・ERT・レーダーの生データをブラウザで処理。"]
+  de: ["flexOPT Terrain", "Geländepraktikum: seismische, ERT- und Radar-Rohdaten im Browser auswerten."]
+  "no": ["flexOPT Terrain", "Feltkurs: behandle rådata fra seismikk, ERT og radar i nettleseren."]
+  cn: ["flexOPT Terrain", "野外實習：在瀏覽器中處理地震、ERT 和雷達原始資料。"]
+  pt: ["flexOPT Terrain", "Estágio de campo: processar dados brutos de sísmica, ERT e radar no navegador."]
+  ru: ["flexOPT Terrain", "Полевая практика: обработка сырых данных сейсмики, ERT и георадара в браузере."]
+  it: ["flexOPT Terrain", "Campo di geofisica: elaborare dati grezzi di sismica, ERT e radar nel browser."]
+  es: ["flexOPT Terrain", "Campamento de campo: procesar datos brutos de sísmica, ERT y radar en el navegador."]
+ebook:
+  url: "education/ebook/"
+  en: ["Online textbook", "Seismological imaging, inverse problems and tools (phone-friendly)."]
+  fr: ["Manuel en ligne", "Imagerie sismologique, problème inverse et outils (lisible sur téléphone)."]
+  jp: ["オンライン教科書", "地震学的イメージング、逆問題とその道具（スマホ対応）。"]
+  de: ["Online-Lehrbuch", "Seismologische Abbildung, inverse Probleme und Werkzeuge (für das Smartphone)."]
+  "no": ["Nettlærebok", "Seismologisk avbildning, inverse problemer og verktøy (mobilvennlig)."]
+  cn: ["線上教科書", "地震學成像、逆問題與工具（手機友善）。"]
+  pt: ["Manual online", "Imageamento sismológico, problemas inversos e ferramentas (adaptado ao telemóvel)."]
+  ru: ["Онлайн-учебник", "Сейсмологическая визуализация, обратные задачи и инструменты (удобно читать с телефона)."]
+  it: ["Manuale online", "Imaging sismologico, problemi inversi e strumenti (adatto allo smartphone)."]
+  es: ["Manual en línea", "Imagen sismológica, problemas inversos y herramientas (adaptado al móvil)."]

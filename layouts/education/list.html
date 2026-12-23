@@ -1,0 +1,9 @@
+{{- /* Like the theme's list page, without the list of sub-pages: the textbook already has its card at the top. */ -}}
+{{- define "main" }}
+<header class="page-header">
+  <h1>{{ .Title }}</h1>
+</header>
+<div class="post-content">
+  {{- partial "anchored_headings.html" .Content -}}
+</div>
+{{- end }}

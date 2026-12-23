@@ -1,0 +1,12 @@
+{{- /* Cards with a small picture. Texts and addresses: data/apps.yaml. Usage: {{< appcards "lab" "terrain" >}} */ -}}
+{{- $l := .Page.Language.Lang -}}
+{{- $iso := index (dict "jp" "ja" "cn" "zh") $l | default $l -}}
+<div class="appcards">
+{{- range .Params -}}
+  {{- $a := index site.Data.apps . -}}
+  {{- $t := index $a $l | default $a.en -}}
+  {{- $u := replace (replace $a.url "{iso}" $iso) "{site}" $l -}}
+  {{- if not (hasPrefix $u "/") }}{{ $u = relLangURL $u }}{{ end -}}
+  <a class="appcard" href="{{ $u | safeURL }}"><img src="/images/apps/{{ . }}.webp" alt="" width="640" height="360" loading="lazy"><span><strong>{{ index $t 0 }}</strong><small>{{ index $t 1 }}</small></span></a>
+{{- end -}}
+</div>

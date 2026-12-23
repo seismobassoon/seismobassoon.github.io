@@ -1,0 +1,12 @@
+/* Cards with a small picture (shortcode appcards) */
+.post-content .appcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr)); gap: .8rem; margin: 1rem 0 1.6rem; }
+.post-content .appcard { display: flex; align-items: center; gap: .8rem; padding: .6rem; border: 1px solid var(--border); border-radius: 10px; background: var(--entry); box-shadow: none; text-decoration: none; }
+.post-content .appcard:hover, .post-content .appcard:focus-visible { border-color: var(--primary); }
+.post-content .appcard img { flex: none; width: 128px; height: 72px; object-fit: cover; margin: 0; border-radius: 6px; background: #fff; }
+.post-content .appcard span { min-width: 0; }
+.post-content .appcard strong { display: block; line-height: 1.3; }
+.post-content .appcard small { display: block; margin-top: .2rem; font-size: .8rem; line-height: 1.4; color: var(--secondary); }
+/* Folded course material (education page) */
+.post-content details.course { border: 1px solid var(--border); border-radius: 10px; padding: 0 1rem; margin: .8rem 0; }
+.post-content details.course summary { cursor: pointer; padding: .7rem 0; font-size: 1.1rem; font-weight: 600; }
+.post-content details.course ul { margin-bottom: .8rem; }

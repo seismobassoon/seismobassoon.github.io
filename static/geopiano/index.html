@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<title>geoPiano</title>
+<meta name="claude:search" content="Un clavier de deux octaves dont on choisit le son : de vrais sismogrammes GEOSCOPE accélérés, station par station sur une carte, ou une flûte calculée par un modèle physique. En dix langues, clair ou sombre. Aussi : piano sismique, flûte-piano, sonification, seismic piano.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Alegreya:wght@500&display=swap">
+<link rel="stylesheet" href="piano.css"></head>
+<!-- data-sons : adresse du fichier de sons GEOSCOPE. Un lien Dropbox « copier le lien » convient tel quel. -->
+<body data-sons="https://www.dropbox.com/scl/fi/smqrzjr9sjib4ppfy9vqa/geoscope-idaho-2020_x2048.wav?rlkey=i51tgtn8ysr1lijgs5ee4v9gz&amp;dl=0">
+<div class="top"><div id="site"></div>
+<header><h1>geoPiano</h1><div id="pick" role="radiogroup" data-i18n-aria="sounds"></div><button class="t" id="info" type="button" data-i18n-aria="about">?</button></header></div>
+<main id="panels"></main>
+<div class="kb" id="kb"></div>
+<dialog id="dlg"><div id="about" tabindex="-1" autofocus></div><p data-i18n="kbd"></p><button class="t" id="shut" type="button" data-i18n="close"></button></dialog>
+<script src="site-nav.js"></script>
+<script src="piano.js"></script>
+<!-- Une source = une ligne ici. L’ordre est celui des boutons. -->
+<script src="sources/geoscope-sound.js"></script><script src="sources/geoscope-data.js"></script><script src="sources/geoscope.js"></script>
+<script src="sources/flute-sound.js"></script><script src="sources/flute.js"></script>
+<script>Piano.start();</script>
+</body></html>
