@@ -3,9 +3,7 @@ title = "Problema inverso linearizado"
 draft = false
 +++
 
-📖 **Manual online (adaptado ao telemóvel):** [Imageamento sismológico, problemas inversos e ferramentas](ebook/)
-
-🧭 **Plataforma do estágio de campo:** [flexOPT Terrain — processar dados brutos de sísmica, ERT e radar no navegador](/terrain/?lang=pt)
+{{< appcards "ebook" "lab" "terrain" >}}
 
 {{< coursePI >}}
 

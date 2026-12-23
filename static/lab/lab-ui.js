@@ -5,16 +5,36 @@
   const tick = () => new Promise(r => setTimeout(r, 0));
 
   // ------------------------------------------------------------------ language
-  let LANG = 'fr';
-  try { LANG = localStorage.getItem('flexoptlab-lang') || 'fr'; } catch (e) {}
-  const T = (fr, en) => LANG === 'fr' ? fr : LANG === 'en' ? en : `${fr}<span class="en">${en}</span>`;
-  const Tt = (fr, en) => LANG === 'en' ? en : fr;       // plain text (canvas labels, file contents)
-  function applyStatic() {
-    document.documentElement.lang = LANG === 'en' ? 'en' : 'fr';
-    for (const el of document.querySelectorAll('[data-fr]')) el.innerHTML = T(el.dataset.fr, el.dataset.en);
-    for (const [id, l] of [['lfr', 'fr'], ['len', 'en'], ['lbi', 'bi']]) $('#' + id).setAttribute('aria-pressed', LANG === l);
+  const LANGS = { fr: ['Français', 'fr'], en: ['English', 'en'], bi: ['Français + English', 'fr'], de: ['Deutsch', 'de'], es: ['Español', 'es'], it: ['Italiano', 'it'], pt: ['Português', 'pt'], no: ['Bokmål', 'nb'], ru: ['Русский', 'ru'], cn: ['中國話', 'zh-Hant'], jp: ['日本語', 'ja'] };
+  let LANG = 'fr';                                      // ?lang=xx (links from the site) wins over the last choice
+  try { const v = localStorage.getItem('flexoptlab-lang'); if (LANGS[v]) LANG = v; } catch (e) {}
+  { const same = { ja: 'jp', zh: 'cn' }, q = new URLSearchParams(location.search).get('lang'), l = same[q] || q; if (LANGS[l]) LANG = l; }
+  // translations (lab-i18n.js) are found by the English text; {0}, {1}… in a key match the values already put in the text
+  const I18N = self.LABI18N || { keys: [] }, I18X = new Map(I18N.keys.map((k, i) => [k, i]));
+  const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const PATTERNS = I18N.keys.map((k, i) => ({ k, i })).filter(o => /\{0\}/.test(o.k)).sort((a, b) => b.k.length - a.k.length)
+    .map(({ k, i }) => ({ i, re: new RegExp('^' + k.split(/\{\d\}/).map(esc).join('([\\s\\S]*?)') + '$'), order: k.match(/\{\d\}/g).map(x => +x[1]) }));
+  const PIECES = I18N.keys.filter(k => /^(: <b class="bad">|, and Δt)/.test(k));      // bits that occur inside a value
+  function tr(en) {
+    const D = I18N[LANG]; if (!D) return en;
+    const i = I18X.get(en); if (i !== undefined) return D[i] || en;
+    for (const p of PATTERNS) { const m = p.re.exec(en); if (!m || !D[p.i]) continue;
+      const v = {}; p.order.forEach((n, q) => { let x = m[q + 1]; const e = I18X.get(x); if (e !== undefined) x = D[e] || x; else for (const k of PIECES) x = x.split(k).join(D[I18X.get(k)] || k); v[n] = x; });
+      return D[p.i].replace(/\{(\d)\}/g, (_, n) => v[n]); }
+    return en;
   }
-  for (const [id, l] of [['lfr', 'fr'], ['len', 'en'], ['lbi', 'bi']]) $('#' + id).onclick = () => { LANG = l; try { localStorage.setItem('flexoptlab-lang', l); } catch (e) {} applyStatic(); renderCtl(); redrawAll(); };
+  const Tt = (fr, en) => LANG === 'fr' || LANG === 'bi' ? fr : LANG === 'en' ? en : tr(en);       // plain text (menus, canvas labels, file contents)
+  const T = (fr, en) => LANG === 'bi' ? `${fr}<span class="en">${en}</span>` : Tt(fr, en);
+  function applyStatic() {
+    document.documentElement.lang = LANGS[LANG][1];
+    for (const el of document.querySelectorAll('[data-fr]')) el.innerHTML = T(el.dataset.fr, el.dataset.en);
+    $('#lang').value = LANG;
+    $('#home').href = 'https://seismobassoon.github.io/' + (LANG === 'en' ? '' : LANG === 'bi' ? 'fr/' : LANG + '/');
+  }
+  $('#lang').innerHTML = Object.keys(LANGS).map(k => `<option value="${k}">${LANGS[k][0]}</option>`).join('');
+  $('#lang').onchange = (e) => { LANG = e.target.value; try { localStorage.setItem('flexoptlab-lang', LANG); } catch (er) {}
+    try { const u = new URL(location.href); u.searchParams.delete('lang'); history.replaceState(null, '', u); } catch (er) {}      // so that a reload keeps this choice
+    applyStatic(); renderCtl(); redrawAll(); };
 
   // ------------------------------------------------------------------ catalogue
   const PDE_TXT = {
@@ -187,7 +207,7 @@
     const plot = (t, y0, col, w) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); t.forEach((v, k) => ctx[k ? 'lineTo' : 'moveTo'](X(k), y0 - v * gain)); ctx.stroke(); };
     traces.forEach((t, r) => { const y0 = top + gap * (r + 0.5); ctx.fillStyle = css.color; ctx.fillText(labels[r] || `#${r + 1}`, 6, y0 + 4);
       plot(t, y0, colors[r] || TC.ink, 1.4); if (overlay && overlay[r]) plot(overlay[r], y0, '#ff5c8a', 1.2); });
-    ctx.fillStyle = TC.mute; ctx.fillText(Tt(`max ${fmt(am)} (gain commun)`, `max ${fmt(am)} (common gain)`), W - 190, 15);
+    ctx.fillStyle = TC.mute; ctx.textAlign = 'right'; ctx.fillText(Tt(`max ${fmt(am)} (gain commun)`, `max ${fmt(am)} (common gain)`), W - R, 15); ctx.textAlign = 'left';
   }
   function drawCurves(cv, xs, series, { title = '', xl = '', logy = false, points = null } = {}) {
     const W = 900, H = 300, ctx = sizeCanvas(cv, W, H), TC = themeColors(), css = { color: TC.ink };
@@ -1038,7 +1058,7 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
   }
   // ------------------------------------------------------------------ units, grid spacing, time step, boundaries
   const opt = (arr, cur) => arr.map(([v, l]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${l}</option>`).join('');
-  const lt = (fr, en) => LANG === 'en' ? en : fr;
+  const lt = Tt;
   const BCS = [['absorb', 'absorbant', 'absorbing'], ['free', 'libre', 'free'], ['rigid', 'rigide (u = 0)', 'rigid (u = 0)']];
   function stabilityInfo() {
     const P = E.PDES[st.pde]; if (P.kind !== 'time' || !G || !M) return '';
@@ -1106,13 +1126,13 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
   }
   // ------------------------------------------------------------------ controls
   function renderCtl() {
-    $('#tabs').innerHTML = TASKS.map(([k, fr, en]) => `<button role="tab" aria-selected="${st.task === k}" data-t="${k}">${LANG === 'en' ? en : fr}</button>`).join('');
+    $('#tabs').innerHTML = TASKS.map(([k, fr, en]) => `<button role="tab" aria-selected="${st.task === k}" data-t="${k}">${Tt(fr, en)}</button>`).join('');
     for (const b of document.querySelectorAll('#tabs button')) b.onclick = () => { const was = st.task; st.task = b.dataset.t;
       if ((st.task === 'inv' || st.task === 'val') && was !== st.task) st.last = null; renderCtl(); };
     const P = E.PDES[st.pde], forms = P.kind === 'static' ? ['div'] : P.elastic ? ['div', 'frozen'] : ['div', 'expanded', 'frozen'];
     const opt = (arr, cur) => arr.map(([v, l]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${l}</option>`).join('');
     const inv = st.task === 'inv' || st.task === 'val';
-    const lt = (fr, en) => LANG === 'en' ? en : fr;
+    const lt = Tt;
     let h = '';
     if (!inv) {
       h += `<h2>${T('Équation', 'Equation')}</h2>

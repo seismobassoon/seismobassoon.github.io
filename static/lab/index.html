@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>flexOPT Lab</title>
-<meta name="claude:search" content="flexOPT Lab is a browser lab for a master's course on inverse problems: students pick a partial differential equation (waves, radar, diffusion, advection–diffusion, elastic, Helmholtz, elastostatics), run simulations, test reciprocity, compare Born and adjoint sensitivity kernels and solve small inverse problems (waveform inversion, ground-penetrating radar, SAR imaging, InSAR Mogi source, methane source inversion). It looks like an instrument panel with a large field view, wiggle traces and download buttons for data, figures and videos. Bilingual French and English.">
+<meta name="claude:search" content="flexOPT Lab is a browser lab for a master's course on inverse problems: students pick a partial differential equation (waves, radar, diffusion, advection–diffusion, elastic, Helmholtz, elastostatics), run simulations, test reciprocity, compare Born and adjoint sensitivity kernels and solve small inverse problems (waveform inversion, ground-penetrating radar, SAR imaging, InSAR Mogi source, methane source inversion). It looks like an instrument panel with a large field view, wiggle traces and download buttons for data, figures and videos. In ten languages.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -27,23 +27,22 @@ button,select,input{font:inherit;color:inherit}
 .top{background:var(--sea);color:#fff;padding:18px max(4vw,16px) 0}
 .top h1{font-weight:300;font-size:clamp(30px,4vw,44px);line-height:1.05;letter-spacing:-.02em;margin:0}
 .top .sub{color:var(--sky);margin:4px 0 12px;max-width:70ch}
+.top .home{display:inline-flex;align-items:center;min-height:36px;color:#cfe6ff;text-decoration:none}.top .home:hover{text-decoration:underline}
 .top .row{display:flex;flex-wrap:wrap;gap:6px;align-items:end;justify-content:space-between}
 .tabs{display:flex;flex-wrap:wrap;gap:4px}
 .tabs button{background:transparent;border:0;border-bottom:3px solid transparent;color:#cfe6ff;padding:10px 12px;cursor:pointer;min-height:44px}
 .tabs button[aria-selected=true]{color:#fff;border-color:var(--pink);font-weight:600}
-.lang{display:flex;gap:4px;margin-bottom:8px}
-.lang button{background:#163a63;border:1px solid #2c5b8f;color:#fff;border-radius:6px;padding:6px 10px;min-height:36px;cursor:pointer}
-.lang button[aria-pressed=true]{background:var(--sky);color:var(--sea);border-color:var(--sky)}
+#lang{background:#163a63;border:1px solid #2c5b8f;color:#fff;border-radius:6px;padding:6px 10px;min-height:44px;margin-bottom:8px;font-size:16px;cursor:pointer}
+#lang option{background:#163a63;color:#fff}
 </style>
 <header class="top">
+  <a class="home" id="home" href="https://seismobassoon.github.io/">← Nobuaki Fuji</a>
   <div class="row">
     <div>
       <h1>flexOPT Lab</h1>
       <p class="sub" data-fr="Problème inverse, M2 — EDP au choix, réciprocité, noyaux de Fréchet, problèmes inverses de télédétection et de sismologie." data-en="Inverse problems, M2 — your choice of PDE, reciprocity, Fréchet kernels, remote-sensing and seismic inverse problems."></p>
     </div>
-    <div class="lang" role="group" aria-label="langue / language">
-      <button id="lfr" aria-pressed="true">FR</button><button id="len" aria-pressed="false">EN</button><button id="lbi" aria-pressed="false">FR+EN</button>
-    </div>
+    <select id="lang" aria-label="langue / language"></select>
   </div>
   <nav class="tabs" id="tabs" role="tablist"></nav>
 </header>
@@ -61,7 +60,7 @@ main{display:grid;grid-template-columns:330px minmax(0,1fr);gap:0;align-items:st
 .btn{min-height:44px;border-radius:8px;border:1px solid var(--sea);background:var(--sea);color:#fff;padding:8px 14px;cursor:pointer;font-weight:600}
 .btn.alt{background:transparent;color:var(--ink);border-color:var(--line);font-weight:400}
 .btn:disabled{opacity:.5;cursor:progress}
-.btn:focus-visible,.tabs button:focus-visible,.lang button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+.btn:focus-visible,.tabs button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
 .row2{display:flex;flex-wrap:wrap;gap:8px}
 .mode{display:flex;flex-wrap:wrap;gap:4px}
 .mode button{min-height:38px;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:4px 10px;cursor:pointer}
@@ -112,6 +111,7 @@ details.adv{border:1px solid var(--line);border-radius:6px;padding:4px 10px;marg
     <p class="status" data-fr="Solveur du navigateur (ré-implémentation légère, pas flexOPT.jl lui-même) : chaque scénario exporte aussi le script flexOPT.jl équivalent. Unités de grille (Δx = 1)." data-en="Browser solver (a light re-implementation, not flexOPT.jl itself): every scenario also exports the equivalent flexOPT.jl script. Grid units (Δx = 1)."></p>
   </section>
 </main>
+<script src="lab-i18n.js"></script>
 <script src="lab-engine.js"></script>
 <script src="lab-guide.js"></script>
 <script src="lab-ui.js"></script>
