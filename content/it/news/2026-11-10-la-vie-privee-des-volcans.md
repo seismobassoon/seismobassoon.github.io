@@ -7,6 +7,10 @@ translationKey = "volcans-concert-2026"
 
 **La vie privée des volcans** (*La vita privata dei vulcani*) — un’esperienza scientifica e musicale, presentata nell’ambito di **CLEEDI 2026**.
 
+**Il video del concerto è online!**
+
+{{< youtube _WEaj2NsZRs >}}
+
 {{< img "images/flyer_concert_cleedi_2026_recto.jpg" "Locandina del concerto — La vie privée des volcans, 10 novembre 2026">}}
 
 ## Quando

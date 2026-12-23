@@ -6,6 +6,11 @@ sortOrder = "asc"
 translationKey = "geomusic"
 +++
 
+# コンサート：火山たちの私生活（東京、2026年）
+{{< youtube _WEaj2NsZRs >}}
+
+[コンサートのプログラム・演奏者・解説]({{< relref "/news/2026-11-10-la-vie-privee-des-volcans" >}})
+
 # コンサート：月の中のアリエージュ
 {{< youtube JCsNx9VqJTw >}}
 

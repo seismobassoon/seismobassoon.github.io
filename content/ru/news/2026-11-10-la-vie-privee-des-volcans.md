@@ -7,6 +7,10 @@ translationKey = "volcans-concert-2026"
 
 **La vie privée des volcans** (Частная жизнь вулканов) — научно-музыкальный опыт, представленный в рамках **CLEEDI 2026**.
 
+**Видео концерта уже онлайн!**
+
+{{< youtube _WEaj2NsZRs >}}
+
 {{< img "images/flyer_concert_cleedi_2026_recto.jpg" "Афиша концерта — La vie privée des volcans, 10 ноября 2026">}}
 
 ## Когда

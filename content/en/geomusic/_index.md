@@ -6,6 +6,11 @@ sortOrder = "asc"
 translationKey = "geomusic"
 +++
 
+# Concert: The Private Life of Volcanoes (Tokyo, 2026)
+{{< youtube _WEaj2NsZRs >}}
+
+[Program, performers and notes on the concert]({{< relref "/news/2026-11-10-la-vie-privee-des-volcans" >}})
+
 # Concert: Ariège in the Moon
 {{< youtube JCsNx9VqJTw >}}
 

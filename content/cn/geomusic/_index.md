@@ -6,6 +6,11 @@ sortOrder = "asc"
 translationKey = "geomusic"
 +++
 
+# 音樂會：火山的私生活（東京，2026）
+{{< youtube _WEaj2NsZRs >}}
+
+[音樂會節目、演出陣容與介紹]({{< relref "/news/2026-11-10-la-vie-privee-des-volcans" >}})
+
 # 音樂會：阿列日登上月球
 {{< youtube JCsNx9VqJTw >}}
 

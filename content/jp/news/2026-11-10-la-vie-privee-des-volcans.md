@@ -7,6 +7,10 @@ translationKey = "volcans-concert-2026"
 
 「La vie privée des volcans（火山たちの私生活）」— 科学と音楽が出会う夕べです。CLEEDI 2026の一環として開催します。
 
+**コンサートの動画を公開しました！**
+
+{{< youtube _WEaj2NsZRs >}}
+
 {{< img "images/flyer_concert_cleedi_2026_recto.jpg" "コンサートポスター — La vie privée des volcans、2026年11月10日">}}
 
 ## 日時

@@ -6,6 +6,11 @@ sortOrder = "asc"
 translationKey = "geomusic"
 +++
 
+# Concerto: A vida privada dos vulcões (Tóquio, 2026)
+{{< youtube _WEaj2NsZRs >}}
+
+[Programa, intérpretes e apresentação do concerto]({{< relref "/news/2026-11-10-la-vie-privee-des-volcans" >}})
+
 # Concerto: Ariège na Lua
 {{< youtube JCsNx9VqJTw >}}
 

@@ -6,6 +6,11 @@ sortOrder = "asc"
 translationKey = "geomusic"
 +++
 
+# Konzert: Das Privatleben der Vulkane (Tokio, 2026)
+{{< youtube _WEaj2NsZRs >}}
+
+[Programm, Mitwirkende und Informationen zum Konzert]({{< relref "/news/2026-11-10-la-vie-privee-des-volcans" >}})
+
 # Konzert: Ariège im Mond
 {{< youtube JCsNx9VqJTw >}}
 

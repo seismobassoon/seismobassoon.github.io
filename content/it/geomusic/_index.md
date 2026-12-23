@@ -7,6 +7,11 @@ translationKey = "geomusic"
 +++
 *Sì, sì, scusa, ma non so scrivere bene in italiano, quindi grazie a ChatGPT questa pagina è corretta.*
 
+# Concerto: La vita privata dei vulcani (Tokyo, 2026)
+{{< youtube _WEaj2NsZRs >}}
+
+[Programma, interpreti e presentazione del concerto]({{< relref "/news/2026-11-10-la-vie-privee-des-volcans" >}})
+
 # Concerto: Ariège nella Luna
 {{< youtube JCsNx9VqJTw >}}
 
