@@ -100,6 +100,10 @@ details.adv{border:1px solid var(--line);border-radius:6px;padding:4px 10px;marg
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute)}
 .legend i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:5px}
 @media(max-width:820px){main{grid-template-columns:1fr}.ctl{order:2;border-right:0;border-top:1px solid var(--line)}.mon{order:1}}
+.foldbtn{display:none}
+@media(max-width:820px){.tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:thin}.tabs button{white-space:nowrap;flex:0 0 auto}
+  .foldbtn{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:44px;margin:0 0 8px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:inherit;font:600 15px inherit;cursor:pointer}
+  .ctl.folded>:not(.foldbtn){display:none}.ctl.folded{padding-bottom:8px}}
 </style>
 <main>
   <section class="ctl" id="ctl" aria-label="réglages / settings"></section>

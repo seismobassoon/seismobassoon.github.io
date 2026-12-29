@@ -1211,6 +1211,10 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
   }
 
   // ------------------------------------------------------------------ lab sheet (explanations, after the Colab notebook)
+  // phone: the settings panel and the lab sheet can be folded (state kept in localStorage)
+  function ctlFold() { const b = $('#ctlfold'), c = $('#ctl'); if (!b) return; let f = false; try { f = localStorage.getItem('lab.ctlFold') === '1'; } catch (e) {}
+    const set = (v) => { c.classList.toggle('folded', v); b.setAttribute('aria-expanded', String(!v)); b.innerHTML = `<span>${Tt('Réglages', 'Settings')}</span><span>${v ? '▾ ' + Tt('afficher', 'show') : '▴ ' + Tt('replier', 'fold')}</span>`; try { localStorage.setItem('lab.ctlFold', v ? '1' : '0'); } catch (e) {} };
+    set(f); b.onclick = () => set(!c.classList.contains('folded')); }
   function renderGuide() {
     const g = $('#guide'); if (!g || !window.LabGuide) return;
     const n = TASKS.find(t => t[0] === st.task);
@@ -1355,7 +1359,7 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
         : ['Données synthétiques calculées avec le modèle vrai, puis inversion depuis le modèle de départ. Chaque itération : une simulation directe et une adjointe par tir.', 'Synthetic data computed with the true model, then inversion from the starting model. Each iteration: one forward and one adjoint simulation per shot.']))}</p>
       <div class="row2"><button class="btn" id="go">${T('Lancer l\'inversion', 'Run the inversion')}</button></div>`;
     }
-    $('#ctl').innerHTML = h; renderGuide(); if (st.task === 'opt') bindOptCtl(); if (st.task === 'mars') window.LabMars.bind(); if (st.task === 'selfie') window.LabSelfie.bind(); for (const c of document.querySelectorAll('#view canvas')) c.style.touchAction = PAINTING() ? 'none' : ''; if (st.busy && $('#go')) $('#go').disabled = true;
+    $('#ctl').innerHTML = `<button class="foldbtn" id="ctlfold" aria-expanded="true"></button>` + h; renderGuide(); ctlFold(); if (st.task === 'opt') bindOptCtl(); if (st.task === 'mars') window.LabMars.bind(); if (st.task === 'selfie') window.LabSelfie.bind(); for (const c of document.querySelectorAll('#view canvas')) c.style.touchAction = PAINTING() ? 'none' : ''; if (st.busy && $('#go')) $('#go').disabled = true;
     const on = (id, ev, fn) => { const el = $('#' + id); if (el) el[ev] = fn; };
     on('pde', 'onchange', e => { st.pde = e.target.value; st.form = 'div'; if (st.units === 'SI') st.h = H_SI[st.pde]; st.dtUser = 0; st.f0User = 0; st.tmaxUser = 0; buildModel(); renderCtl(); showModel(); });
     on('form', 'onchange', e => { st.form = e.target.value; });
@@ -1415,5 +1419,6 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
     if ((st.task === 'inv' || st.task === 'val') && !st.busy && (!st.last || st.last.kind === 'invprev')) invPreview();
   }
 
+  if (window.matchMedia && window.matchMedia('(max-width:820px)').matches) $('#guide').removeAttribute('open');   // phone: the lab sheet starts folded
   applyStatic(); buildModel(); renderCtl(); showModel();
 }
