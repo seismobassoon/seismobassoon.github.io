@@ -67,7 +67,7 @@
   const ANOM = { SH: ['mu', 1.44], GPR: ['eps', 2.0], diffusion: ['K', 4], advdiff: ['K', 3], elastic: ['mu', 1.44], helmholtz: ['mu', 1.44], static: ['mu', 0.4] };
   const FORMS = { div: ['div : ∇·(μ∇u)', 'div: ∇·(μ∇u)'], expanded: ['développée : μ∇²u + ∇μ·∇u', 'expanded: μ∇²u + ∇μ·∇u'], frozen: ['figée : μ∇²u (playground)', 'frozen: μ∇²u (playground)'] };
   const TASKS = [['sim', '1 · Simulation', '1 · Simulation'], ['rec', '2 · Réciprocité', '2 · Reciprocity'], ['ker', '3 · Noyau de Fréchet', '3 · Fréchet kernel'],
-    ['inv', '4 · Problème inverse', '4 · Inverse problem'], ['val', '5 · Validation', '5 · Validation'], ['opt', '6 · Optimiseurs', '6 · Optimisers'], ['mars', '7 · Mars', '7 · Mars']];
+    ['inv', '4 · Problème inverse', '4 · Inverse problem'], ['val', '5 · Validation', '5 · Validation'], ['opt', '6 · Optimiseurs', '6 · Optimisers'], ['mars', '7 · Mars', '7 · Mars'], ['selfie', '8 · SeLFiE', '8 · SeLFiE']];
   const PROBS = {
     fwi_ac: ['Inversion de formes d\'onde acoustique', 'Acoustic waveform inversion'],
     fwi_el: ['Inversion de formes d\'onde élastique (Vs)', 'Elastic waveform inversion (Vs)'],
@@ -354,7 +354,7 @@
     cv._paintEnd = () => { extendPad(M[st.view]); st.last = null; snapUser(); showModel(); };
     setOut(`<p class="status">${T(`${st.srcs.length} source(s) ★ · ${st.recs.length} récepteur(s) ▲`, `${st.srcs.length} source(s) ★ · ${st.recs.length} receiver(s) ▲`)}</p>` + matTable()); renderDownloads();
   }
-  function redrawAll() { if (st.task === 'mars' && window.LabMars) return window.LabMars.show(); if (st.last && st.last.redraw) st.last.redraw(); else showModel(); }
+  function redrawAll() { if (st.task === 'mars' && window.LabMars) return window.LabMars.show(); if (st.task === 'selfie' && window.LabSelfie) return window.LabSelfie.show(); if (st.last && st.last.redraw) st.last.redraw(); else showModel(); }
 
   // ------------------------------------------------------------------ simulation helpers
   const pickF0 = (S) => { const v = E.vmaxOf(S) || 1; let vmin = Infinity; const m = S.model;
@@ -1290,13 +1290,14 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
     $('#tabs').innerHTML = TASKS.map(([k, fr, en]) => `<button role="tab" aria-selected="${st.task === k}" data-t="${k}">${Tt(fr, en)}</button>`).join('');
     for (const b of document.querySelectorAll('#tabs button')) b.onclick = () => { const was = st.task; st.task = b.dataset.t;
       if ((st.task === 'inv' || st.task === 'val') && was !== st.task) st.last = null; renderCtl();
-      if (st.task === 'mars') window.LabMars.show(); else if (was === 'mars') { setOut(''); st.last = null; if (st.task !== 'inv' && st.task !== 'val') showModel(); } };
+      const own = { mars: window.LabMars, selfie: window.LabSelfie };
+      if (own[st.task]) own[st.task].show(); else if (own[was]) { setOut(''); st.last = null; if (st.task !== 'inv' && st.task !== 'val') showModel(); } };
     const P = E.PDES[st.pde], forms = P.kind === 'static' ? ['div'] : P.elastic ? ['div', 'frozen'] : ['div', 'expanded', 'frozen'];
     const opt = (arr, cur) => arr.map(([v, l]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${l}</option>`).join('');
     const inv = st.task === 'inv' || st.task === 'val';
     const lt = Tt;
     let h = '';
-    if (st.task === 'mars') h = window.LabMars.ctl(); else if (st.task === 'opt') h = optCtl(); else
+    if (st.task === 'selfie') h = window.LabSelfie.ctl(); else if (st.task === 'mars') h = window.LabMars.ctl(); else if (st.task === 'opt') h = optCtl(); else
     if (!inv) {
       h += `<h2>${T('Équation', 'Equation')}</h2>
       <div class="f"><label for="pde">${T('EDP', 'PDE')}</label><select id="pde">${opt(Object.keys(PDE_TXT).map(k => [k, `${lt(PDE_TXT[k][0], PDE_TXT[k][1])} — ${PDE_TXT[k][2]}`]), st.pde)}</select></div>
@@ -1354,7 +1355,7 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
         : ['Données synthétiques calculées avec le modèle vrai, puis inversion depuis le modèle de départ. Chaque itération : une simulation directe et une adjointe par tir.', 'Synthetic data computed with the true model, then inversion from the starting model. Each iteration: one forward and one adjoint simulation per shot.']))}</p>
       <div class="row2"><button class="btn" id="go">${T('Lancer l\'inversion', 'Run the inversion')}</button></div>`;
     }
-    $('#ctl').innerHTML = h; renderGuide(); if (st.task === 'opt') bindOptCtl(); if (st.task === 'mars') window.LabMars.bind(); for (const c of document.querySelectorAll('#view canvas')) c.style.touchAction = PAINTING() ? 'none' : ''; if (st.busy && $('#go')) $('#go').disabled = true;
+    $('#ctl').innerHTML = h; renderGuide(); if (st.task === 'opt') bindOptCtl(); if (st.task === 'mars') window.LabMars.bind(); if (st.task === 'selfie') window.LabSelfie.bind(); for (const c of document.querySelectorAll('#view canvas')) c.style.touchAction = PAINTING() ? 'none' : ''; if (st.busy && $('#go')) $('#go').disabled = true;
     const on = (id, ev, fn) => { const el = $('#' + id); if (el) el[ev] = fn; };
     on('pde', 'onchange', e => { st.pde = e.target.value; st.form = 'div'; if (st.units === 'SI') st.h = H_SI[st.pde]; st.dtUser = 0; st.f0User = 0; st.tmaxUser = 0; buildModel(); renderCtl(); showModel(); });
     on('form', 'onchange', e => { st.form = e.target.value; });
