@@ -208,8 +208,32 @@ window.LabGuide = (() => {
       ]));
   }
 
+  function opt(c) {
+    const { T } = c;
+    return box(T, ['Objectif', 'Goal'], P(T, 'Comparer trois façons de descendre le même coût J(q) = ½ ‖d(q) − d<sub>obs</sub>‖² : la descente de gradient, L-BFGS et Gauss-Newton avec le hessien complet. Même problème (inversion de formes d\'onde acoustique), mêmes inconnues (vitesse par blocs), même départ : on mesure ce que coûte une itération et ce qu\'elle rapporte.', 'Compare three ways down the same misfit J(q) = ½ ‖d(q) − d<sub>obs</sub>‖²: gradient descent, L-BFGS and Gauss-Newton with the full Hessian. Same problem (acoustic waveform inversion), same unknowns (velocity on blocks), same start: we measure what an iteration costs and what it buys.')) +
+      box(T, ['Rappel', 'Reminder'],
+        P(T, 'Développement de J au second ordre autour de q, avec le jacobien 𝐉 = ∂d/∂q (une ligne par échantillon de donnée, une colonne par inconnue) :', 'Second-order expansion of J around q, with the Jacobian 𝐉 = ∂d/∂q (one row per data sample, one column per unknown):') +
+        EQ('J(q + δq) ≈ J(q) + 𝐠ᵀδq + ½ δqᵀ𝐇 δq,&nbsp;&nbsp; 𝐠 = 𝐉ᵀ𝐫,&nbsp;&nbsp; 𝐇 ≈ 𝐉ᵀ𝐉&nbsp;&nbsp;(Gauss-Newton)') +
+        UL(T, [
+          ['<b>Descente de gradient</b> : δq = −α 𝐠. Le gradient coûte une simulation directe et une adjointe par tir, quel que soit le nombre d\'inconnues ; le pas α se cherche par essais (une directe par tir chacun).', '<b>Gradient descent</b>: δq = −α 𝐠. The gradient costs one forward and one adjoint simulation per shot, whatever the number of unknowns; the step α is found by trials (one forward per shot each).'],
+          ['<b>L-BFGS</b> : δq = −α 𝐁 𝐠, où 𝐁 approche 𝐇⁻¹ à partir des 5 dernières paires (Δq, Δ𝐠). Même coût par itération que la descente de gradient.', '<b>L-BFGS</b>: δq = −α 𝐁 𝐠, where 𝐁 approximates 𝐇⁻¹ from the last 5 pairs (Δq, Δ𝐠). Same cost per iteration as gradient descent.'],
+          ['<b>Gauss-Newton</b> : (𝐉ᵀ𝐉 + λ𝐈) δq = −𝐉ᵀ𝐫 (λ : amortissement de Levenberg-Marquardt). Il faut tout 𝐉 : soit une simulation directe par inconnue et par tir (colonnes, choisi ici), soit une adjointe par récepteur et par échantillon de temps (lignes).', '<b>Gauss-Newton</b>: (𝐉ᵀ𝐉 + λ𝐈) δq = −𝐉ᵀ𝐫 (λ: Levenberg-Marquardt damping). It needs all of 𝐉: either one forward simulation per unknown and per shot (columns, chosen here), or one adjoint per receiver and per time sample (rows).'],
+        ]) +
+        P(T, 'Les lignes de 𝐉 sont les noyaux de sensibilité ∂d<sub>sr</sub>(t)/∂q : le film les montre pour un couple source-récepteur. Le hessien 𝐉ᵀ𝐉 dit quels blocs sont éclairés (diagonale) et lesquels se compensent (hors diagonale).', 'The rows of 𝐉 are the sensitivity kernels ∂d<sub>sr</sub>(t)/∂q: the movie shows them for one source–receiver pair. The Hessian 𝐉ᵀ𝐉 tells which blocks are illuminated (diagonal) and which trade off against each other (off-diagonal).')) +
+      box(T, ['À faire', 'To do'], UL(T, [
+        ['Lancez les trois méthodes avec les réglages par défaut. Lisez le tableau : coût d\'une itération, J/J₀ final, erreur du modèle.', 'Run the three methods with the default settings. Read the table: cost of an iteration, final J/J₀, model error.'],
+        ['Sur la courbe J/J₀ en fonction du nombre de simulations, laquelle est la plus efficace ? Et en nombre d\'itérations ?', 'On the J/J₀ curve against the number of simulations, which is the most efficient? And per iteration?'],
+        ['Divisez la taille des blocs par deux : comment évoluent le coût de Gauss-Newton et celui des deux autres ? Pourquoi le hessien complet devient-il inabordable pour une vraie FWI ?', 'Halve the block size: how do the costs of Gauss-Newton and of the other two change? Why does the full Hessian become unaffordable for a real FWI?'],
+        ['Regardez le film des noyaux pour un récepteur proche puis lointain, et le hessien : où sont les compromis ? Reliez-les aux blocs mal retrouvés.', 'Watch the kernel movie for a near then a far receiver, and the Hessian: where are the trade-offs? Relate them to the poorly recovered blocks.'],
+      ])) +
+      box(T, ['Pour le compte rendu', 'For the report'], UL(T, [
+        ['Tracez J/J₀ contre le nombre de simulations pour les trois méthodes, et commentez.', 'Plot J/J₀ against the number of simulations for the three methods, and comment.'],
+        ['Quel est le coût d\'une itération de chaque méthode en fonction du nombre de tirs, de récepteurs et d\'inconnues ?', 'What is the cost of one iteration of each method as a function of the numbers of shots, receivers and unknowns?'],
+      ]));
+  }
+
   function html(task, c) {
-    const body = task === 'sim' ? sim(c) : task === 'rec' ? rec(c) : task === 'ker' ? ker(c) : inv(c, task === 'val');
+    const body = task === 'sim' ? sim(c) : task === 'rec' ? rec(c) : task === 'ker' ? ker(c) : task === 'opt' ? opt(c) : task === 'mars' && window.LabMars ? window.LabMars.guide(c) : inv(c, task === 'val');
     const { T } = c;
     return body + `<p class="status">${T('Compte rendu : 5 pages au plus, figures comprises (PNG, CSV et films se téléchargent sous la carte). Pour les plus motivés : la même chose avec les vraies recettes OPT de flexOPT.jl dans le notebook Pluto.', 'Report: 5 pages at most, figures included (PNG, CSV and movies download under the map). For the keenest: the same with the real OPT recipes of flexOPT.jl in the Pluto notebook.')}</p>`;
   }

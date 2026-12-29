@@ -30,6 +30,7 @@
     for (const el of document.querySelectorAll('[data-fr]')) el.innerHTML = T(el.dataset.fr, el.dataset.en);
     $('#lang').value = LANG;
     $('#home').href = 'https://seismobassoon.github.io/' + (LANG === 'en' ? '' : LANG === 'bi' ? 'fr/' : LANG + '/');
+    $('#home').textContent = Tt('← Retour à la page de Nobuaki Fuji', '← Back to Nobuaki Fuji\'s page');
   }
   $('#lang').innerHTML = Object.keys(LANGS).map(k => `<option value="${k}">${LANGS[k][0]}</option>`).join('');
   $('#lang').onchange = (e) => { LANG = e.target.value; try { localStorage.setItem('flexoptlab-lang', LANG); } catch (er) {}
@@ -66,7 +67,7 @@
   const ANOM = { SH: ['mu', 1.44], GPR: ['eps', 2.0], diffusion: ['K', 4], advdiff: ['K', 3], elastic: ['mu', 1.44], helmholtz: ['mu', 1.44], static: ['mu', 0.4] };
   const FORMS = { div: ['div : ∇·(μ∇u)', 'div: ∇·(μ∇u)'], expanded: ['développée : μ∇²u + ∇μ·∇u', 'expanded: μ∇²u + ∇μ·∇u'], frozen: ['figée : μ∇²u (playground)', 'frozen: μ∇²u (playground)'] };
   const TASKS = [['sim', '1 · Simulation', '1 · Simulation'], ['rec', '2 · Réciprocité', '2 · Reciprocity'], ['ker', '3 · Noyau de Fréchet', '3 · Fréchet kernel'],
-    ['inv', '4 · Problème inverse', '4 · Inverse problem'], ['val', '5 · Validation', '5 · Validation']];
+    ['inv', '4 · Problème inverse', '4 · Inverse problem'], ['val', '5 · Validation', '5 · Validation'], ['opt', '6 · Optimiseurs', '6 · Optimisers'], ['mars', '7 · Mars', '7 · Mars']];
   const PROBS = {
     fwi_ac: ['Inversion de formes d\'onde acoustique', 'Acoustic waveform inversion'],
     fwi_el: ['Inversion de formes d\'onde élastique (Vs)', 'Elastic waveform inversion (Vs)'],
@@ -320,6 +321,7 @@
   }
   const setStatus = (s) => { $('#status').textContent = s; };
   const setOut = (html) => { const o = $('#out'); o.hidden = !html; o.innerHTML = html || ''; };
+  window.LabUI = { T: (a, b) => T(a, b), Tt: (a, b) => Tt(a, b), setStatus: (x) => setStatus(x), setOut: (x) => setOut(x), rerender: () => renderCtl() };
   function onCanvasClick(ev) {
     if (st.busy) return;
     const cv = ev.currentTarget, r = cv.getBoundingClientRect(), g = cv._g || G;
@@ -352,7 +354,7 @@
     cv._paintEnd = () => { extendPad(M[st.view]); st.last = null; snapUser(); showModel(); };
     setOut(`<p class="status">${T(`${st.srcs.length} source(s) ★ · ${st.recs.length} récepteur(s) ▲`, `${st.srcs.length} source(s) ★ · ${st.recs.length} receiver(s) ▲`)}</p>` + matTable()); renderDownloads();
   }
-  function redrawAll() { if (st.last && st.last.redraw) st.last.redraw(); else showModel(); }
+  function redrawAll() { if (st.task === 'mars' && window.LabMars) return window.LabMars.show(); if (st.last && st.last.redraw) st.last.redraw(); else showModel(); }
 
   // ------------------------------------------------------------------ simulation helpers
   const pickF0 = (S) => { const v = E.vmaxOf(S) || 1; let vmin = Infinity; const m = S.model;
@@ -656,6 +658,165 @@
   const moviePlayerHTML = (n) => `<div class="player"><button class="btn alt" id="mpl">▶ ${T('Lire', 'Play')}</button>
     <label>${T('vitesse', 'speed')} <select id="msp">${[0.25, 0.5, 1, 2, 4].map(x => `<option value="${x}" ${x === (st.playSpeed || 0.5) ? 'selected' : ''}>${x}×</option>`).join('')}</select></label>
     <input id="mfr" type="range" min="0" max="${n - 1}" value="0" aria-label="${Tt('image', 'frame')}"><span id="mpt"></span></div>`;
+
+  // ------------------------------------------------------------------ task 6: optimisers (gradient descent, L-BFGS, Gauss-Newton with the full Hessian)
+  // Same data, same unknowns (velocity on blocks of bs×bs cells), same starting model: only the way of using the derivatives changes.
+  //  · gradient descent and L-BFGS: gradient by the adjoint (per iteration: 1 forward + 1 adjoint per shot, plus forwards for the line search)
+  //  · Gauss-Newton: the full Jacobian J = ∂d/∂q (one forward per block and per shot), H = JᵀJ, then (H + λ D) δq = −Jᵀ r.
+  //    The rows of J are the sensitivity kernels ∂d_sr(t)/∂q: the kernel movie shows them for one source–receiver pair.
+  const OPT_M = [['gd', 'Descente de gradient', 'Gradient descent', '#2b8cbe'], ['lbfgs', 'L-BFGS', 'L-BFGS', '#ff5c8a'], ['gn', 'Gauss-Newton (hessien complet)', 'Gauss-Newton (full Hessian)', '#1a8f5a']];
+  st.opt = { ns: 3, nr: 10, bs: 4, it: 8, use: { gd: true, lbfgs: true, gn: true }, ks: 0, kr: 4 };
+  function optCtl() { const O = st.opt;
+    return `<h2>${T('Comparer les optimiseurs', 'Compare the optimisers')}</h2>
+      <p class="hint">${T('Ondes acoustiques (SH), grille 48 × 28. Même modèle vrai (un disque rapide, un disque lent, une couche profonde), mêmes données, mêmes inconnues (la vitesse par blocs), même modèle de départ homogène : seule la façon d\'utiliser les dérivées change.', 'Acoustic (SH) waves, 48 × 28 grid. Same true model (a fast disc, a slow disc, a deep layer), same data, same unknowns (velocity on blocks), same homogeneous starting model: only the way the derivatives are used changes.')}</p>
+      <div class="f"><label>${T('Méthodes', 'Methods')}</label>${OPT_M.map(([k, fr, en, c]) => `<label class="ck"><input type="checkbox" data-om="${k}" ${O.use[k] ? 'checked' : ''}> <span style="color:${c};font-weight:600">■</span> ${T(fr, en)}</label>`).join('')}</div>
+      <div class="two"><div class="f"><label for="ons">${T('Sources ★ (au plus 3)', 'Sources ★ (at most 3)')} = <b id="onsv">${O.ns}</b></label><input id="ons" type="range" min="1" max="3" step="1" value="${O.ns}"></div>
+        <div class="f"><label for="onr">${T('Récepteurs ▲ (au plus 10)', 'Receivers ▲ (at most 10)')} = <b id="onrv">${O.nr}</b></label><input id="onr" type="range" min="3" max="10" step="1" value="${O.nr}"></div></div>
+      <div class="two"><div class="f"><label for="obs">${T('Taille des blocs (mailles)', 'Block size (cells)')} = <b id="obsv">${O.bs}</b></label><input id="obs" type="range" min="3" max="8" step="1" value="${O.bs}"></div>
+        <div class="f"><label for="oit">${T('Itérations', 'Iterations')} = <b id="oitv">${O.it}</b></label><input id="oit" type="range" min="1" max="15" step="1" value="${O.it}"></div></div>
+      <p class="hint" id="ocost"></p>
+      <div class="f"><label class="ck"><input type="checkbox" id="hid" ${st.hidden ? 'checked' : ''}> ${T('Cacher le modèle vrai', 'Hide the true model')}</label></div>
+      <div class="row2"><button class="btn" id="go">${T('Lancer la comparaison', 'Run the comparison')}</button></div>`; }
+  function optCost() { const O = st.opt, nb = Math.ceil(48 / O.bs) * Math.ceil(28 / O.bs);
+    return T(`${nb} inconnues. Par itération : descente de gradient et L-BFGS ≈ ${O.ns} directes + ${O.ns} adjointes (+ ${O.ns} directes par essai de pas) ; Gauss-Newton ≈ ${nb * O.ns} directes pour le jacobien (une par bloc et par tir) + ${O.ns} par essai. Le hessien complet coûte cher : c'est la question de cette tâche.`,
+      `${nb} unknowns. Per iteration: gradient descent and L-BFGS ≈ ${O.ns} forward + ${O.ns} adjoint (+ ${O.ns} forward per step trial); Gauss-Newton ≈ ${nb * O.ns} forward for the Jacobian (one per block and per shot) + ${O.ns} per trial. The full Hessian is expensive: that is the question of this task.`); }
+  function bindOptCtl() { const O = st.opt, sl = (id, k) => { const el = $('#' + id); if (!el) return; el.oninput = () => { O[k] = +el.value; $('#' + id + 'v').textContent = el.value; $('#ocost').innerHTML = optCost(); }; };
+    sl('ons', 'ns'); sl('onr', 'nr'); sl('obs', 'bs'); sl('oit', 'it'); $('#ocost').innerHTML = optCost();
+    for (const c of document.querySelectorAll('[data-om]')) c.onchange = () => { O.use[c.dataset.om] = c.checked; };
+    const h = $('#hid'); if (h) h.onchange = (e) => { st.hidden = e.target.checked; redrawAll(); }; }
+  async function taskOpt() {
+    const O = st.opt; st.pde = 'SH'; st.form = 'div'; if (st.units === 'SI') st.h = H_SI.SH; st.nx = 48; st.nz = 28; G = makeGridFor('SH');
+    const base = BASE.SH, mTrue = E.uniformModel(G, base), m0 = E.uniformModel(G, base);
+    const fac = (i, j) => (((i - 15) ** 2 + (j - 12) ** 2 < 16) ? 1.25 : ((i - 33) ** 2 + (j - 14) ** 2 < 16) ? 0.8 : 1) * (j > 21 ? 1.15 : 1);
+    for (let j = -G.P; j < G.nz + G.P; j++) for (let i = -G.P; i < G.nx + G.P; i++) { const ii = Math.min(G.nx - 1, Math.max(0, i)), jj = Math.min(G.nz - 1, Math.max(0, j)); mTrue.mu[G.idx(i, j)] *= fac(ii, jj) ** 2; }
+    M = mTrue; st.view = 'mu';
+    const ns = O.ns, nr = O.nr, shots = [...Array(ns)].map((_, q) => [Math.round((q + 0.5) * G.nx / ns), 2]), recs = [...Array(nr)].map((_, q) => [Math.round(2 + (G.nx - 5) * q / (nr - 1)), 2]);
+    st.srcs = shots; st.recs = recs;
+    const bs = O.bs, nbx = Math.ceil(G.nx / bs), nbz = Math.ceil(G.nz / bs), nb = nbx * nbz, blk = (i, j) => Math.floor(i / bs) + Math.floor(j / bs) * nbx;
+    const S = makeTimeSim(mTrue, 'div'), nt = S.nt, dt = S.dt, wav = S.wav, decay = S.opts.decayAmp, sponge = S.opts.spongeAmp, rec = recIdx(recs);
+    const sim = (m) => { const Sx = mkSim('SH', G, m, { form: 'div', scheme: st.scheme, decayAmp: decay, spongeAmp: sponge }); Object.assign(Sx, { nt, dt, wav }); return Sx; };
+    const c0 = Math.sqrt(base.mu / base.rho);
+    const toQ = (q) => { const p = new Float64Array(G.n); for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) p[G.idx(i, j)] = q[blk(i, j)]; padCopy(p); return p; };
+    const modelOf = (q) => toModel(toQ(q), 'SH', m0);
+    setStatus(Tt('données observées…', 'observed data…'));
+    const obs = []; for (const sh of shots) obs.push((await runTime(S, srcList(S, sh, wav), rec, { every: 400 })).traces);
+    // counters shared by the three methods (reset for each)
+    let cnt = null; const t0 = () => ({ fwd: 0, adj: 0, ms: 0 });
+    async function forwardAll(q, store) { const Sx = sim(modelOf(q)), fws = []; let J = 0; const tA = performance.now();
+      for (let s = 0; s < ns; s++) { const fw = E.runForward(Sx, srcList(Sx, shots[s], wav), rec, nt, dt, store); fws.push(fw); cnt.fwd++;
+        for (let r = 0; r < nr; r++) for (let n = 0; n <= nt; n++) { const x = fw.traces[r][n] - obs[s][r][n]; J += 0.5 * x * x; } await tick(); }
+      cnt.ms += performance.now() - tA; return { q, Sx, fws, J }; }
+    async function gradOf(e) { const tA = performance.now(), gq = new Float64Array(nb), m = modelOf(e.q), p = toQ(e.q);
+      for (let s = 0; s < ns; s++) { const adj = [...rec].map((k, r) => ({ k, w: e.fws[s].traces[r].map((v, n) => v - obs[s][r][n]) }));
+        const g = E.runAdjoint(e.Sx, adj, nt, dt, e.fws[s].hist, ['mu']); cnt.adj++; const gc = chain(g, p, m, 'SH');
+        for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) gq[blk(i, j)] += gc[G.idx(i, j)] * Math.min(1, j / 5); await tick(); }   // same surface taper as task 4 (sources and receivers at j = 2)
+      e.fws.forEach(f => { f.hist = null; }); cnt.ms += performance.now() - tA; e.g = gq; return gq; }
+    const dotq = (a, b) => { let x = 0; for (let k = 0; k < a.length; k++) x += a[k] * b[k]; return x; };
+    const clampQ = (q) => q.map(x => Math.min(3 * c0, Math.max(0.3 * c0, x)));
+    const runs = {}; const q0 = new Float64Array(nb).fill(c0); const qTrue = new Float64Array(nb), cntB = new Float64Array(nb);
+    for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) { qTrue[blk(i, j)] += Math.sqrt(mTrue.mu[G.idx(i, j)] / mTrue.rho[G.idx(i, j)]); cntB[blk(i, j)]++; } for (let b = 0; b < nb; b++) qTrue[b] /= cntB[b];
+    const err = (q) => { let a = 0, b = 0; for (let k = 0; k < nb; k++) { a += (q[k] - qTrue[k]) ** 2; b += (q0[k] - qTrue[k]) ** 2; } return Math.sqrt(a / b); };
+    let kernel = null, hess = null;
+    const view6 = () => { st.last.redraw(); };
+    st.last = { kind: 'opt', redraw() {
+      view([{ id: 'cvA', kind: 'cv' }, ...OPT_M.filter(([k]) => runs[k]).map(([k]) => ({ id: 'cv_' + k, kind: 'cv' })), ...(kernel ? [{ id: 'cvK', kind: 'cv' }] : []), { id: 'tr', kind: 'plot' }, ...(hess ? [{ id: 'hs', kind: 'plot' }] : [])]);
+      $('#vtitle').innerHTML = T('Optimiseurs : même problème, trois façons de descendre', 'Optimisers: same problem, three ways down');
+      const pT = fromModel(mTrue, 'SH'); let lo = Math.min(...pT), hi = Math.max(...pT);
+      const a = $('#cvA'); a._srcs = shots; a._recs = recs; drawField(a, pT, { label: Tt('vitesse vraie', 'true velocity'), vmin: lo, vmax: hi, secret: true });
+      for (const [k, fr, en] of OPT_M) if (runs[k]) { const c = $('#cv_' + k); c._srcs = shots; c._recs = recs; drawField(c, toQ(runs[k].q), { label: Tt(fr, en) + ` · ${runs[k].it} it.`, vmin: lo, vmax: hi }); }
+      // convergence against the number of simulations (forward + adjoint)
+      drawMultiCurves($('#tr'), OPT_M.filter(([k]) => runs[k]).map(([k, fr, en, c]) => ({ x: runs[k].hist.map(h => h.sims), y: runs[k].hist.map(h => h.J), c, label: Tt(fr, en) })),
+        { title: Tt('Coût J / J₀ (log) en fonction du nombre de simulations (directes + adjointes, échelle log)', 'Misfit J / J₀ (log) against the number of simulations (forward + adjoint, log scale)'), xl: Tt('simulations', 'simulations'), logy: true, logx: true });
+      if (hess) { $('#hs').style.maxWidth = '560px'; $('#hs').parentElement.style.justifySelf = 'start'; } if (hess) drawMatrix($('#hs'), hess.H, nb, Tt(`Hessien de Gauss-Newton JᵀJ (${nb} × ${nb} blocs, |valeurs| normalisées, log) : la diagonale = éclairage, hors diagonale = compromis entre blocs`, `Gauss-Newton Hessian JᵀJ (${nb} × ${nb} blocks, normalised |values|, log): diagonal = illumination, off-diagonal = trade-offs between blocks`));
+      let tab = `<table><tr><th>${T('méthode', 'method')}</th><th>${T('itérations', 'iterations')}</th><th>${T('directes', 'forward')}</th><th>${T('adjointes', 'adjoint')}</th><th>${T('temps', 'time')}</th><th>J / J₀</th><th>${T('erreur du modèle', 'model error')}</th></tr>`;
+      for (const [k, fr, en, c] of OPT_M) if (runs[k]) { const R = runs[k], L = R.hist.at(-1); tab += `<tr><td><span style="color:${c}">■</span> ${T(fr, en)}</td><td>${R.it}</td><td>${R.cnt.fwd}</td><td>${R.cnt.adj}</td><td>${(R.cnt.ms / 1000).toFixed(1)} s</td><td>${fmt(L.J)}</td><td>${st.hidden ? '?' : fmt(err(R.q))}</td></tr>`; }
+      tab += '</table>';
+      const kHTML = kernel ? `<h3 style="margin:10px 0 4px">${T('Film des noyaux (lignes du jacobien)', 'Kernel movie (rows of the Jacobian)')}</h3>
+        <div class="two"><div class="f"><label for="oks">★</label><select id="oks">${shots.map((_, q) => `<option value="${q}" ${q === O.ks ? 'selected' : ''}>★ ${q + 1}</option>`).join('')}</select></div><div class="f"><label for="okr">▲</label><select id="okr">${recs.map((_, q) => `<option value="${q}" ${q === O.kr ? 'selected' : ''}>▲ ${q + 1}</option>`).join('')}</select></div></div>` + moviePlayerHTML(kernel.nf)
+        + `<p class="hint">${T('Chaque image : ∂d(t)/∂q, la dérivée de la trace ▲ au temps t par rapport à la vitesse de chaque bloc, dans le modèle de départ. Ce sont les colonnes du jacobien calculées pour Gauss-Newton, relues ligne par ligne : on voit la zone sensible (la « banane ») s\'ouvrir puis rebondir sur la couche.', 'Each frame: ∂d(t)/∂q, the derivative of the ▲ trace at time t with respect to the velocity of each block, in the starting model. These are the Jacobian columns computed for Gauss-Newton, read row by row: one sees the sensitive zone (the « banana ») open and then bounce off the layer.')}</p>` : '';
+      setOut(tab + `<p>${T('À comparer : le coût d\'une itération (colonnes « directes » et « adjointes ») et ce qu\'elle rapporte (J / J₀). Gauss-Newton descend en très peu d\'itérations mais chacune coûte des centaines de simulations ; L-BFGS approche la courbure avec les gradients successifs, pour presque rien.', 'Compare the cost of an iteration (« forward » and « adjoint » columns) with what it buys (J / J₀). Gauss-Newton goes down in very few iterations but each costs hundreds of simulations; L-BFGS approximates the curvature from successive gradients, almost for free.')}</p>` + kHTML);
+      if (kernel) { const cK = $('#cvK'), fr = $('#mfr'), pl = $('#mpl');
+        const frameOf = (f) => { const s = +O.ks, r = +O.kr, n = kernel.ns[f], out = new Float32Array(G.nx * G.nz); let am = 0;
+          for (let b = 0; b < nb; b++) am = Math.max(am, Math.abs(kernel.J[(b * ns + s) * nr * (nt + 1) + r * (nt + 1) + n]));
+          for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) { // bilinear between block centres, for a smooth picture
+            const x = (i + 0.5) / bs - 0.5, z = (j + 0.5) / bs - 0.5, i0 = Math.max(0, Math.min(nbx - 1, Math.floor(x))), j0 = Math.max(0, Math.min(nbz - 1, Math.floor(z))), i1 = Math.min(nbx - 1, i0 + 1), j1 = Math.min(nbz - 1, j0 + 1), fx = Math.min(1, Math.max(0, x - i0)), fz = Math.min(1, Math.max(0, z - j0));
+            const v = (bi, bj) => kernel.J[((bi + bj * nbx) * ns + s) * nr * (nt + 1) + r * (nt + 1) + n];
+            out[i + j * G.nx] = (1 - fz) * ((1 - fx) * v(i0, j0) + fx * v(i1, j0)) + fz * ((1 - fx) * v(i0, j1) + fx * v(i1, j1)); }
+          return { out, am }; };
+        const show = (f) => { const { out, am } = frameOf(f); cK._srcs = [shots[O.ks]]; cK._recs = [recs[O.kr]]; drawField(cK, out, { inner: true, diverging: true, clip: Math.max(1e-30, am), label: `∂d(t)/∂q · t = ${fmt(kernel.ns[f] * dt)}` }); fr.value = f; $('#mpt').textContent = ` t = ${fmt(kernel.ns[f] * dt)}`; };
+        let timer = null; const stop = () => { if (timer) clearInterval(timer); timer = null; pl.innerHTML = '▶ ' + T('Lire', 'Play'); };
+        fr.oninput = () => { stop(); show(+fr.value); };
+        pl.onclick = () => { if (timer) return stop(); let f = +fr.value >= kernel.nf - 1 ? 0 : +fr.value; pl.innerHTML = '⏸ ' + T('Pause', 'Pause'); timer = setInterval(() => { if (!cK.isConnected) return stop(); show(f); if (++f >= kernel.nf) stop(); }, 1000 / (8 * (st.playSpeed || 0.5) * 2)); };
+        $('#msp').onchange = (e) => { st.playSpeed = +e.target.value; }; $('#oks').onchange = (e) => { O.ks = +e.target.value; show(+fr.value); }; $('#okr').onchange = (e) => { O.kr = +e.target.value; show(+fr.value); };
+        show(Math.min(kernel.nf - 1, Math.round(kernel.nf * 0.3))); }
+      renderDownloads(); } };
+    view6();
+    for (const [k, fr, en] of OPT_M) { if (!O.use[k]) continue; cnt = t0(); const R = runs[k] = { q: Float64Array.from(q0), hist: [], it: 0, cnt };
+      const lab = Tt(fr, en); let cur = await forwardAll(q0, k !== 'gn'); const J0 = cur.J; const rec1 = () => R.hist.push({ sims: cnt.fwd + cnt.adj, J: cur.J / J0 }); rec1();
+      if (k !== 'gn') { // ---- gradient descent and L-BFGS
+        let g = await gradOf(cur), alpha = 0, mem = [];
+        for (let it = 0; it < O.it; it++) {
+          let d = Float64Array.from(g, x => -x);
+          if (k === 'lbfgs' && mem.length) { const qv = Float64Array.from(g), al = []; for (let m = mem.length - 1; m >= 0; m--) { const { s, y, r } = mem[m]; al[m] = r * dotq(s, qv); for (let i = 0; i < nb; i++) qv[i] -= al[m] * y[i]; }
+            const { s, y } = mem[mem.length - 1], gam = dotq(s, y) / dotq(y, y); for (let i = 0; i < nb; i++) qv[i] *= gam;
+            for (let m = 0; m < mem.length; m++) { const { s, y, r } = mem[m], b = r * dotq(y, qv); for (let i = 0; i < nb; i++) qv[i] += (al[m] - b) * s[i]; } d = qv.map(x => -x); }
+          let dmax = 0; for (const x of d) dmax = Math.max(dmax, Math.abs(x));
+          if (k === 'lbfgs' && mem.length) alpha = 1; else if (!alpha) alpha = 0.1 * c0 / dmax;
+          let trial = null, qn = null;
+          for (let ls = 0; ls < 6; ls++) { qn = clampQ(R.q.map((x, i) => x + alpha * d[i])); trial = await forwardAll(qn, true); setStatus(`${lab} · ${Tt('itération', 'iteration')} ${it + 1} · α = ${fmt(alpha)} · J/J₀ = ${fmt(trial.J / J0)}`); if (trial.J < cur.J) break; alpha *= 0.4; }
+          if (!(trial.J < cur.J)) break;
+          const gn = await gradOf(trial), sv = qn.map((x, i) => x - R.q[i]), yv = gn.map((x, i) => x - g[i]), sy = dotq(sv, yv);
+          if (k === 'lbfgs' && sy > 0) { mem.push({ s: sv, y: yv, r: 1 / sy }); if (mem.length > 5) mem.shift(); }
+          if (k === 'gd') alpha *= 1.5;
+          R.q = qn; cur = trial; g = gn; R.it = it + 1; rec1(); view6(); await tick(); }
+      } else { // ---- Gauss-Newton with the full Jacobian (finite differences, one forward per block and per shot)
+        let lam = null;
+        for (let it = 0; it < O.it; it++) {
+          const D = (nt + 1) * nr * ns, Jm = new Float64Array(nb * D), r0 = new Float64Array(D), eps = 1e-3 * c0;
+          for (let s = 0; s < ns; s++) for (let r = 0; r < nr; r++) for (let n = 0; n <= nt; n++) r0[s * nr * (nt + 1) + r * (nt + 1) + n] = cur.fws[s].traces[r][n] - obs[s][r][n];
+          for (let b = 0; b < nb; b++) { const qb = Float64Array.from(R.q); qb[b] += eps; const Sx = sim(modelOf(qb)), tA = performance.now();
+            for (let s = 0; s < ns; s++) { const fw = E.runForward(Sx, srcList(Sx, shots[s], wav), rec, nt, dt, false); cnt.fwd++;
+              for (let r = 0; r < nr; r++) for (let n = 0; n <= nt; n++) Jm[(b * ns + s) * nr * (nt + 1) + r * (nt + 1) + n] = (fw.traces[r][n] - cur.fws[s].traces[r][n]) / eps; }
+            cnt.ms += performance.now() - tA; if (b % 4 === 3) { setStatus(`${lab} · ${Tt('itération', 'iteration')} ${it + 1} · ${Tt('jacobien', 'Jacobian')} ${b + 1}/${nb}`); await tick(); } }
+          // H = JᵀJ (nb × nb), g = Jᵀ r
+          const H = new Float64Array(nb * nb), g = new Float64Array(nb), tB = performance.now();
+          for (let a = 0; a < nb; a++) { const A = Jm.subarray(a * D, (a + 1) * D); let x = 0; for (let q = 0; q < D; q++) x += A[q] * r0[q]; g[a] = x;
+            for (let b = a; b < nb; b++) { const B = Jm.subarray(b * D, (b + 1) * D); let y = 0; for (let q = 0; q < D; q++) y += A[q] * B[q]; H[a * nb + b] = H[b * nb + a] = y; } }
+          cnt.ms += performance.now() - tB;
+          if (it === 0) { const nst = Math.max(1, Math.round(nt / 60)), nsamp = []; for (let n = nst; n <= nt; n += nst) nsamp.push(n); kernel = { J: Jm, ns: nsamp, nf: nsamp.length }; hess = { H: Float64Array.from(H) }; }
+          let dmean = 0; for (let a = 0; a < nb; a++) dmean += H[a * nb + a] / nb; if (lam === null) lam = 0.3 * dmean;
+          let trial = null, qn = null;
+          for (let ls = 0; ls < 6; ls++) { const A = Float64Array.from(H); for (let a = 0; a < nb; a++) A[a * nb + a] += lam;
+            const dq = cholSolveDense(A, g.map(x => -x), nb); qn = clampQ(R.q.map((x, i) => x + dq[i])); trial = await forwardAll(qn, false);
+            setStatus(`${lab} · ${Tt('itération', 'iteration')} ${it + 1} · λ = ${fmt(lam / dmean)} · J/J₀ = ${fmt(trial.J / J0)}`); if (trial.J < cur.J) { lam /= 3; break; } lam *= 5; }
+          if (!(trial.J < cur.J)) break;
+          R.q = qn; cur = trial; R.it = it + 1; rec1(); view6(); await tick(); }
+      }
+      view6(); }
+    setStatus(Tt('comparaison terminée', 'comparison done'));
+  }
+  function cholSolveDense(A, b, n) { const L = Float64Array.from(A);
+    for (let j = 0; j < n; j++) { let d = L[j * n + j]; for (let k = 0; k < j; k++) d -= L[j * n + k] ** 2; d = Math.sqrt(Math.max(d, 1e-300)); L[j * n + j] = d;
+      for (let i = j + 1; i < n; i++) { let s = L[i * n + j]; for (let k = 0; k < j; k++) s -= L[i * n + k] * L[j * n + k]; L[i * n + j] = s / d; } }
+    const y = new Float64Array(n); for (let i = 0; i < n; i++) { let s = b[i]; for (let k = 0; k < i; k++) s -= L[i * n + k] * y[k]; y[i] = s / L[i * n + i]; }
+    const x = new Float64Array(n); for (let i = n - 1; i >= 0; i--) { let s = y[i]; for (let k = i + 1; k < n; k++) s -= L[k * n + i] * x[k]; x[i] = s / L[i * n + i]; } return x; }
+  function drawMultiCurves(cv, series, { title = '', xl = '', logy = false, logx = false } = {}) {
+    const W = 900, H = 300, ctx = sizeCanvas(cv, W, H), TC = themeColors(); ctx.fillStyle = TC.bg; ctx.fillRect(0, 0, W, H);
+    const f = logy ? (v) => Math.log10(Math.max(v, 1e-300)) : (v) => v, gx = logx ? (x) => Math.log10(Math.max(1, x)) : (x) => x; let x0 = logx ? Infinity : 0, x1 = 1, y0 = Infinity, y1 = -Infinity;
+    for (const s of series) { for (const x of s.x) { x1 = Math.max(x1, gx(x)); if (logx) x0 = Math.min(x0, gx(x)); } for (const v of s.y) if (Number.isFinite(v)) { y0 = Math.min(y0, f(v)); y1 = Math.max(y1, f(v)); } }
+    if (!(y1 > y0)) { y1 = (y0 || 0) + 1; y0 = y1 - 2; } const pad = 0.06 * (y1 - y0); y0 -= pad; y1 += pad; if (!(x1 > x0)) x1 = x0 + 1;
+    const L = 70, R = 16, top = 24, bot = 30, X = (x) => L + (W - L - R) * (gx(x) - x0) / (x1 - x0), Y = (v) => H - bot - (H - top - bot) * (f(v) - y0) / (y1 - y0);
+    ctx.fillStyle = TC.ink; ctx.font = '13px Hanken Grotesk, sans-serif'; ctx.fillText(title, L, 16);
+    ctx.strokeStyle = '#9aa7b8'; ctx.beginPath(); ctx.moveTo(L, top); ctx.lineTo(L, H - bot); ctx.lineTo(W - R, H - bot); ctx.stroke();
+    for (let q = 0; q <= 4; q++) { const yy = y0 + (y1 - y0) * q / 4; ctx.fillText(logy ? `1e${yy.toFixed(1)}` : fmt(yy), 4, H - bot - (H - top - bot) * q / 4 + 4); const xx = x0 + (x1 - x0) * q / 4, xv = logx ? 10 ** xx : xx; ctx.fillText(Math.round(xv), X(xv) - 10, H - 10); }
+    ctx.fillText(xl, W - R - 80, H - 10);
+    series.forEach((s, q) => { ctx.strokeStyle = ctx.fillStyle = s.c; ctx.lineWidth = 2; ctx.beginPath(); s.y.forEach((v, k) => ctx[k ? 'lineTo' : 'moveTo'](X(s.x[k]), Y(v))); ctx.stroke();
+      for (let k = 0; k < s.y.length; k++) { ctx.beginPath(); ctx.arc(X(s.x[k]), Y(s.y[k]), 3, 0, 7); ctx.fill(); }
+      ctx.fillText('■ ' + s.label, W - R - 300, top + 14 + 16 * q); }); }
+  function drawMatrix(cv, H, n, title) { const S = 480, ctx = sizeCanvas(cv, S + 40, S + 40), TC = themeColors(); ctx.fillStyle = TC.bg; ctx.fillRect(0, 0, S + 40, S + 40);
+    let mx = 0; for (const v of H) mx = Math.max(mx, Math.abs(v)); const c = S / n;
+    for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) { const t = Math.max(0, 1 + Math.log10(Math.abs(H[a * n + b]) / mx + 1e-12) / 4), col = seq(t); ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`; ctx.fillRect(20 + b * c, 30 + a * c, Math.ceil(c), Math.ceil(c)); }
+    ctx.fillStyle = TC.ink; ctx.font = '12px Hanken Grotesk, sans-serif'; const words = title.split(' '); let line = '', y = 14; ctx.fillText(title.length > 90 ? title.slice(0, 90) + '…' : title, 6, 16); }
 
   // ------------------------------------------------------------------ task 4/5: inverse problems
   const INV = {};
@@ -1128,12 +1289,14 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
   function renderCtl() {
     $('#tabs').innerHTML = TASKS.map(([k, fr, en]) => `<button role="tab" aria-selected="${st.task === k}" data-t="${k}">${Tt(fr, en)}</button>`).join('');
     for (const b of document.querySelectorAll('#tabs button')) b.onclick = () => { const was = st.task; st.task = b.dataset.t;
-      if ((st.task === 'inv' || st.task === 'val') && was !== st.task) st.last = null; renderCtl(); };
+      if ((st.task === 'inv' || st.task === 'val') && was !== st.task) st.last = null; renderCtl();
+      if (st.task === 'mars') window.LabMars.show(); else if (was === 'mars') { setOut(''); st.last = null; if (st.task !== 'inv' && st.task !== 'val') showModel(); } };
     const P = E.PDES[st.pde], forms = P.kind === 'static' ? ['div'] : P.elastic ? ['div', 'frozen'] : ['div', 'expanded', 'frozen'];
     const opt = (arr, cur) => arr.map(([v, l]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${l}</option>`).join('');
     const inv = st.task === 'inv' || st.task === 'val';
     const lt = Tt;
     let h = '';
+    if (st.task === 'mars') h = window.LabMars.ctl(); else if (st.task === 'opt') h = optCtl(); else
     if (!inv) {
       h += `<h2>${T('Équation', 'Equation')}</h2>
       <div class="f"><label for="pde">${T('EDP', 'PDE')}</label><select id="pde">${opt(Object.keys(PDE_TXT).map(k => [k, `${lt(PDE_TXT[k][0], PDE_TXT[k][1])} — ${PDE_TXT[k][2]}`]), st.pde)}</select></div>
@@ -1191,7 +1354,7 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
         : ['Données synthétiques calculées avec le modèle vrai, puis inversion depuis le modèle de départ. Chaque itération : une simulation directe et une adjointe par tir.', 'Synthetic data computed with the true model, then inversion from the starting model. Each iteration: one forward and one adjoint simulation per shot.']))}</p>
       <div class="row2"><button class="btn" id="go">${T('Lancer l\'inversion', 'Run the inversion')}</button></div>`;
     }
-    $('#ctl').innerHTML = h; renderGuide(); for (const c of document.querySelectorAll('#view canvas')) c.style.touchAction = PAINTING() ? 'none' : ''; if (st.busy && $('#go')) $('#go').disabled = true;
+    $('#ctl').innerHTML = h; renderGuide(); if (st.task === 'opt') bindOptCtl(); if (st.task === 'mars') window.LabMars.bind(); for (const c of document.querySelectorAll('#view canvas')) c.style.touchAction = PAINTING() ? 'none' : ''; if (st.busy && $('#go')) $('#go').disabled = true;
     const on = (id, ev, fn) => { const el = $('#' + id); if (el) el[ev] = fn; };
     on('pde', 'onchange', e => { st.pde = e.target.value; st.form = 'div'; if (st.units === 'SI') st.h = H_SI[st.pde]; st.dtUser = 0; st.f0User = 0; st.tmaxUser = 0; buildModel(); renderCtl(); showModel(); });
     on('form', 'onchange', e => { st.form = e.target.value; });
@@ -1244,7 +1407,7 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
       if (!st.srcs.length) st.srcs = [[Math.round(G.nx * 0.2), Math.round(G.nz * 0.2)]];
       if (!st.recs.length && st.task !== 'sim') st.recs = [[Math.round(G.nx * 0.8), Math.round(G.nz * 0.2)]];
       try { if (st.task === 'sim') await taskSim(); if (st.task === 'rec') await taskRec(); if (st.task === 'ker') await taskKer();
-        if (st.task === 'inv') await taskInv(false); if (st.task === 'val') await taskInv(true); }
+        if (st.task === 'inv') await taskInv(false); if (st.task === 'val') await taskInv(true); if (st.task === 'opt') await taskOpt(); }
       catch (err) { setStatus('Erreur / error: ' + err.message); console.error(err); }
       finally { st.busy = false; const b2 = $('#go'); if (b2) b2.disabled = false; }
     });

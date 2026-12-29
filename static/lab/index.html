@@ -28,6 +28,8 @@ button,select,input{font:inherit;color:inherit}
 .top h1{font-weight:300;font-size:clamp(30px,4vw,44px);line-height:1.05;letter-spacing:-.02em;margin:0}
 .top .sub{color:var(--sky);margin:4px 0 12px;max-width:70ch}
 .top .home{display:inline-flex;align-items:center;min-height:36px;color:#cfe6ff;text-decoration:none}.top .home:hover{text-decoration:underline}
+.brand{display:flex;flex-direction:column;align-items:flex-end;gap:6px}.mlogo{height:40px;width:auto;background:#fff;border-radius:8px;padding:4px 8px}
+.foot{display:flex;flex-wrap:wrap;gap:18px;align-items:center;justify-content:center;padding:18px 16px 26px;border-top:1px solid var(--line);background:#fff;color:#5a6678;font-size:14px}.foot img{height:46px;width:auto}
 .top .row{display:flex;flex-wrap:wrap;gap:6px;align-items:end;justify-content:space-between}
 .tabs{display:flex;flex-wrap:wrap;gap:4px}
 .tabs button{background:transparent;border:0;border-bottom:3px solid transparent;color:#cfe6ff;padding:10px 12px;cursor:pointer;min-height:44px}
@@ -42,7 +44,7 @@ button,select,input{font:inherit;color:inherit}
       <h1>flexOPT Lab</h1>
       <p class="sub" data-fr="Problème inverse, M2 — EDP au choix, réciprocité, noyaux de Fréchet, problèmes inverses de télédétection et de sismologie." data-en="Inverse problems, M2 — your choice of PDE, reciprocity, Fréchet kernels, remote-sensing and seismic inverse problems."></p>
     </div>
-    <select id="lang" aria-label="langue / language"></select>
+    <div class="brand"><img src="img/logo_museselfie.png" alt="MuseSeLFiE" class="mlogo"><select id="lang" aria-label="langue / language"></select></div>
   </div>
   <nav class="tabs" id="tabs" role="tablist"></nav>
 </header>
@@ -111,9 +113,12 @@ details.adv{border:1px solid var(--line);border-radius:6px;padding:4px 10px;marg
     <p class="status" data-fr="Solveur du navigateur (ré-implémentation légère, pas flexOPT.jl lui-même) : chaque scénario exporte aussi le script flexOPT.jl équivalent. Unités de grille (Δx = 1)." data-en="Browser solver (a light re-implementation, not flexOPT.jl itself): every scenario also exports the equivalent flexOPT.jl script. Grid units (Δx = 1)."></p>
   </section>
 </main>
+<footer class="foot"><img src="img/logo_ipgp_upc.png" alt="IPGP — Université Paris Cité"><img src="img/logo_iuf.png" alt="Institut universitaire de France"><span id="foot" data-fr="Problème inverse, M2 — IPGP · MuseSeLFiE (médiation scientifique, IUF)" data-en="Inverse problems, M2 — IPGP · MuseSeLFiE (science outreach, IUF)"></span></footer>
 <script src="lab-i18n.js"></script>
 <script src="lab-engine.js"></script>
 <script src="lab-guide.js"></script>
+<script src="lab-mars-core.js"></script>
+<script src="lab-mars.js"></script>
 <script src="lab-ui.js"></script>
 </body>
 </html>
