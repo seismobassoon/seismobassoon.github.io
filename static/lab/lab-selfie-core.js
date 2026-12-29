@@ -10,9 +10,9 @@
   // attribute types measured on each trace (see attr)
   const ATYPES = ['dt1', 'amp', 'late', 'zc', 'kurt', 'skew', 'fc', 'deriv', 'integ', 'coda', 'tmax'];
   const QUESTIONS = { exists: 'class', shape: 'class', edge: 'class', disc: 'class', v0: 'value' };
-  const FAMS = { train: ['base'], unseen: ['plume', 'two', 'shallow'] };
+  const FAMS = { train: ['base'], unseen: ['plume', 'two', 'shallow'], all: ['base', 'plume', 'two', 'shallow'] };
   // which questions have an answer in each family (plume: no square / round)
-  const DEFINED = { base: ['exists', 'shape', 'edge', 'disc', 'v0'], plume: ['exists', 'edge', 'disc', 'v0'], two: ['exists', 'shape', 'edge', 'disc', 'v0'], shallow: ['exists', 'shape', 'edge', 'disc', 'v0'] };
+  const DEFINED = { base: ['exists', 'shape', 'edge', 'disc', 'v0'], plume: ['exists', 'edge', 'disc', 'v0'], two: ['exists', 'shape', 'edge', 'disc', 'v0'], shallow: ['exists', 'shape', 'edge', 'disc', 'v0'], fast: ['exists', 'shape', 'edge', 'disc', 'v0'] };
   // regions for the kernel comparison (rows j, from–to)
   const REGION = { exists: [10, 20], shape: [10, 20], edge: [10, 20], disc: [18, 27] };
 
@@ -30,6 +30,7 @@
     const exists = fam === 'base' ? (r() < 0.6 ? 1 : 0) : 1, square = r() < 0.5 ? 1 : 0, eSmooth = r() < 0.5 ? 1 : 0, rad = U(4, 6), amp = -U(0.15, 0.3);   // slow object (LLVP-like)
     const objs = []; if (exists) { if (fam === 'two') { for (let k = 0; k < 2; k++) objs.push({ x: U(8, 40), z: U(11, 17), rad: rad * 0.7, amp }); } else objs.push({ x: U(18, 30), z: fam === 'plume' ? zd - rad : U(11, 15), rad, amp }); }
     const src = { f: U(0.85, 1.15), a: Math.exp(U(Math.log(0.3), Math.log(3))), t0: U(0, 8) };
+    if (fam === 'fast') for (const o of objs) o.amp = -o.amp;      // surprise family (mystery models only, never in the data set): a fast object
     return { fam, seed, v0, g, zd, jump, dSmooth, shallow, exists, square, eSmooth, objs, src }; }
   function velOf(p) { const c = new Float64Array(NX * NZ), sub = [-1 / 3, 0, 1 / 3];
     for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { let acc = 0;
@@ -87,8 +88,10 @@
     } }
   const NEAR = SHOTS.map(([si]) => RECS.reduce((b, [i], q) => Math.abs(i - si) < Math.abs(RECS[b][0] - si) ? q : b, 0));
   const FEAT_NAMES = []; for (const t of ATYPES) for (let s = 0; s < SHOTS.length; s++) for (let q = 0; q < RECS.length; q++) FEAT_NAMES.push({ t, s, q, off: RECS[q][0] - SHOTS[s][0] });
-  function features(fws, seed, clean = false) { const r = rng(seed * 7 + 3), Uu = fws.map(fw => fw.traces.map(tr => clean ? tr : noisy(tr, r))), K = Uu.map(sh => sh.map(pick));
-    return Float64Array.from(FEAT_NAMES, f => attr(f.t, Uu[f.s][f.q], Uu[f.s][NEAR[f.s]], K[f.s][f.q], K[f.s][NEAR[f.s]])); }
+  // observed traces: the synthetics plus 2 % noise, drawn from the model's seed (the same traces for the attributes and for the FWI)
+  function observe(fws, seed, clean = false) { const r = rng(seed * 7 + 3); return fws.map(fw => fw.traces.map(tr => clean ? tr : noisy(tr, r))); }
+  function featuresFrom(Uu) { const K = Uu.map(sh => sh.map(pick)); return Float64Array.from(FEAT_NAMES, f => attr(f.t, Uu[f.s][f.q], Uu[f.s][NEAR[f.s]], K[f.s][f.q], K[f.s][NEAR[f.s]])); }
+  function features(fws, seed, clean = false) { return featuresFrom(observe(fws, seed, clean)); }
 
   // ---------------------------------------------------------------- kernel of any attribute: ∂F/∂u by differentiating the attribute itself, then one adjoint
   // (picks held fixed; dt1 uses the cross-correlation travel-time kernel; zc is not differentiable: its kernel is zero almost everywhere)
@@ -167,7 +170,7 @@
     return D.fam.map((fam, i) => ({ fam, seed: D.seed[i], y: { exists: D.y[i][0], shape: D.y[i][1], edge: D.y[i][2], disc: D.y[i][3], v0: D.y[i][4] },
       x: Float64Array.from({ length: D.p }, (_, k) => D.lo[k] + q[i * D.p + k] / 255 * (D.hi[k] - D.lo[k])) })); }
 
-  root.SelfieCore = { BANDS, setBand, get F0() { return F0; }, NX, NZ, SHOTS, RECS, ATYPES, QUESTIONS, FAMS, DEFINED, REGION, FEAT_NAMES, NEAR, DT, NT, rng, gauss, draw, velOf, answers, forward, features, attr, pick, noisy,
+  root.SelfieCore = { BANDS, setBand, get F0() { return F0; }, NX, NZ, SHOTS, RECS, ATYPES, QUESTIONS, FAMS, DEFINED, REGION, FEAT_NAMES, NEAR, DT, NT, rng, gauss, draw, velOf, answers, forward, features, observe, featuresFrom, attr, G, REC, DT_: DT, makeSim, wavelet, CMIN, CMAX, get W1() { return W1; }, pick, noisy,
     featureKernel, regionShare, refParams, fitForest, fitLinear, scaler, knnDist, brier, acc, rmse, permImportance, spearman, packDataset, unpackDataset };
 })(typeof window !== 'undefined' ? window : globalThis);
 if (typeof module !== 'undefined') module.exports = globalThis.SelfieCore;

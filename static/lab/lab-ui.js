@@ -321,7 +321,7 @@
   }
   const setStatus = (s) => { $('#status').textContent = s; };
   const setOut = (html) => { const o = $('#out'); o.hidden = !html; o.innerHTML = html || ''; };
-  window.LabUI = { T: (a, b) => T(a, b), Tt: (a, b) => Tt(a, b), setStatus: (x) => setStatus(x), setOut: (x) => setOut(x), rerender: () => renderCtl() };
+  window.LabUI = { renderSteps, applyStepFilter, curStep, T: (a, b) => T(a, b), Tt: (a, b) => Tt(a, b), setStatus: (x) => setStatus(x), setOut: (x) => setOut(x), rerender: () => renderCtl() };
   function onCanvasClick(ev) {
     if (st.busy) return;
     const cv = ev.currentTarget, r = cv.getBoundingClientRect(), g = cv._g || G;
@@ -1218,9 +1218,39 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
   function renderGuide() {
     const g = $('#guide'); if (!g || !window.LabGuide) return;
     const n = TASKS.find(t => t[0] === st.task);
-    $('#gsum').innerHTML = T(`Fiche de TP — ${n[1]}`, `Lab sheet — ${n[2]}`);
+    $('#gsum').innerHTML = T(`Fiche de TP complète — ${n[1]}`, `Full lab sheet — ${n[2]}`);
     $('#gbody').innerHTML = window.LabGuide.html(st.task, { T, pde: st.pde, form: st.form, prob: st.prob, fsum: st.fsum });
+    renderSteps();
   }
+  // ------------------------------------------------------------------ step by step: the « À faire » items of the sheet, one at a time, right above the figure
+  // (a task may give its own steps: window.LabX.steps() → [{ title, html }], and mark controls and plots with data-step="1 2" to show them only at those steps)
+  const stepIdx = (() => { try { return JSON.parse(localStorage.getItem('lab.steps') || '{}'); } catch (e) { return {}; } })();
+  const OWN = () => ({ mars: window.LabMars, selfie: window.LabSelfie });
+  function sheetSteps() { const own = OWN()[st.task]; if (own && own.steps) return own.steps();
+    const box = document.createElement('div'); box.innerHTML = $('#gbody').innerHTML; let secs = [...box.querySelectorAll('section')].filter(x => !x.parentElement.closest('section'));
+    if (!secs.length) { secs = []; let cur = null; for (const n of [...box.childNodes]) { if (n.nodeName === 'H3' || !cur) { cur = document.createElement('section'); secs.push(cur); } cur.appendChild(n); } }
+    const isT = (sec, fr, en) => { const h = sec.querySelector('h3'); return h && h.textContent.trim().startsWith(Tt(fr, en)); };
+    const iT = secs.findIndex(x => isT(x, 'À faire', 'To do')), iR = secs.findIndex(x => isT(x, 'Pour le compte rendu', 'For the report'));
+    if (iT < 0) return [];
+    const body = (sec) => { const c = sec.cloneNode(true); const h = c.querySelector('h3'); if (h) h.remove(); return c.innerHTML; };
+    const pre = secs.slice(0, iT), first = pre[0] ? body(pre[0]) : '', rest = pre.slice(1).map(x => x.outerHTML).join('');
+    const out = [{ title: Tt('Le principe', 'The idea'), html: first + (rest ? `<details class="stepmore"><summary>${T('Rappel', 'Reminder')}</summary>${rest}</details>` : '') }];
+    const list = secs[iT].querySelector('ol, ul'); const items = list ? [...list.children] : [];
+    items.forEach((li, k) => out.push({ title: `${Tt('Étape', 'Step')} ${k + 1}`, html: li.innerHTML }));
+    const more = secs.filter((x, i) => i > iT && i !== iR).map(x => x.outerHTML).join('');
+    if (iR >= 0 || more) out.push({ report: true, title: Tt('Compte rendu', 'Report'), html: (iR >= 0 ? body(secs[iR]) : '') + (more ? `<details class="stepmore"><summary>${T('Pour aller plus loin', 'Going further')}</summary>${more}</details>` : '') });
+    return out; }
+  function renderSteps() { const box = $('#steps'); if (!box) return; const S = sheetSteps(); if (!S.length) { box.hidden = true; applyStepFilter(-1); return; }
+    box.hidden = false; let k = Math.min(S.length - 1, Math.max(0, stepIdx[st.task] || 0)); stepIdx[st.task] = k;
+    box.innerHTML = `<div class="stepchips" role="tablist">${S.map((x, i) => `<button role="tab" aria-selected="${i === k}" data-sk="${i}" title="${x.title.replace(/"/g, '&quot;')}">${x.chip || (i === 0 ? '○' : x.report ? '✎' : i)}</button>`).join('')}</div>
+      <div class="stepbody"><h3>${k > 0 && !S[k].report && !S[k].title.startsWith(Tt('Étape', 'Step')) ? k + ' · ' : ''}${S[k].title}</h3>${S[k].html}</div>
+      <div class="stepbtns"><button class="btn alt" data-sgo="-1" ${k === 0 ? 'disabled' : ''}>◀ ${T('Précédent', 'Previous')}</button><span class="hint">${k < S.length - 1 ? `${T('suivant', 'next')} : ${S[k + 1].title}` : ''}</span><button class="btn" data-sgo="1" ${k === S.length - 1 ? 'disabled' : ''}>${T('Suivant', 'Next')} ▶</button></div>`;
+    const go = (n) => { stepIdx[st.task] = n; try { localStorage.setItem('lab.steps', JSON.stringify(stepIdx)); } catch (e) {} renderSteps(); const own = OWN()[st.task]; if (own && own.onStep) own.onStep(n); };
+    for (const b of box.querySelectorAll('[data-sk]')) b.onclick = () => go(+b.dataset.sk);
+    for (const b of box.querySelectorAll('[data-sgo]')) b.onclick = () => go(k + +b.dataset.sgo);
+    applyStepFilter(k); }
+  function applyStepFilter(k) { for (const el of document.querySelectorAll('#ctl [data-step], #view [data-step], #out [data-step]')) el.hidden = k >= 0 && !el.dataset.step.split(' ').includes(String(k)); }
+  function curStep() { return stepIdx[st.task] || 0; }
   // ------------------------------------------------------------------ units, grid spacing, time step, boundaries
   const opt = (arr, cur) => arr.map(([v, l]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${l}</option>`).join('');
   const lt = Tt;
