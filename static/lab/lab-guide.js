@@ -235,7 +235,10 @@ window.LabGuide = (() => {
   function html(task, c) {
     const body = task === 'sim' ? sim(c) : task === 'rec' ? rec(c) : task === 'ker' ? ker(c) : task === 'opt' ? opt(c) : task === 'tomo' && window.LabTomo ? window.LabTomo.guide(c) : task === 'bayes' && window.LabBayes ? window.LabBayes.guide(c) : task === 'mars' && window.LabMars ? window.LabMars.guide(c) : task === 'selfie' && window.LabSelfie ? window.LabSelfie.guide(c) : inv(c, task === 'val');
     const { T } = c;
-    return body + `<p class="status">${T('Compte rendu : 5 pages au plus, figures comprises (PNG, CSV et films se téléchargent sous la carte). Pour les plus motivés : la même chose avec les vraies recettes OPT de flexOPT.jl dans le notebook Pluto.', 'Report: 5 pages at most, figures included (PNG, CSV and movies download under the map). For the keenest: the same with the real OPT recipes of flexOPT.jl in the Pluto notebook.')}</p>`;
+    const NB = { bayes: '00_Bayes', tomo: '01_TomographieRais', sim: '02_Simulation', rec: '03_Reciprocite', ker: '04_NoyauFrechet', inv: '05_ProblemeInverse', val: '06_Validation', opt: '07_Optimiseurs', mars: '08_Mars', selfie: '09_SeLFiE' }[task];
+    const nbLink = NB ? `<a href="https://github.com/seismobassoon/flexOPT.jl/blob/main/application/InverseLab/pluto/${NB}.jl" target="_blank" rel="noopener"><code>${NB}.jl</code></a>` : '';
+    const L10 = '<a href="https://github.com/seismobassoon/flexOPT.jl/blob/main/application/InverseLab/pluto/10_MonEquation.jl" target="_blank" rel="noopener"><code>10_MonEquation.jl</code></a>';
+    return body + `<p class="status">${T('Compte rendu : 5 pages au plus, figures comprises (PNG, CSV et films se téléchargent sous la carte).', 'Report: 5 pages at most, figures included (PNG, CSV and movies download under the map).')} ${NB ? `${T('La même tâche en notebook Pluto (Julia 1.13), avec les vraies recettes OPT de flexOPT.jl :', 'The same task as a Pluto notebook (Julia 1.13), with the real OPT recipes of flexOPT.jl:')} ${nbLink}. ${T('Pour écrire votre propre équation :', 'To write your own equation:')} ${L10}.` : ''}</p>`;
   }
   return { html };
 })();
