@@ -23,7 +23,7 @@
   const FIT0 = { d1: 1, rc: 1, hm: 1, umvp: 1, umvs: 1, lmvp: 1, lmvs: 1, corerho: 1, corezoa: 1, mrho: 1 };
   const S = { mode: 'ref', seed: 1, truth: null, model: C.startModel(), events: [], sel: 's1222a', band: [0.1, 1.0], pickPh: 'P', picks: {}, expo: 1000000,
     nuObs: null, nuTrue: null, nuMod: null, reveal: false, rot: { lon: 160, lat: 15 }, win: null, colorBy: 'vp', nRand: 0, fitOn: { ...FIT0 },
-    w: { seis: 1, wave: 0, nu: 1, geo: 1 }, showSyn: true, wmode: 'trace', inv: [], erange: 'osc', hist: [], busy: false, pred: {}, cache: {} };
+    w: { seis: 1, wave: 0, nu: 1, geo: 1 }, showSyn: true, wmode: 'trace', inv: [], erange: 'osc', reg: { eps: 0, prior: 'start' }, jac: null, kern: { kind: 'tt', ev: 0, ph: 'S', c: 0, e: 4, fl: 'mu' }, pg: null, pgD: 37, pgDepth: 30, fdq: 'normal', fd: null, fdBusy: false, snapI: 5, pgAuto: false, hist: [], busy: false, pred: {}, cache: {} };
 
   function newTruth() { S.truth = S.mode === 'ref' ? C.refModel() : C.hiddenModel(S.seed); S.cache = {}; S.hist = [];
     for (const e of S.events) initEvent(e); S.picks = {}; for (const e of S.events) autoPicks(e); makeNu(); }
@@ -120,19 +120,42 @@
     for (let c = 0; c < n; c++) { let piv = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[piv][c])) piv = r; [M[c], M[piv]] = [M[piv], M[c]];
       if (Math.abs(M[c][c]) < 1e-300) return null; for (let r = c + 1; r < n; r++) { const f = M[r][c] / M[c][c]; for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k]; } }
     const x = Array(n).fill(0); for (let r = n - 1; r >= 0; r--) { let s = M[r][n]; for (let k = r + 1; k < n; k++) s -= M[r][k] * x[k]; x[r] = s / M[r][r]; } return x; }
+  // a priori standard deviations of the parameters (our choice for the lab): depths in km, scaled values relative, Z/A absolute
+  const PRIOR_SIG = { d1: 20, d2: 150, rc: 150, hm: 100, corezoa: 0.01 }, sigOf = k => PRIOR_SIG[k] || 0.05;
+  function priorX(base, keys) { const pm = S.reg.prior === 'current' ? base : C.startModel();
+    return keys.map(k => { const p = PARS.find(q => q[0] === k); if (p[2]) return p[3](pm); const [l, f] = p[3].split(',')[0].split('.'); return pm.L[l][f][0] / (base.L[l][f][0] || 1); }); }
+  function jacobian(base, keys, x, cur) { const Jc = [];
+    for (let i = 0; i < keys.length; i++) { const h = PARS.find(q => q[0] === keys[i])[4], xp = x.slice(); xp[i] += h; const mp = misfit(applyPars(base, keys, xp));
+      Jc.push(mp ? mp.r.map((v, q) => (v - cur.r[q]) / h) : cur.r.map(() => 0)); }
+    return Jc; }
+  // Gauss-Newton with Levenberg-Marquardt damping λ (for convergence only) and, if ε > 0, Tikhonov regularisation toward an a priori model:
+  //   minimise ½‖r(x)‖² + ½ ε² Σ ((x_k − x_k^prior)/σ_k)²    →   (JᵀJ + ε²Σ⁻² + λ diag) δx = −(Jᵀr + ε²Σ⁻²(x − x^prior))
   async function fit(nit) { const keys = PARS.map(p => p[0]).filter(k => S.fitOn[k]); if (!keys.length) return;
-    const base = C.clone(S.model); let x = x0Of(base, keys), cur = misfit(applyPars(base, keys, x)); if (!cur) return; let lam = 1;
-    S.hist = [cur.J]; showOut(cur);
-    for (let it = 0; it < nit; it++) { U().setStatus(`${Tt('ajustement', 'fitting')} ${it + 1}/${nit} — J = ${cur.J.toFixed(1)}`); await tick();
-      const Jc = []; for (let i = 0; i < keys.length; i++) { const h = PARS.find(q => q[0] === keys[i])[4], xp = x.slice(); xp[i] += h; const mp = misfit(applyPars(base, keys, xp));
-        Jc.push(mp ? mp.r.map((v, q) => (v - cur.r[q]) / h) : cur.r.map(() => 0)); await tick(); }
-      const n = keys.length, A = [...Array(n)].map((_, i) => [...Array(n)].map((_, j) => Jc[i].reduce((s, v, q) => s + v * Jc[j][q], 0))), g = Jc.map(c => c.reduce((s, v, q) => s + v * cur.r[q], 0));
+    const base = C.clone(S.model), xp = priorX(base, keys), eps2 = S.reg.eps ** 2, sg = keys.map(sigOf);
+    const regJ = x => 0.5 * eps2 * x.reduce((a, v, i) => a + ((v - xp[i]) / sg[i]) ** 2, 0);
+    let x = x0Of(base, keys), cur = misfit(applyPars(base, keys, x)); if (!cur) return; let lam = 1, Jtot = cur.J + regJ(x);
+    S.hist = [Jtot]; showOut(cur);
+    for (let it = 0; it < nit; it++) { U().setStatus(`${Tt('ajustement', 'fitting')} ${it + 1}/${nit} — J = ${Jtot.toFixed(1)}`); await tick();
+      const Jc = jacobian(base, keys, x, cur); await tick();
+      const n = keys.length, A = [...Array(n)].map((_, i) => [...Array(n)].map((_, j) => Jc[i].reduce((s, v, q) => s + v * Jc[j][q], 0) + (i === j ? eps2 / sg[i] ** 2 : 0))),
+        g = Jc.map((c, i) => c.reduce((s, v, q) => s + v * cur.r[q], 0) + eps2 * (x[i] - xp[i]) / sg[i] ** 2);
       let ok = false;
       for (let tries = 0; tries < 6 && !ok; tries++) { const Ad = A.map((r, i) => r.map((v, j) => v + (i === j ? lam * (A[i][i] + 1e-9) : 0))), dx = solve(Ad, g.map(v => -v)); if (!dx) { lam *= 10; continue; }
         const xn = x.map((v, i) => v + dx[i]), mn = applyPars(base, keys, xn), t = C.check(mn) ? misfit(mn) : null;
-        if (t && t.J < cur.J) { x = xn; cur = t; lam = Math.max(1e-4, lam / 3); ok = true; } else lam *= 5; }
-      S.model = applyPars(base, keys, x); S.hist.push(cur.J); refresh(cur); if (!ok) break; }
-    snapshot('fit', cur.J); U().setStatus(Tt('ajustement terminé', 'fit done')); }
+        if (t && t.J + regJ(xn) < Jtot) { x = xn; cur = t; Jtot = t.J + regJ(xn); lam = Math.max(1e-4, lam / 3); ok = true; } else lam *= 5; }
+      S.model = applyPars(base, keys, x); S.hist.push(Jtot); refresh(cur); if (!ok) break; }
+    // linearised a posteriori analysis at the final model: C_post = (JᵀJ + ε²Σ⁻²)⁻¹, resolution R = C_post JᵀJ
+    U().setStatus(Tt('incertitudes : dérivées de Fréchet au modèle final', 'uncertainties: Fréchet derivatives at the final model')); await tick();
+    S.jac = analyse(base, keys, x, cur, jacobian(base, keys, x, cur), eps2, sg);
+    snapshot('fit', Jtot); drawJac(); U().setStatus(Tt('ajustement terminé', 'fit done')); }
+  function analyse(base, keys, x, cur, Jc, eps2, sg) { const n = keys.length;
+    const G = [...Array(n)].map((_, i) => [...Array(n)].map((_, j) => Jc[i].reduce((s, v, q) => s + v * Jc[j][q], 0)));
+    const A = G.map((r, i) => r.map((v, j) => v + (i === j ? eps2 / sg[i] ** 2 + 1e-12 * (G[i][i] + 1) : 0)));
+    const Cp = [...Array(n)].map((_, j) => solve(A, [...Array(n)].map((_, i) => i === j ? 1 : 0)) || Array(n).fill(NaN));   // columns of A⁻¹
+    const Rdiag = keys.map((_, k) => G.reduce((s, row, i) => s + Cp[k][i] * G[i][k], 0));
+    const L = [cur.s.res.length, cur.wv.res.length, cur.n.res.length, cur.g.res.length], names = [Tt('temps', 'times'), Tt('formes d\'onde', 'waveforms'), Tt('neutrinos', 'neutrinos'), Tt('masse, inertie', 'mass, inertia')];
+    const groups = []; let o = 0; L.forEach((len, gi) => { if (len) groups.push({ name: names[gi], norm: keys.map((_, k) => Math.sqrt(Jc[k].slice(o, o + len).reduce((s, v) => s + v * v, 0))) }); o += len; });
+    return { keys, val: x.map((v, k) => { const p = PARS.find(q => q[0] === keys[k]); return p[2] ? v : v; }), base, sig: keys.map((_, k) => Math.sqrt(Math.max(0, Cp[k][k]))), res: Rdiag, groups, eps: Math.sqrt(eps2) }; }
 
   // gallery of inverted models: one snapshot per fit or scan, with the data used
   const INV_COL = ['#e8833a', '#6a5acd', '#00838f', '#c2185b', '#5d8a1a', '#8d6e00', '#2b5c9e', '#d81b60'];
@@ -353,8 +376,8 @@
   let pending = 0;
   function update() { clearTimeout(pending); pending = setTimeout(() => { if (!C.check(S.model)) { showOut(null); drawProf(); drawSection(); return; }
     S.pred = predict(S.model); const mf = misfit(S.model); S.nuMod = mf ? mf.nm : null; refresh(mf); }, 60); }
-  function refresh(mf) { if (mf) { S.pred = predict(S.model); S.nuMod = mf.nm; } syncEditor(); drawSection(); drawSeis(); drawNu(); drawProf(); drawInv(); showOut(mf || misfit(S.model)); }
-  function redraw() { drawGlobe(); drawSection(); drawSeis(); drawNu(); drawProf(); drawInv(); }
+  function refresh(mf) { if (mf) { S.pred = predict(S.model); S.nuMod = mf.nm; } syncEditor(); drawSection(); drawSeis(); drawNu(); drawProf(); drawInv(); drawKern(); showOut(mf || misfit(S.model)); }
+  function redraw() { drawGlobe(); drawSection(); drawSeis(); drawNu(); drawProf(); drawInv(); drawJac(); drawKern(); drawPG(); drawRS(); drawST(); drawSN(); }
 
   // ---------------------------------------------------------------- controls (left panel) and view
   function evListHTML() { return S.events.map(e => `<label class="ck"><input type="radio" name="mev" value="${e.id}" ${e.id === S.sel ? 'checked' : ''}> <span><b>${Tt(...e.name)}</b> · ${(e.D / D2R).toFixed(1)}°${e.kind === 'quake' ? ` · M ${e.mag}` : ''}<br><small class="hint">${T(...e.note)}</small></span></label>`).join(''); }
@@ -383,6 +406,10 @@
         <label class="ck"><input type="checkbox" id="msyn" ${S.showSyn ? 'checked' : ''}> ${T('Superposer le synthétique de votre modèle (orange)', 'Overlay the synthetic of your model (orange)')}</label>
         <p class="hint">${T('Neutrinos seuls : ils ne voient que la densité d\'électrons n<sub>e</sub> ∝ ρ·Z/A le long du trajet. ρ et Z/A du noyau sont donc dégénérés (cochez les deux pour le voir) ; le préréglage libère le rayon du noyau, l\'épaisseur de la couche fondue, ρ de chaque manteau et ρ du noyau. Les oscillations rendent le coût très ondulé : depuis le modèle de départ, Gauss-Newton tombe dans un minimum local. Balayez d\'abord le rayon du noyau, puis ajustez. Avec le modèle de référence, les neutrinos seuls placent le « noyau » vers 1 790 km : le haut de la couche fondue, pas la CMB (1 650 km). C\'est l\'histoire d\'InSight : un noyau de ~1 830 km (Stähler et al. 2021), puis une couche silicatée fondue au-dessus d\'un noyau plus petit (Khan et al. 2023 ; Samuel et al. 2023).', 'Neutrinos only: they see only the electron density n<sub>e</sub> ∝ ρ·Z/A along the path. Core ρ and Z/A are therefore degenerate (tick both to see it); the preset frees the core radius, the molten-layer thickness, the ρ of each mantle and core ρ. Oscillations make the cost very wavy: from the starting model Gauss-Newton falls into a local minimum. Scan the core radius first, then fit. With the reference model, neutrinos alone put the « core » near 1,790 km: the top of the molten layer, not the CMB (1,650 km). This is the InSight story: a ~1,830 km core (Stähler et al. 2021), then a molten silicate layer above a smaller core (Khan et al. 2023; Samuel et al. 2023).')}</p>
         <p class="hint">${T('Formes d\'onde : heure origine et amplitude ajustées pour chaque événement. Partez d\'un modèle déjà ajusté sur les temps, sinon gare aux sauts de cycle. Même ainsi, le coût baisse sans atteindre celui du modèle vrai : une seule station, et des couches dont les paramètres ne peuvent qu\'être mis à l\'échelle (le gradient du manteau ne change pas).', 'Waveforms: origin time and amplitude fitted for each event. Start from a model already fitted on the times, otherwise beware of cycle skipping. Even so, the cost drops without reaching that of the true model: a single station, and layers whose parameters can only be scaled (the mantle gradient does not change).')}</p>
+        <div class="f"><label for="mreg">${T('Régularisation (Tikhonov) : ε', 'Regularisation (Tikhonov): ε')}</label>
+          <div class="row2" style="gap:6px;align-items:center"><input type="range" id="mreg" min="0" max="6" step="1" value="${[0, 0.1, 0.3, 1, 3, 10, 30].indexOf(S.reg.eps)}" style="flex:1"> <b id="mregv">${S.reg.eps}</b>
+          <select id="mregp"><option value="start" ${S.reg.prior === 'start' ? 'selected' : ''}>${Tt('vers le modèle de départ', 'toward the starting model')}</option><option value="current" ${S.reg.prior === 'current' ? 'selected' : ''}>${Tt('vers le modèle courant', 'toward the current model')}</option></select></div>
+          <p class="hint">${T('On minimise ½‖r‖² + ½ε² Σ ((m<sub>k</sub> − m<sub>k</sub><sup>a priori</sup>)/σ<sub>k</sub>)², avec σ = 20 km (croûte), 150 km (transition, CMB), 100 km (couche fondue), 5 % (vitesses, densités), 0,01 (Z/A). ε = 0 : pas d\'a priori ; ε grand : on ne bouge plus.', 'We minimise ½‖r‖² + ½ε² Σ ((m<sub>k</sub> − m<sub>k</sub><sup>prior</sup>)/σ<sub>k</sub>)², with σ = 20 km (crust), 150 km (transition, CMB), 100 km (molten layer), 5 % (velocities, densities), 0.01 (Z/A). ε = 0: no prior; large ε: nothing moves.')}</p></div>
         <div class="row2"><button class="btn" id="mfit">${T('Ajuster (8 itérations)', 'Fit (8 iterations)')}</button><button class="btn alt" id="mscan">${T('Balayer le rayon du noyau', 'Scan the core radius')}</button><button class="btn alt" id="mreset">${T('Repartir du modèle de départ', 'Back to the starting model')}</button></div></details>
       <div class="row2"><button class="btn alt" id="mdl">${T('Télécharger les données (CSV)', 'Download the data (CSV)')}</button><button class="btn alt" id="mdm">${T('Télécharger le modèle (JSON)', 'Download the model (JSON)')}</button></div>`; }
   function viewHTML() { return `<div class="mars-v">
@@ -393,7 +420,27 @@
         <canvas id="mS"></canvas></div>
       <div class="plot"><canvas id="mN"></canvas></div>
       <div class="mars-2"><div class="plot"><canvas id="mP"></canvas></div><div class="plot" style="padding:8px 10px">${editorHTML()}</div></div>
-      <div class="plot" style="padding:6px 8px"><div class="row2" style="gap:6px;align-items:center"><b>${T('Modèles inversés', 'Inverted models')}</b><span style="flex:1"></span><button class="btn alt" id="minvclr" style="margin-right:40px">${T('effacer', 'clear')}</button></div><canvas id="mI"></canvas><div id="mIl" style="overflow-x:auto"></div></div></div>`; }
+      <div class="plot" style="padding:6px 8px"><div class="row2" style="gap:6px;align-items:center"><b>${T('Modèles inversés', 'Inverted models')}</b><span style="flex:1"></span><button class="btn alt" id="minvclr" style="margin-right:40px">${T('effacer', 'clear')}</button></div><canvas id="mI"></canvas><div id="mIl" style="overflow-x:auto"></div></div>
+      <div class="plot" style="padding:6px 8px"><b>${T('Dérivées de Fréchet et incertitudes', 'Fréchet derivatives and uncertainties')}</b>
+        <div class="mars-2" style="margin-top:4px"><div><canvas id="mJ"></canvas></div><div id="mJt" style="overflow-x:auto;font-size:13px"></div></div>
+        <div class="row2" style="gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px"><span>${T('Noyau de la donnée :', 'Kernel of the datum:')}</span>
+          <select id="mkk">${[['tt', ['temps d\'arrivée', 'travel time']], ['nu', ['comptes de neutrinos', 'neutrino counts']], ['mass', ['masse', 'mass']], ['moi', ['moment d\'inertie C/MR²', 'moment of inertia C/MR²']]].map(([k, l]) => `<option value="${k}" ${S.kern.kind === k ? 'selected' : ''}>${Tt(...l)}</option>`).join('')}</select>
+          <span id="mksub"></span></div>
+        <canvas id="mK"></canvas><div id="mKc" class="hint" style="margin:4px 2px"></div></div>
+      <div class="plot" style="padding:6px 8px"><b>${T('Bac à sable : formes d\'onde SH et P-SV', 'Playground: SH and P-SV waveforms')}</b>
+        <p class="hint" style="margin:2px 0 6px">${T('Faites glisser les interfaces (croûte, transition, haut de la couche fondue, CMB) et les courbes V<sub>P</sub> (bleu) et V<sub>S</sub> (rouge) de chaque couche, puis calculez : différences finies en vitesse-contrainte dans une tranche polaire de la planète, ondes SH et P-SV, toute la planète d\'un coup.', 'Drag the interfaces (crust, transition, top of the molten layer, CMB) and the V<sub>P</sub> (blue) and V<sub>S</sub> (red) curves of each layer, then compute: velocity-stress finite differences in a polar slice of the planet, SH and P-SV waves, the whole planet at once.')}</p>
+        <div class="row2" style="gap:6px;flex-wrap:wrap;align-items:center">
+          <label>${T('distance', 'distance')} <input type="range" id="pgD" min="5" max="175" step="0.5" value="${S.pgD}" style="width:120px"> <b id="pgDv">${S.pgD}°</b></label>
+          <label>${T('profondeur', 'depth')} <input type="range" id="pgZ" min="5" max="600" step="5" value="${S.pgDepth}" style="width:100px"> <b id="pgZv">${S.pgDepth} km</b></label>
+          <select id="pgQ">${[['quick', ['rapide (Δr 20 km, T 60 s, ~3 s)', 'quick (Δr 20 km, T 60 s, ~3 s)']], ['normal', ['normal (Δr 12 km, T 40 s, ~15 s)', 'normal (Δr 12 km, T 40 s, ~15 s)']], ['fine', ['fin (Δr 8 km, T 25 s, ~45 s)', 'fine (Δr 8 km, T 25 s, ~45 s)']]].map(([k, l]) => `<option value="${k}" ${S.fdq === k ? 'selected' : ''}>${Tt(...l)}</option>`).join('')}</select>
+          <label class="ck"><input type="checkbox" id="pgA" ${S.pgAuto ? 'checked' : ''}> ${T('recalculer au lâcher', 'recompute on release')}</label><label class="ck"><input type="checkbox" id="pgG" ${S.fdAgc !== false ? 'checked' : ''}> ${T('gain automatique (AGC)', 'automatic gain (AGC)')}</label>
+          <button class="btn" id="pgRun">${T('Calculer les formes d\'onde', 'Compute the waveforms')}</button>
+          <button class="btn alt" id="pgCur">${T('prendre le modèle courant', 'take the current model')}</button><button class="btn alt" id="pgStart">${T('modèle de départ', 'starting model')}</button>
+          <span id="pgSt" class="hint"></span></div>
+        <div class="mars-2" style="margin-top:6px"><div><canvas id="mPG" style="touch-action:none;cursor:ns-resize"></canvas></div>
+          <div><canvas id="mSN"></canvas><div class="row2" style="gap:6px;align-items:center"><span class="hint">${T('instantané', 'snapshot')}</span><input type="range" id="pgS" min="0" max="11" value="0" style="flex:1"><select id="pgSC"><option value="psv">P-SV |v|</option><option value="sh">SH v<sub>y</sub></option></select></div></div></div>
+        <canvas id="mRS"></canvas><canvas id="mST"></canvas>
+        <p class="hint">${T('Une tranche 2-D contient tous les rais d\'un modèle 1-D : les temps d\'arrivée sont ceux de la sphère (courbes : la théorie des rais, pour le même modèle). Les amplitudes sont celles d\'une source linéique (étalement en 1/√r, impulsion déphasée de 45°), et le centre de la planète (r < 0,3 R) est remplacé par une zone absorbante : PKP profond y disparaît. Schéma d\'ordre 2, dix mailles par longueur d\'onde de S dans le manteau ; plus fin, plus long.', 'A 2-D slice contains every ray of a 1-D model: the arrival times are those of the sphere (curves: ray theory, same model). The amplitudes are those of a line source (1/√r spreading, pulse shifted by 45°), and the centre of the planet (r < 0.3 R) is replaced by an absorbing zone: deep PKP disappears there. Second-order scheme, ten cells per S wavelength in the mantle; finer is longer.')}</p></div></div>`; }
   function style() { if ($('#marsCSS')) return; const s = document.createElement('style'); s.id = 'marsCSS';
     s.textContent = `.mars-v{display:grid;gap:10px}.mars-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px}.mars-v .plot canvas{display:block;width:100%}
       .mars-v .btn.alt{min-height:34px;padding:2px 10px}.mars-t{border-collapse:collapse;font-size:13px}.mars-t td,.mars-t th{padding:2px 4px;text-align:left}.mars-t input,.mars-ed input{min-height:32px;border:1px solid var(--line);border-radius:5px;background:var(--bg);padding:2px 4px;font-size:14px}
@@ -401,7 +448,7 @@
   function show() { style(); if (!S.truth) { S.events = EV0.map(e => ({ ...e })); newTruth(); }
     $('#view').className = 'view'; $('#view').innerHTML = viewHTML(); $('#vtitle').innerHTML = T('Mars : une station, des séismes, des impacts et des neutrinos', 'Mars: one station, marsquakes, impacts and neutrinos');
     const e = S.events.find(x => x.id === S.sel); $('#mstit').innerHTML = e ? T(...e.name) + ` — Δ = ${(e.D / D2R).toFixed(1)}° — ${S.band[0]}–${S.band[1]} Hz` : '';
-    renderCtlList(); bindGlobe(); bindSeis(); bindEditor(); { const cl = $('#minvclr'); if (cl) cl.onclick = () => { S.inv = []; drawInv(); }; }
+    renderCtlList(); bindGlobe(); bindSeis(); bindEditor(); bindKern(); bindPG(); { const cl = $('#minvclr'); if (cl) cl.onclick = () => { S.inv = []; drawInv(); }; }
     for (const b of document.querySelectorAll('[data-z]')) b.onclick = () => { if (b.dataset.z === 'all') { S.win = null; drawSeis(); } else zoom(+b.dataset.z); };
     for (const b of document.querySelectorAll('[data-p]')) b.onclick = () => pan(+b.dataset.p);
     for (const r of document.querySelectorAll('[name=mcol]')) r.onchange = () => { S.colorBy = r.value; drawSection(); };
@@ -424,6 +471,8 @@
       nu: [{ seis: 0, wave: 0, nu: 1, geo: 0 }, { rc: 1, hm: 1, umrho: 1, lmrho: 1, corerho: 1 }] };
     for (const b of document.querySelectorAll('[data-wp]')) b.onclick = () => { const [w, f] = PRE[b.dataset.wp]; Object.assign(S.w, w); S.fitOn = { ...f }; if (b.dataset.wp === 'nu' && S.expo < 1e9) { S.expo = 1e9; makeNu(); } U().rerender(); show(); update(); };
     on('meran', 'onchange', e => { S.erange = e.target.value; C.NU.eb = C.NU_RANGES[S.erange]; makeNu(); S.hist = []; update(); });
+    on('mreg', 'oninput', e => { S.reg.eps = [0, 0.1, 0.3, 1, 3, 10, 30][+e.target.value]; $('#mregv').textContent = S.reg.eps; });
+    on('mregp', 'onchange', e => { S.reg.prior = e.target.value; });
     on('mwm', 'onchange', e => { S.wmode = e.target.value; S.hist = []; update(); });
     on('msyn', 'onchange', e => { S.showSyn = e.target.checked; drawSeis(); });
     on('mfit', 'onclick', async () => { if (S.busy) return; S.busy = true; const b = $('#mfit'); b.disabled = true; try { await fit(8); } finally { S.busy = false; b.disabled = false; } });
@@ -440,6 +489,175 @@
   function download(name, text, type) { try { U().keepFile(name, new Blob([text], { type })); } catch (e) {} const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
 
   // ---------------------------------------------------------------- lab sheet
+
+  // ================================================================ Fréchet derivatives, uncertainties, kernels
+  function parVal(jac, k) { const p = PARS.find(q => q[0] === jac.keys[k]); if (p[2]) return [jac.val[k], jac.sig[k], ''];
+    const [l, f] = p[3].split(',')[0].split('.'), b0 = jac.base.L[l][f][0]; return [b0 * jac.val[k], b0 * jac.sig[k], ` (${f === 'rho' ? 'g/cm³' : 'km/s'}, ${Tt('haut de la couche', 'top of the layer')})`]; }
+  function drawJac() { const cv = $('#mJ'), tb = $('#mJt'); if (!cv || !tb) return; const J = S.jac;
+    if (!J) { const [c, W, H] = sizeCanvas(cv, 60); c.fillStyle = PANEL(); c.fillRect(0, 0, W, H); tb.innerHTML = `<p class="hint">${T('Lancez un ajustement : les dérivées de Fréchet au modèle final, la sensibilité de chaque donnée à chaque paramètre, les barres d\'erreur a posteriori et la résolution apparaîtront ici.', 'Run a fit: the Fréchet derivatives at the final model, the sensitivity of each data set to each parameter, the a posteriori error bars and the resolution will appear here.')}</p>`; return; }
+    const nk = J.keys.length, ng = J.groups.length, rowH = 26, top = 18, left = 96, [c, W, H] = sizeCanvas(cv, top + ng * rowH + 92), cw = (W - left - 8) / nk;
+    c.fillStyle = PANEL(); c.fillRect(0, 0, W, H); c.font = '12px Hanken Grotesk, sans-serif';
+    c.fillStyle = INK(); c.fillText(Tt('‖∂r/∂m‖ par groupe de données (normalisé par colonne)', '‖∂r/∂m‖ per data group (normalised per column)'), 4, 12);
+    for (let k = 0; k < nk; k++) { const mx = Math.max(1e-30, ...J.groups.map(g => g.norm[k]));
+      J.groups.forEach((g, gi) => { const v = g.norm[k] / mx; c.fillStyle = `rgba(232,131,58,${0.08 + 0.92 * v})`; c.fillRect(left + k * cw + 1, top + gi * rowH + 1, cw - 2, rowH - 2); }); }
+    c.fillStyle = INK(); J.groups.forEach((g, gi) => c.fillText(g.name, 4, top + gi * rowH + 17));
+    c.save(); c.fillStyle = MUTE(); for (let k = 0; k < nk; k++) { c.save(); c.translate(left + (k + 0.5) * cw + 4, top + ng * rowH + 6); c.rotate(Math.PI / 3); c.fillText(J.keys[k], 0, 0); c.restore(); } c.restore();
+    tb.innerHTML = `<table class="mars-t"><tr><th>${T('paramètre', 'parameter')}</th><th>${T('valeur', 'value')}</th><th>± σ</th><th>${T('résolution', 'resolution')} R<sub>kk</sub></th></tr>${J.keys.map((k, i) => { const [v, sgm, u] = parVal(J, i), p = PARS.find(q => q[0] === k);
+      return `<tr><td>${T(...p[1]).replace(' (×)', '')}${u}</td><td>${(k === 'hm' ? Math.max(0, v) : v).toFixed(Math.abs(v) < 10 ? 3 : 0)}</td><td>${sgm.toFixed(Math.abs(sgm) < 10 ? 3 : 0)}</td><td style="color:${J.res[i] > 0.8 ? '#2e8b57' : J.res[i] > 0.4 ? '#c98a00' : '#c0392b'}">${J.res[i].toFixed(2)}</td></tr>`; }).join('')}</table>
+      <p class="hint">${T('Linéarisé au modèle final : C<sub>post</sub> = (JᵀJ + ε²Σ⁻²)⁻¹, R = C<sub>post</sub> JᵀJ. R<sub>kk</sub> ≈ 1 : le paramètre est fixé par les données ; ≈ 0 : par l\'a priori (ou pas du tout si ε = 0, et σ explose).', 'Linearised at the final model: C<sub>post</sub> = (JᵀJ + ε²Σ⁻²)⁻¹, R = C<sub>post</sub> JᵀJ. R<sub>kk</sub> ≈ 1: the parameter is set by the data; ≈ 0: by the prior (or by nothing if ε = 0, and σ blows up).')} (ε = ${J.eps})</p>`; }
+  function kernSubHTML() { const k = S.kern;
+    if (k.kind === 'tt') { const e = S.events[k.ev] || S.events[0], arr = C.check(S.model) ? C.arrivals(S.model, e.D, e.depth) : [], phs = [...new Set(arr.map(a => a.ph))];
+      if (!phs.includes(k.ph) && phs.length) k.ph = phs[0];
+      return `<select id="mkev">${S.events.map((x, i) => `<option value="${i}" ${i === k.ev ? 'selected' : ''}>${Tt(...x.name)} (${(x.D / D2R).toFixed(0)}°)</option>`).join('')}</select> <select id="mkph">${phs.map(p => `<option ${p === k.ph ? 'selected' : ''}>${p}</option>`).join('')}</select>`; }
+    if (k.kind === 'nu') return `cos z <select id="mkc">${[...Array(C.NU.cz)].map((_, i) => `<option value="${i}" ${i === k.c ? 'selected' : ''}>${(-1 + (i + 0.5) / C.NU.cz).toFixed(2)}</option>`).join('')}</select>
+      E <select id="mke">${C.NU.eb.slice(0, -1).map((v, i) => `<option value="${i}" ${i === k.e ? 'selected' : ''}>${v}–${C.NU.eb[i + 1]} GeV</option>`).join('')}</select>
+      <select id="mkf"><option value="mu" ${k.fl === 'mu' ? 'selected' : ''}>νμ</option><option value="e" ${k.fl === 'e' ? 'selected' : ''}>νe</option></select>`;
+    return ''; }
+  function bindKern() { const sub = $('#mksub'); if (!sub) return; sub.innerHTML = kernSubHTML();
+    const on2 = (id, f) => { const el = $('#' + id); if (el) el.onchange = () => { f(el.value); bindKern(); drawKern(); }; };
+    on2('mkk', v => { S.kern.kind = v; }); on2('mkev', v => { S.kern.ev = +v; }); on2('mkph', v => { S.kern.ph = v; }); on2('mkc', v => { S.kern.c = +v; }); on2('mke', v => { S.kern.e = +v; }); on2('mkf', v => { S.kern.fl = v; }); }
+  // the kernel K(r) of one datum d: δd = ∫ K(r) δln m(r) dr  (m = v for times, ρ·Z/A for neutrinos, ρ for gravity)
+  function drawKern() { const cv = $('#mK'), cap = $('#mKc'); if (!cv) return; const m = S.model, k = S.kern; const [c, W, H] = sizeCanvas(cv, 260);
+    c.fillStyle = PANEL(); c.fillRect(0, 0, W, H); if (!C.check(m)) return;
+    const L = 46, Rr = 10, top = 10, bot = 30, X = d => L + d / C.R * (W - L - Rr); let curves = [], txt = '', unit = '';
+    if (k.kind === 'tt') { const e = S.events[k.ev] || S.events[0], a = C.arrivals(m, e.D, e.depth).find(x => x.ph === k.ph); if (!a) { cap.innerHTML = T('Pas de cette phase à cette distance pour ce modèle.', 'No such phase at this distance for this model.'); return; }
+      const st = C.shellTimes(m, k.ph, a.p, e.depth), P = [], Sv = [];
+      st.sh.forEach((sh, q) => { const d = C.R - (sh.r1 + sh.r2) / 2, th = sh.r1 - sh.r2, v = -st.t[q] / th; (st.wave[q] === 'P' ? P : Sv).push([d, v]); if (st.wave[q] !== 'P') P.push([d, 0]); else Sv.push([d, 0]); });
+      curves = [[P.sort((x, y) => x[0] - y[0]), '#2b6cb0', 'P'], [Sv.sort((x, y) => x[0] - y[0]), '#c0392b', 'S']]; unit = Tt('s par km de profondeur, par unité de δln v', 's per km of depth, per unit δln v');
+      // checks: integral over a layer against finite differences, and the interface (boundary) derivatives
+      const lay = k.ph[0] === 'P' ? 'vp' : 'vs', key = 'umantle', h = 1e-4, m2 = C.clone(m); m2.L[key][lay] = m2.L[key][lay].map(v => v * (1 + h));
+      const b = C.arrivals(m2, e.D, e.depth).find(x => x.ph === k.ph), kin = st.sh.reduce((sum, sh, q) => sum + (sh.k === key ? -st.t[q] : 0), 0);
+      const dz = (f, dd) => { const m3 = C.clone(m); f(m3, dd); const b3 = C.check(m3) ? C.arrivals(m3, e.D, e.depth).find(x => x.ph === k.ph) : null; return b3 ? ((b3.t - a.t) / dd).toFixed(3) : '—'; };
+      txt = `T = ${a.t.toFixed(1)} s = Σ t<sub>k</sub> = ${st.t.reduce((u, v) => u + v, 0).toFixed(1)} s. ${T('Manteau supérieur', 'Upper mantle')} : ∫K = ${kin.toFixed(1)} s, ${T('différences finies', 'finite differences')} ${b ? ((b.t - a.t) / Math.log(1 + h)).toFixed(1) : '—'} s.
+        ${T('Interfaces (noyaux de bord, en s/km)', 'Interfaces (boundary kernels, s/km)')} : ∂T/∂d<sub>croûte</sub> = ${dz((q, d) => { q.d1 += d; }, 0.5)}, ∂T/∂d<sub>transition</sub> = ${dz((q, d) => { q.d2 += d; }, 1)}, ∂T/∂(${T('profondeur CMB', 'CMB depth')}) = ${dz((q, d) => { q.rc -= d; }, 1)}.`; }
+    else if (k.kind === 'nu') { const nk = C.nuKernel(m, k.c, k.e, 40, k.fl), th = C.R / 40; curves = [[nk.r.map((r, i) => [C.R - r, nk.K[i] / th]).sort((x, y) => x[0] - y[0]), '#6a5acd', k.fl === 'e' ? 'νe' : 'νμ']];
+      unit = Tt('δN/N par km, par unité de δln(ρ·Z/A)', 'δN/N per km, per unit δln(ρ·Z/A)'); const tot = nk.K.reduce((a, b) => a + b, 0);
+      txt = T('Différences finies tranche par tranche le long de la corde (l\'oscillation n\'est pas linéaire en densité : pas de formule fermée). La corde ne descend pas sous r = R√(1 − cos²z) : là, K = 0.', 'Finite differences slice by slice along the chord (oscillation is not linear in density: no closed form). The chord does not go below r = R√(1 − cos²z): there, K = 0.') + ` (${th.toFixed(0)} km ; ΣK = ${tot.toFixed(3)})`; }
+    else { const gk = C.geoKernels(m, 80), th = C.R / 80, K = k.kind === 'mass' ? gk.KM : gk.KI; curves = [[gk.r.map((r, i) => [C.R - r, K[i] / th]).sort((x, y) => x[0] - y[0]), '#2e8b57', k.kind === 'mass' ? 'M' : 'C/MR²']];
+      unit = k.kind === 'mass' ? Tt('δM/M par km, par unité de δln ρ', 'δM/M per km, per unit δln ρ') : Tt('δ(C/MR²) par km, par unité de δln ρ', 'δ(C/MR²) per km, per unit δln ρ');
+      txt = k.kind === 'mass' ? T('Exact (la masse est linéaire en ρ) : δM = ∫ 4πr² δρ dr, donc K<sub>M</sub>(r) = 4πr²ρ/M. Intégrale = 1 : +1 % de ρ partout donne +1 % de masse.', 'Exact (the mass is linear in ρ): δM = ∫ 4πr² δρ dr, so K<sub>M</sub>(r) = 4πr²ρ/M. Integral = 1: +1 % of ρ everywhere gives +1 % of mass.')
+        : T('Exact : I = ∫ (8π/3) r⁴ ρ dr, d’où δ(I/MR²) = (8π/3) r⁴ρ/(MR²) − (I/MR²)·4πr²ρ/M. Positif près de la surface, négatif en profondeur : l’inertie dit où est la masse, pas combien. Intégrale ≈ 0.', 'Exact: I = ∫ (8π/3) r⁴ ρ dr, hence δ(I/MR²) = (8π/3) r⁴ρ/(MR²) − (I/MR²)·4πr²ρ/M. Positive near the surface, negative at depth: inertia tells where the mass is, not how much. Integral ≈ 0.'); }
+    let mx = 1e-30; for (const [pts] of curves) for (const [, v] of pts) mx = Math.max(mx, Math.abs(v));
+    const Y = v => top + (H - top - bot) * (0.5 - 0.46 * v / mx);
+    c.strokeStyle = LINE(); c.beginPath(); c.moveTo(L, Y(0)); c.lineTo(W - Rr, Y(0)); c.stroke();
+    const b = C.bounds(m); c.setLineDash([3, 3]); c.fillStyle = MUTE(); c.font = '11px Hanken Grotesk, sans-serif';
+    for (const [d, lab] of [[m.d1, 'Moho'], [m.d2, Tt('transition', 'transition')], [C.R - b.molten[0], m.hm > 0 ? Tt('couche fondue', 'molten') : ''], [C.R - m.rc, 'CMB']]) { if (!lab) continue; c.beginPath(); c.moveTo(X(d), top); c.lineTo(X(d), H - bot); c.stroke(); c.fillText(lab, X(d) + 2, top + 10); }
+    c.setLineDash([]);
+    for (const [pts, col] of curves) { c.strokeStyle = col; c.lineWidth = 1.6; c.beginPath(); pts.forEach(([d, v], i) => c[i ? 'lineTo' : 'moveTo'](X(d), Y(v))); c.stroke(); }
+    c.fillStyle = MUTE(); for (let d = 0; d <= 3000; d += 500) { c.fillRect(X(d), H - bot, 1, 4); c.fillText(String(d), X(d) - 10, H - bot + 14); }
+    c.fillText(Tt('profondeur (km)', 'depth (km)') + ' — K(r), ' + unit, L, H - 4);
+    curves.forEach(([, col, lab], i) => { c.fillStyle = col; c.fillText(lab, W - Rr - 40 + i * 20, top + 12); });
+    if (cap) cap.innerHTML = txt; }
+
+  // ================================================================ playground: draggable model, full waveforms (SH and P-SV)
+  const QUAL = { quick: { dr: 20, T0: 60 }, normal: { dr: 12, T0: 40 }, fine: { dr: 8, T0: 25 } };
+  let fdWorker = null;
+  function pgModel() { if (!S.pg || !C.check(S.pg)) S.pg = C.clone(C.check(S.model) ? S.model : C.startModel()); return S.pg; }
+  function pgGeom(W, H) { const L = 44, Rr = 10, top = 14, bot = 26; return { L, Rr, top, bot, X: v => L + v / 10 * (W - L - Rr), Xi: x => (x - L) / (W - L - Rr) * 10, Y: d => top + d / C.R * (H - top - bot), Yi: y => (y - top) / (H - top - bot) * C.R }; }
+  function drawPG() { const cv = $('#mPG'); if (!cv) return; const m = pgModel(), [c, W, H] = sizeCanvas(cv, 340), g = pgGeom(W, H);
+    c.fillStyle = PANEL(); c.fillRect(0, 0, W, H); c.strokeStyle = LINE(); c.strokeRect(g.L, g.top, W - g.L - g.Rr, H - g.top - g.bot);
+    const b = C.bounds(m);
+    for (const [key, col] of [['rho', '#9aa3ad'], ['vs', '#c0392b'], ['vp', '#2b6cb0']]) { c.strokeStyle = col; c.lineWidth = key === 'rho' ? 1.2 : 2.2; c.setLineDash(key === 'rho' ? [4, 3] : []); c.beginPath();
+      for (let q = 0; q <= 600; q++) { const d = C.R * q / 600, r = C.R - d - 1e-6; c[q ? 'lineTo' : 'moveTo'](g.X(C.prop(m, r, key)), g.Y(d)); } c.stroke(); }
+    c.setLineDash([]);
+    const IF = [['d1', m.d1, 'Moho'], ['d2', m.d2, Tt('transition', 'transition')], ['mt', C.R - b.molten[0], Tt('haut couche fondue', 'top molten layer')], ['rc', C.R - m.rc, 'CMB']];
+    c.font = '11px Hanken Grotesk, sans-serif';
+    for (const [k, d, lab] of IF) { if (k === 'mt' && m.hm <= 0) continue; c.strokeStyle = k === 'rc' ? '#e8833a' : MUTE(); c.lineWidth = k === 'rc' ? 2 : 1; c.beginPath(); c.moveTo(g.L, g.Y(d)); c.lineTo(W - g.Rr, g.Y(d)); c.stroke();
+      c.fillStyle = k === 'rc' ? '#e8833a' : MUTE(); c.fillText(`${lab} ${Math.round(d)} km`, W - g.Rr - 200, g.Y(d) - 3); }
+    if (m.hm <= 0) { const yt = g.Y(C.R - m.rc) - 12; c.fillStyle = '#e8833a'; c.fillRect(W - 66, yt - 8, 56, 16); c.fillStyle = '#fff'; c.fillText(Tt('+ fondu', '+ molten'), W - 62, yt + 4); }
+    c.fillStyle = MUTE(); for (let v = 0; v <= 10; v += 2) c.fillText(String(v), g.X(v) - 3, H - g.bot + 13); for (let d = 0; d <= 3000; d += 1000) c.fillText(String(d), 4, g.Y(d) + 4);
+    c.fillText(Tt('V_P, V_S (km/s) ; ρ (g/cm³, tirets)', 'V_P, V_S (km/s); ρ (g/cm³, dashed)'), g.L, H - 3); }
+  function bindPG() { const cv = $('#mPG'); if (!cv) return; let drag = null;
+    const loc = ev => { const r = cv.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top, r.width, r.height]; };
+    cv.onpointerdown = ev => { const [x, y, W, H] = loc(ev), g = pgGeom(W, H), m = pgModel(), b = C.bounds(m), d = g.Yi(y);
+      const IF = [['mt', m.hm > 0 ? C.R - b.molten[0] : null], ['d1', m.d1], ['d2', m.d2], ['rc', C.R - m.rc]];
+      if (m.hm <= 0 && x > W - 70 && Math.abs(g.Y(C.R - m.rc) - 12 - y) < 9) drag = { k: 'mt' };      // the « + molten layer » tab
+      if (!drag) for (const [k, dd] of IF) if (dd != null && Math.abs(g.Y(dd) - y) < 9) { drag = { k }; break; }
+      if (!drag) { const r = C.R - d, lay = C.layerAt(m, r); for (const key of ['vp', 'vs']) { const v = C.prop(m, r, key); if (Math.abs(g.X(v) - x) < 12 && v > 0) { drag = { lay, key, v0: v, orig: m.L[lay][key].slice() }; break; } } }
+      if (drag) { cv.setPointerCapture(ev.pointerId); ev.preventDefault(); } };
+    cv.onpointermove = ev => { if (!drag) return; const [x, y, W, H] = loc(ev), g = pgGeom(W, H), m = pgModel(), d = Math.max(1, Math.min(C.R - 150, g.Yi(y))), t = C.clone(m);
+      if (drag.k === 'd1') t.d1 = Math.round(d); else if (drag.k === 'd2') t.d2 = Math.round(d / 5) * 5; else if (drag.k === 'rc') t.rc = Math.round(C.R - d);
+      else if (drag.k === 'mt') { t.hm = Math.max(0, Math.round(C.R - d - t.rc)); }
+      else { const f = Math.max(0.3, Math.min(2.5, g.Xi(x) / drag.v0)); t.L[drag.lay][drag.key] = drag.orig.map(v => +(v * f).toFixed(3)); }
+      if (C.check(t)) { S.pg = t; drawPG(); } };
+    cv.onpointerup = cv.onpointercancel = () => { if (drag && S.pgAuto) runFD(); drag = null; };
+    const on3 = (id, ev, f) => { const el = $('#' + id); if (el) el[ev] = f; };
+    on3('pgD', 'oninput', e => { S.pgD = +e.target.value; $('#pgDv').textContent = S.pgD + '°'; drawST(); drawRS(); });
+    on3('pgZ', 'oninput', e => { S.pgDepth = +e.target.value; $('#pgZv').textContent = S.pgDepth + ' km'; });
+    on3('pgQ', 'onchange', e => { S.fdq = e.target.value; });
+    on3('pgA', 'onchange', e => { S.pgAuto = e.target.checked; });
+    on3('pgRun', 'onclick', () => runFD()); on3('pgG', 'onchange', e => { S.fdAgc = e.target.checked; drawRS(); });
+    on3('pgCur', 'onclick', () => { S.pg = C.clone(S.model); drawPG(); if (S.pgAuto) runFD(); });
+    on3('pgStart', 'onclick', () => { S.pg = C.startModel(); drawPG(); if (S.pgAuto) runFD(); });
+    on3('pgS', 'oninput', e => { S.snapI = +e.target.value; drawSN(); }); on3('pgSC', 'onchange', () => drawSN()); }
+  function runFD() { const m = pgModel(); if (!C.check(m)) return; const q = QUAL[S.fdq], prof = { r: [], vp: [], vs: [], rho: [] };
+    for (let r = C.R; r >= 0; r -= 2) { prof.r.push(r); prof.vp.push(C.prop(m, r, 'vp')); prof.vs.push(C.prop(m, r, 'vs')); prof.rho.push(C.prop(m, r, 'rho')); }
+    const P = { R: C.R, dr: q.dr, rin: 0.3 * C.R, prof, T0: q.T0, tmax: 1500, depth: S.pgDepth, dtRec: 1, nsnap: 12 }, st = $('#pgSt'), t0 = Date.now();
+    const done = out => { S.fdBusy = false; S.fd = { out, model: C.clone(m), depth: S.pgDepth }; if (st) st.textContent = `${Tt('calculé en', 'computed in')} ${((Date.now() - t0) / 1000).toFixed(1)} s (${out.nr} × ${out.nth}, ${out.nt} × ${out.dt.toFixed(2)} s)`;
+      const sl = $('#pgS'); if (sl) { sl.max = Math.max(0, out.snaps.length - 1); S.snapI = Math.min(S.snapI, out.snaps.length - 1); sl.value = S.snapI; } drawRS(); drawST(); drawSN(); keepFD(); };
+    if (fdWorker) { fdWorker.terminate(); fdWorker = null; } S.fdBusy = true; if (st) st.textContent = Tt('calcul…', 'computing…');
+    try { fdWorker = new Worker('lab-mars-fd.js');
+      fdWorker.onmessage = e => { if (e.data.progress != null) { if (st) st.textContent = `${Tt('calcul', 'computing')} ${Math.round(100 * e.data.progress)} % — ${e.data.secs.toFixed(0)} s`; } else if (e.data.done) { done(e.data.out); fdWorker.terminate(); fdWorker = null; } };
+      fdWorker.onerror = () => { fdWorker = null; setTimeout(() => done(window.MarsFD.run(P)), 20); };
+      fdWorker.postMessage(P); }
+    catch (err) { setTimeout(() => done(window.MarsFD.run(P)), 20); } }
+  // keep the station traces in the « all figures » zip as CSV
+  function keepFD() { const o = S.fd && S.fd.out; if (!o) return; const j = Math.round(S.pgD * D2R / o.dth); let csv = 't_s,Z,R,T\n';
+    for (let n = 0; n < o.nrec; n++) csv += `${(n * o.dtRec - o.t0).toFixed(2)},${o.recZ[n * o.nth + j]},${o.recR[n * o.nth + j]},${o.recT[n * o.nth + j]}\n`;
+    try { U().keepFile(`playground_${S.pgD}deg_${S.pgDepth}km.csv`, new Blob([csv], { type: 'text/csv' })); } catch (e) {} }
+  function rayCurves(m, depth) { const rs = C.R - depth, out = [];
+    for (const ph of C.PHASES) { const tb = C.phaseTable(m, ph, rs), pts = []; for (const row of tb) { if (!row) { if (pts.length) pts.push(null); continue; } let d = row[1] / D2R; while (d > 360) d -= 360; if (d > 180) d = 360 - d; pts.push([d, row[2]]); } out.push([ph, pts]); }
+    return out; }
+  function drawRS() { const cv = $('#mRS'); if (!cv) return; const [c, W, H] = sizeCanvas(cv, 360); c.fillStyle = PANEL(); c.fillRect(0, 0, W, H); const F = S.fd;
+    if (!F) { c.fillStyle = MUTE(); c.font = '13px Hanken Grotesk, sans-serif'; c.fillText(Tt('Section de toute la planète (0–180°) : lancez le calcul.', 'Section of the whole planet (0–180°): run the computation.'), 12, 24); return; }
+    const o = F.out, half = (W - 20) / 2, top = 18, bot = 26, curves = rayCurves(F.model, F.depth), tmax = o.nrec * o.dtRec - o.t0;
+    [['Z (P-SV)', o.recZ], ['T (SH)', o.recT]].forEach(([lab, rec], pi) => { const L = 44 + pi * (half + 10), w = half - 44, h = H - top - bot;
+      const off = document.createElement('canvas'); off.width = Math.max(1, Math.floor(w)); off.height = Math.max(1, Math.floor(h)); const oc = off.getContext('2d'), img = oc.createImageData(off.width, off.height), nc = img.width, nrow = img.height;
+      // automatic gain control: each sample divided by the RMS of its trace in a sliding 100-s window, so that the weak body waves
+      // show next to the strong surface waves (as on a real record section); amplitudes are not comparable after AGC
+      const agc = S.fdAgc !== false, win = Math.max(3, Math.round(50 / o.dtRec)), G = new Float32Array(o.nrec * o.nth);
+      for (let j = 0; j < o.nth; j++) { let mx = 1e-30; for (let n = 0; n < o.nrec; n++) mx = Math.max(mx, Math.abs(rec[n * o.nth + j]));
+        if (!agc) { for (let n = 0; n < o.nrec; n++) G[n * o.nth + j] = rec[n * o.nth + j] / mx; continue; }
+        const c2 = new Float64Array(o.nrec + 1); for (let n = 0; n < o.nrec; n++) c2[n + 1] = c2[n] + rec[n * o.nth + j] ** 2;
+        for (let n = 0; n < o.nrec; n++) { const a0 = Math.max(0, n - win), a1 = Math.min(o.nrec, n + win), rms = Math.sqrt((c2[a1] - c2[a0]) / (a1 - a0)); G[n * o.nth + j] = rec[n * o.nth + j] / (rms + 0.03 * mx) * 0.4; } }
+      for (let y = 0; y < nrow; y++) { const n = Math.min(o.nrec - 1, Math.floor((y / nrow * tmax + o.t0) / o.dtRec)); for (let x = 0; x < nc; x++) { const j = Math.min(o.nth - 1, Math.round(x / nc * (o.nth - 1))), v = G[n * o.nth + j], a = Math.max(-1, Math.min(1, v)), k = 4 * (y * nc + x);
+        img.data[k] = a > 0 ? 255 : Math.round(255 * (1 + a)); img.data[k + 1] = Math.round(255 * (1 - Math.abs(a))); img.data[k + 2] = a < 0 ? 255 : Math.round(255 * (1 - a)); img.data[k + 3] = 255; } }
+      oc.putImageData(img, 0, 0); c.imageSmoothingEnabled = true; c.drawImage(off, L, top, w, h);
+      c.save(); const X = deg => L + deg / 180 * w, Y = t => top + t / tmax * h;
+      c.lineWidth = 1.6; c.setLineDash([6, 4]); for (const [ph, pts] of curves) { { c.strokeStyle = PH_COL[ph] || '#333'; c.globalAlpha = 0.95; c.beginPath(); let pen = false; for (const p of pts) { if (!p) { pen = false; continue; } const [x, y] = [X(p[0]), Y(p[1])]; if (p[1] > tmax) { pen = false; continue; } pen ? c.lineTo(x, y) : c.moveTo(x, y); pen = true; } c.stroke(); } }
+      c.globalAlpha = 1; c.setLineDash([]); c.strokeStyle = '#000'; c.setLineDash([4, 3]); c.beginPath(); c.moveTo(X(S.pgD), Y(0)); c.lineTo(X(S.pgD), Y(tmax)); c.stroke(); c.setLineDash([]); c.restore();
+      c.fillStyle = INK(); c.font = '12px Hanken Grotesk, sans-serif'; c.fillText(lab, L + 2, 13); c.fillStyle = MUTE(); c.font = '11px Hanken Grotesk, sans-serif';
+      for (let deg = 0; deg <= 180; deg += 30) c.fillText(deg + '°', L + deg / 180 * w - 8, H - bot + 13);
+      for (let t = 0; t <= tmax; t += 300) c.fillText(String(t), L - 30, top + t / tmax * h + 4); });
+    c.fillStyle = MUTE(); c.fillText(Tt('distance ; temps depuis l\'origine (s) ; couleurs : théorie des rais (P rose, S bleu, PP orange, SS violet, PcP, ScS, PKP, SKS)', 'distance; time after origin (s); colours: ray theory (P pink, S blue, PP orange, SS purple, PcP, ScS, PKP, SKS)'), 44, H - 3); }
+  function drawST() { const cv = $('#mST'); if (!cv) return; const [c, W, H] = sizeCanvas(cv, 240); c.fillStyle = PANEL(); c.fillRect(0, 0, W, H); const F = S.fd; if (!F) return;
+    const o = F.out, j = Math.round(S.pgD * D2R / o.dth), L = 44, Rr = 10, top = 16, bot = 24, tmax = o.nrec * o.dtRec - o.t0, X = t => L + t / tmax * (W - L - Rr), rows = [['Z', o.recZ], ['R', o.recR], ['T', o.recT]], rh = (H - top - bot) / 3;
+    const arr = C.check(F.model) ? C.arrivals(F.model, S.pgD * D2R, F.depth) : [];
+    c.font = '11px Hanken Grotesk, sans-serif';
+    for (const a of arr) { if (a.t > tmax) continue; c.strokeStyle = PH_COL[a.ph] || '#999'; c.globalAlpha = 0.6; c.beginPath(); c.moveTo(X(a.t), top); c.lineTo(X(a.t), H - bot); c.stroke(); c.globalAlpha = 1; c.fillStyle = PH_COL[a.ph] || '#999'; c.fillText(a.ph, X(a.t) + 2, top - 3); }
+    rows.forEach(([lab, rec], q) => { let mx = 1e-30; for (let n = 0; n < o.nrec; n++) mx = Math.max(mx, Math.abs(rec[n * o.nth + j])); const y0 = top + rh * (q + 0.5);
+      c.strokeStyle = INK(); c.lineWidth = 1; c.beginPath(); for (let n = 0; n < o.nrec; n++) { const t = n * o.dtRec - o.t0; if (t < 0) continue; const y = y0 - rec[n * o.nth + j] / mx * rh * 0.46; n ? c.lineTo(X(t), y) : c.moveTo(X(t), y); } c.stroke();
+      c.fillStyle = INK(); c.fillText(lab, 6, y0 + 4); });
+    c.fillStyle = MUTE(); for (let t = 0; t <= tmax; t += 200) c.fillText(String(t), X(t) - 8, H - bot + 13);
+    c.fillText(`Δ = ${S.pgD}° — ${Tt('profondeur', 'depth')} ${F.depth} km — ${Tt('temps depuis l\'origine (s) ; traits : temps des rais', 'time after origin (s); ticks: ray times')}`, L, H - 3); }
+  function drawSN() { const cv = $('#mSN'); if (!cv) return; const [c, W, H] = sizeCanvas(cv, 300); c.fillStyle = PANEL(); c.fillRect(0, 0, W, H); const F = S.fd; if (!F || !F.out.snaps.length) return;
+    const o = F.out, sn = o.snaps[Math.min(S.snapI, o.snaps.length - 1)], kind = ($('#pgSC') || {}).value || 'psv', a = kind === 'sh' ? sn.sh : sn.psv, d = window.devicePixelRatio || 1;
+    const cx = W / 2, cy = 16, Rp = Math.min(W / 2 - 8, H - 30), off = document.createElement('canvas'); off.width = Math.round(W * d); off.height = Math.round(H * d); const oc = off.getContext('2d'), img = oc.createImageData(off.width, off.height);
+    const sorted = Array.from(a, Math.abs).sort((x, y) => x - y), mx = Math.max(1e-30, sorted[Math.floor(0.995 * (sorted.length - 1))]);
+    const sDec = 3, air = 2;
+    for (let py = 0; py < img.height; py++) for (let px = 0; px < img.width; px++) { const x = px / d - cx, y = py / d - cy, rr = Math.hypot(x, y) / Rp * C.R; if (rr > C.R || y < 0) continue;
+      const th = Math.atan2(x, y) + Math.PI / 2, thc = th < 0 ? 0 : th > Math.PI ? Math.PI : th, i = Math.round(((C.R - rr) / o.dr + air) / sDec), jj = Math.round(thc / o.dth / sDec); if (i < 0 || i >= sn.ns || jj >= sn.ms) continue;
+      const v = Math.max(-1, Math.min(1, a[i * sn.ms + jj] / mx)), k = 4 * (py * img.width + px);
+      if (kind === 'sh') { img.data[k] = v > 0 ? 255 : Math.round(255 * (1 + v)); img.data[k + 1] = Math.round(255 * (1 - Math.abs(v))); img.data[k + 2] = v < 0 ? 255 : Math.round(255 * (1 - v)); }
+      else { const g = Math.round(255 * (1 - Math.abs(v))); img.data[k] = g; img.data[k + 1] = g; img.data[k + 2] = g; }
+      img.data[k + 3] = 255; }
+    oc.putImageData(img, 0, 0); c.drawImage(off, 0, 0, W, H); c.strokeStyle = '#e8833a'; c.lineWidth = 1.2; c.beginPath(); c.arc(cx, cy, F.model.rc / C.R * Rp, 0, Math.PI); c.stroke();
+    c.strokeStyle = MUTE(); c.setLineDash([3, 3]); c.beginPath(); c.arc(cx, cy, 0.3 * Rp, 0, Math.PI); c.stroke(); c.setLineDash([]);
+    c.fillStyle = INK(); c.font = '12px Hanken Grotesk, sans-serif'; c.fillText(`t = ${sn.t.toFixed(0)} s`, 6, H - 8);
+    // θ = 0 (the source, on the axis) on the left, θ = π on the right; the station at θ = Δ on the surface
+    c.fillStyle = '#ff5c8a'; c.beginPath(); c.arc(cx - Rp * (1 - F.depth / C.R), cy + 3, 4, 0, 7); c.fill();
+    const sx = cx - Rp * Math.cos(S.pgD * D2R), sy = cy + Rp * Math.sin(S.pgD * D2R); c.fillStyle = '#2b8cbe'; c.beginPath(); c.moveTo(sx, sy - 7); c.lineTo(sx - 5, sy + 2); c.lineTo(sx + 5, sy + 2); c.closePath(); c.fill(); }
+
   function guide(c) { const T = c.T;
     return `<h3>${T('Objectif', 'Goal')}</h3><p>${T('Retrouver un modèle 1D de Mars (V<sub>P</sub>, V<sub>S</sub>, ρ, Z/A en fonction de la profondeur) à partir de trois jeux de données de natures différentes : temps d\'arrivée des ondes sismiques à une seule station, comptages de neutrinos atmosphériques ayant traversé la planète, masse et moment d\'inertie.', 'Recover a 1-D model of Mars (V<sub>P</sub>, V<sub>S</sub>, ρ, Z/A versus depth) from three very different data sets: seismic arrival times at a single station, counts of atmospheric neutrinos that crossed the planet, and the mass and moment of inertia.')}</p>
       <h3>${T('Ce qui est réel, ce qui est fictif', 'What is real, what is fictional')}</h3><ul>
@@ -451,6 +669,27 @@
       <p>${T('Neutrinos : trois saveurs, segments de densité constante, comme le module Neurthino de flexOPT.jl. Le terme de matière ne dépend que de la densité d\'électrons :', 'Neutrinos: three flavours, constant-density segments, as in flexOPT.jl\'s Neurthino module. The matter term depends only on the electron density:')}</p>
       <div class="eq">H = U diag(0, Δm²₂₁, Δm²₃₁) U† / 2E + diag(√2 G<sub>F</sub> N<sub>A</sub> ρ Z/A, 0, 0)</div>
       <p>${T('Les ondes sismiques voient V<sub>P</sub> et V<sub>S</sub>, les neutrinos voient ρ·Z/A, la gravité voit ρ. Aucune donnée seule ne suffit.', 'Seismic waves see V<sub>P</sub> and V<sub>S</sub>, neutrinos see ρ·Z/A, gravity sees ρ. No data set is enough on its own.')}</p>
+      <h3>${T('Dérivées de Fréchet en 1-D', 'Fréchet derivatives in 1-D')}</h3>
+      <p>${T('Pour un petit changement δm(r) du modèle, chaque donnée d<sub>i</sub> change de', 'For a small change δm(r) of the model, each datum d<sub>i</sub> changes by')}</p>
+      <div class="eq">δd<sub>i</sub> = ∫₀<sup>R</sup> K<sub>i</sub>(r) δm(r)/m(r) dr + Σ<sub>interfaces b</sub> B<sub>i,b</sub> δh<sub>b</sub></div>
+      <p>${T('K<sub>i</sub>(r) est le <b>noyau de Fréchet</b> (la sensibilité de la donnée à la couche de profondeur r), B<sub>i,b</sub> la sensibilité à la profondeur h<sub>b</sub> d\'une interface (croûte, transition, couche fondue, CMB). Avec des paramètres m<sub>k</sub> (ici des couches mises à l\'échelle et des profondeurs), la <b>jacobienne</b> est J<sub>ik</sub> = ∂d<sub>i</sub>/∂m<sub>k</sub> = ∫ K<sub>i</sub>(r) ∂ln m(r)/∂m<sub>k</sub> dr (ou B<sub>i,b</sub>).', 'K<sub>i</sub>(r) is the <b>Fréchet kernel</b> (the sensitivity of the datum to the layer at depth r), B<sub>i,b</sub> the sensitivity to the depth h<sub>b</sub> of an interface (crust, transition, molten layer, CMB). With parameters m<sub>k</sub> (here scaled layers and depths), the <b>Jacobian</b> is J<sub>ik</sub> = ∂d<sub>i</sub>/∂m<sub>k</sub> = ∫ K<sub>i</sub>(r) ∂ln m(r)/∂m<sub>k</sub> dr (or B<sub>i,b</sub>).')}</p>
+      <p><b>${T('Temps de trajet.', 'Travel times.')}</b> ${T('T = ∫<sub>rai</sub> ds/v. Le principe de Fermat dit que le trajet est stationnaire : changer le trajet ne change T qu\'au second ordre. Donc, à rai fixé,', 'T = ∫<sub>ray</sub> ds/v. Fermat\'s principle says the path is stationary: changing the path changes T only to second order. Hence, at fixed ray,')}</p>
+      <div class="eq">δT = −∫<sub>rai</sub> (δv/v) ds/v &nbsp;⇒&nbsp; ∂T/∂ln v<sub>k</sub> = −t<sub>k</sub> &nbsp; (${T('le temps passé dans la coquille k', 'the time spent in shell k')})</div>
+      <p>${T('Le noyau d\'un temps est donc « le temps passé à chaque profondeur » : maximal là où le rai est presque horizontal (près de son point de retournement), nul sous lui. Pour une interface de rayon r<sub>b</sub>, avec la lenteur verticale η = √(1/v² − p²/r²) : une réflexion (PcP, ScS sur le haut du fluide) donne δT = −2η<sub>dessus</sub> δr<sub>b</sub> par rebond (la CMB remonte, ScS raccourcit) ; une transmission donne δT = (η<sub>dessus</sub> − η<sub>dessous</sub>) δr<sub>b</sub>. Le labo calcule les noyaux exactement le long du rai, et les termes d\'interface par différences finies ; vérifiez dans le panneau « Noyau de la donnée » que ∫K = différences finies.', 'The kernel of a time is therefore « the time spent at each depth »: largest where the ray is nearly horizontal (near its turning point), zero below it. For an interface of radius r<sub>b</sub>, with the vertical slowness η = √(1/v² − p²/r²): a reflection (PcP, ScS on the top of the fluid) gives δT = −2η<sub>above</sub> δr<sub>b</sub> per bounce (the CMB moves up, ScS gets shorter); a transmission gives δT = (η<sub>above</sub> − η<sub>below</sub>) δr<sub>b</sub>. The lab computes the kernels exactly along the ray, and the interface terms by finite differences; check in the « Kernel of the datum » panel that ∫K = finite differences.')}</p>
+      <p><b>${T('Neutrinos.', 'Neutrinos.')}</b> ${T('L\'amplitude est un produit de propagateurs, S = Π<sub>k</sub> exp(−iH(n<sub>e,k</sub>)L<sub>k</sub>), et N ∝ ∫ flux · σ · |S<sub>αβ</sub>|². Changer n<sub>e</sub> dans un segment change S au milieu du produit : δP = 2 Re[S*<sub>αβ</sub> δS<sub>αβ</sub>] avec δS = S<sub>après</sub> (−i L<sub>k</sub> ∂H/∂n<sub>e</sub> δn<sub>e</sub>) S<sub>avant</sub> au premier ordre. Ce n\'est pas linéaire en densité et il n\'y a pas de formule fermée simple : le labo perturbe chaque tranche de la corde (différences finies). Le noyau oscille en signe (interférences), et une corde ne voit rien sous son point le plus profond r = R√(1 − cos²z).', 'The amplitude is a product of propagators, S = Π<sub>k</sub> exp(−iH(n<sub>e,k</sub>)L<sub>k</sub>), and N ∝ ∫ flux · σ · |S<sub>αβ</sub>|². Changing n<sub>e</sub> in one segment changes S in the middle of the product: δP = 2 Re[S*<sub>αβ</sub> δS<sub>αβ</sub>] with δS = S<sub>after</sub> (−i L<sub>k</sub> ∂H/∂n<sub>e</sub> δn<sub>e</sub>) S<sub>before</sub> to first order. It is not linear in density and there is no simple closed form: the lab perturbs each slice of the chord (finite differences). The kernel changes sign (interference), and a chord sees nothing below its deepest point r = R√(1 − cos²z).')}</p>
+      <p><b>${T('Masse et moment d\'inertie.', 'Mass and moment of inertia.')}</b> ${T('Linéaires en ρ : δM = ∫ 4πr² δρ dr et δI = ∫ (8π/3) r⁴ δρ dr, d\'où K<sub>M</sub> = 4πr²ρ/M et K<sub>C/MR²</sub> = (8π/3) r⁴ρ/(MR²) − (C/MR²) 4πr²ρ/M : la masse dit combien, l\'inertie dit où.', 'Linear in ρ: δM = ∫ 4πr² δρ dr and δI = ∫ (8π/3) r⁴ δρ dr, hence K<sub>M</sub> = 4πr²ρ/M and K<sub>C/MR²</sub> = (8π/3) r⁴ρ/(MR²) − (C/MR²) 4πr²ρ/M: mass says how much, inertia says where.')}</p>
+      <p>${T('Dans l\'ajustement, J est calculée par différences finies sur les résidus normalisés r<sub>i</sub> = (d<sub>i</sub><sup>obs</sup> − d<sub>i</sub>)/σ<sub>i</sub> : JᵀJ est alors la matrice d\'information de Fisher, et le panneau « Dérivées de Fréchet et incertitudes » montre, pour chaque groupe de données, ‖∂r/∂m<sub>k</sub>‖ : qui contraint quoi.', 'In the fit, J is computed by finite differences on the normalised residuals r<sub>i</sub> = (d<sub>i</sub><sup>obs</sup> − d<sub>i</sub>)/σ<sub>i</sub>: JᵀJ is then the Fisher information matrix, and the « Fréchet derivatives and uncertainties » panel shows, for each data group, ‖∂r/∂m<sub>k</sub>‖: who constrains what.')}</p>
+      <h3>${T('Régulariser l\'inversion', 'Regularising the inversion')}</h3>
+      <p>${T('Peu de données, beaucoup de compromis : S à 37° ne descend pas jusqu\'à la transition, les neutrinos ne voient que ρ·Z/A, la masse et l\'inertie ne donnent que deux nombres. JᵀJ est alors singulière (ou presque) et Gauss-Newton fait des pas absurdes dans les directions non vues. La régularisation de Tikhonov ajoute ce que l\'on sait d\'avance :', 'Few data, many trade-offs: S at 37° does not reach the transition, neutrinos only see ρ·Z/A, mass and inertia only give two numbers. JᵀJ is then singular (or nearly) and Gauss-Newton takes absurd steps in the unseen directions. Tikhonov regularisation adds what we know beforehand:')}</p>
+      <div class="eq">Φ(m) = ½ ‖r(m)‖² + ½ ε² ‖Σ⁻¹(m − m<sub>a priori</sub>)‖² &nbsp;⇒&nbsp; (JᵀJ + ε²Σ⁻²) δm = −Jᵀr − ε²Σ⁻²(m − m<sub>a priori</sub>)</div>
+      <ul><li>${T('C\'est le maximum a posteriori de la tâche 0 avec des erreurs gaussiennes et un a priori gaussien N(m<sub>a priori</sub>, Σ²/ε²) : ε dit combien on croit l\'a priori.', 'It is the maximum a posteriori of task 0 with Gaussian errors and a Gaussian prior N(m<sub>prior</sub>, Σ²/ε²): ε says how much we trust the prior.')}</li>
+      <li>${T('L\'amortissement λ de Levenberg-Marquardt n\'est pas une régularisation : il ne sert qu\'à faire des pas sûrs, et disparaît à la convergence ; ε, lui, reste dans la solution.', 'The Levenberg-Marquardt damping λ is not a regularisation: it only makes safe steps, and vanishes at convergence; ε stays in the solution.')}</li>
+      <li>${T('Choisir ε : le principe de l\'écart (‖r‖² ≈ nombre de données : on n\'ajuste pas mieux que le bruit) ou le coude de la courbe en L (‖r‖ contre ‖Σ⁻¹(m − m<sub>a priori</sub>)‖, comme à la tâche 1).', 'Choosing ε: the discrepancy principle (‖r‖² ≈ number of data: do not fit better than the noise) or the corner of the L-curve (‖r‖ against ‖Σ⁻¹(m − m<sub>prior</sub>)‖, as in task 1).')}</li>
+      <li>${T('Après la convergence : C<sub>post</sub> = (JᵀJ + ε²Σ⁻²)⁻¹ donne les barres d\'erreur σ<sub>k</sub> = √C<sub>kk</sub> et les compromis (termes hors diagonale) ; R = C<sub>post</sub>JᵀJ est la matrice de résolution : R<sub>kk</sub> ≈ 1, le paramètre vient des données ; ≈ 0, de l\'a priori. La trace de R compte les paramètres réellement résolus.', 'After convergence: C<sub>post</sub> = (JᵀJ + ε²Σ⁻²)⁻¹ gives the error bars σ<sub>k</sub> = √C<sub>kk</sub> and the trade-offs (off-diagonal terms); R = C<sub>post</sub>JᵀJ is the resolution matrix: R<sub>kk</sub> ≈ 1, the parameter comes from the data; ≈ 0, from the prior. The trace of R counts the parameters really resolved.')}</li>
+      <li>${T('Tout cela est linéarisé : avec plusieurs minima (neutrinos, formes d\'onde), la régularisation ne suffit pas. Il faut un balayage ou une recherche globale (Monte Carlo, tâche 0b), et l\'a posteriori n\'est plus gaussien.', 'All this is linearised: with several minima (neutrinos, waveforms), regularisation is not enough. A scan or a global search is needed (Monte Carlo, task 0b), and the posterior is no longer Gaussian.')}</li>
+      <li>${T('Autres choix possibles (à écrire vous-mêmes dans le notebook Pluto) : paramètres en logarithme (positivité), lissage d\'un profil continu (premières différences, comme 𝐃 à la tâche 1), bornes.', 'Other possible choices (to write yourselves in the Pluto notebook): parameters in logarithm (positivity), smoothing of a continuous profile (first differences, as 𝐃 in task 1), bounds.')}</li></ul>
+      <h3>${T('Bac à sable : les formes d\'onde complètes', 'Playground: full waveforms')}</h3>
+      <p>${T('Les équations de l\'élastodynamique en vitesse-contrainte, en coordonnées polaires (r, θ) dans une tranche passant par le centre : P-SV (v<sub>r</sub>, v<sub>θ</sub>, σ<sub>rr</sub>, σ<sub>θθ</sub>, σ<sub>rθ</sub>) et SH (v<sub>y</sub>, σ<sub>ry</sub>, σ<sub>θy</sub>), schéma décalé d\'ordre 2, pas de temps fixé par la condition CFL (la maille la plus fine est près du centre, d\'où la coupure à 0,3 R). Le SH ne pénètre pas dans un fluide (μ = 0) : ScS (SH) s\'y réfléchit totalement ; en P-SV, l\'onde S se convertit en P dans le noyau (SKS). Faites glisser la CMB et la couche fondue, et regardez bouger PcP, ScS et SKS.', 'The velocity-stress equations of elastodynamics, in polar coordinates (r, θ) in a slice through the centre: P-SV (v<sub>r</sub>, v<sub>θ</sub>, σ<sub>rr</sub>, σ<sub>θθ</sub>, σ<sub>rθ</sub>) and SH (v<sub>y</sub>, σ<sub>ry</sub>, σ<sub>θy</sub>), second-order staggered scheme, time step set by the CFL condition (the finest cell is near the centre, hence the cut at 0.3 R). SH does not enter a fluid (μ = 0): ScS (SH) reflects totally there; in P-SV, S converts into P in the core (SKS). Drag the CMB and the molten layer, and watch PcP, ScS and SKS move.')}</p>
       <h3>${T('À faire', 'To do')}</h3><ol>
       <li>${T('Choisissez S1222a. Avec les pointés P et S fournis, comparez les arrivées prédites par le modèle de départ (tirets) aux données. Modifiez les vitesses du manteau dans le tableau.', 'Pick S1222a. With the P and S picks provided, compare the arrivals predicted by the starting model (dashed) with the data. Change the mantle velocities in the table.')}</li>
       <li>${T('Changez la bande de fréquence : où voyez-vous le mieux P, S, ScS ? Pointez d\'autres phases (clic sur la trace).', 'Change the frequency band: where do you see P, S, ScS best? Pick more phases (click on the trace).')}</li>
@@ -460,11 +699,15 @@
       <li>${T('Neutrinos seuls : bouton « neutrinos seuls » (10⁹ événements, irréaliste). Ajustez depuis le modèle de départ, puis balayez le rayon du noyau et ajustez à nouveau. Quelle profondeur de CMB trouvez-vous ? Montrez le modèle vrai : qu\'ont vu les neutrinos ?', 'Neutrinos only: button « neutrinos only » (10⁹ events, unrealistic). Fit from the starting model, then scan the core radius and fit again. Which CMB depth do you find? Show the true model: what did the neutrinos see?')}</li>
       <li>${T('Énergies plus hautes : refaites l\'inversion neutrinos seuls en gamme « absorption ». Quel paramètre devient contraint, et pourquoi ρ et Z/A du noyau ne sont-ils plus dégénérés si l\'on combine les deux gammes ?', 'Higher energies: redo the neutrinos-only inversion in the « absorption » range. Which parameter becomes constrained, and why are core ρ and Z/A no longer degenerate if both ranges are combined?')}</li>
       <li>${T('Formes d\'onde : ajustez d\'abord les temps, puis « formes d\'onde seules », en traces brutes puis en enveloppes, à 0,1–1 Hz puis 0,05–0,3 Hz. Comparez les synthétiques (orange) aux traces. Le coût baisse-t-il jusqu\'à celui du modèle vrai ?', 'Waveforms: first fit the times, then « waveforms only », with raw traces then envelopes, at 0.1–1 Hz then 0.05–0.3 Hz. Compare the synthetics (orange) with the traces. Does the cost go down to that of the true model?')}</li>
+      <li>${T('Noyaux : dans « Noyau de la donnée », regardez P puis S, puis ScS, à 37° puis à 58,5°. Où sont-ils sensibles ? Notez ∂T/∂(profondeur CMB) pour ScS. Puis un neutrino (cos z = −0,95, 4–6,3 GeV), la masse, l\'inertie.', 'Kernels: in « Kernel of the datum », look at P then S, then ScS, at 37° then 58.5°. Where are they sensitive? Note ∂T/∂(CMB depth) for ScS. Then a neutrino (cos z = −0.95, 4–6.3 GeV), the mass, the inertia.')}</li>
+      <li>${T('Régularisation : ajustez avec ε = 0, puis 1, puis 10. Comparez les barres d\'erreur et la résolution R<sub>kk</sub> : quels paramètres sont fixés par l\'a priori plutôt que par les données ? Où placez-vous ε ?', 'Regularisation: fit with ε = 0, then 1, then 10. Compare the error bars and the resolution R<sub>kk</sub>: which parameters are set by the prior rather than by the data? Where do you put ε?')}</li>
+      <li>${T('Bac à sable : calculez les formes d\'onde du modèle de départ, puis descendez la CMB de 100 km. De combien bouge ScS à 37° ? Comparez avec ∂T/∂(profondeur CMB) du noyau. Ajoutez une couche fondue (onglet « + fondu ») : que deviennent ScS en SH et SKS en P-SV ?', 'Playground: compute the waveforms of the starting model, then lower the CMB by 100 km. How much does ScS move at 37°? Compare with ∂T/∂(CMB depth) from the kernel. Add a molten layer (« + molten » tab): what happens to ScS in SH and to SKS in P-SV?')}</li>
       <li>${T('Passez au modèle caché tiré au hasard et retrouvez-le. Comparez avec le modèle vrai à la fin.', 'Switch to the hidden random model and recover it. Compare with the true model at the end.')}</li></ol>
       <h3>${T('Pour le compte rendu', 'For the report')}</h3><ul>
       <li>${T('Pourquoi un seul pointé par événement ne contraint-il rien, et pourquoi S − P est-il une donnée robuste ?', 'Why does a single pick per event constrain nothing, and why is S − P a robust datum?')}</li>
       <li>${T('Quelle combinaison de paramètres les neutrinos contraignent-ils ? Et la masse avec le moment d\'inertie ?', 'Which combination of parameters do the neutrinos constrain? And the mass with the moment of inertia?')}</li>
       <li>${T('Pourquoi un ajustement local (Gauss-Newton) se bloque-t-il avec les neutrinos seuls et avec les formes d\'onde, mais pas avec les temps d\'arrivée ?', 'Why does a local fit (Gauss-Newton) get stuck with neutrinos alone and with waveforms, but not with arrival times?')}</li>
+      <li>${T('Écrivez la jacobienne de vos données pour vos paramètres (formules ci-dessus), et justifiez votre choix de ε et de Σ ; donnez votre modèle avec ses barres d\'erreur et sa résolution.', 'Write the Jacobian of your data for your parameters (formulas above), and justify your choice of ε and Σ; give your model with its error bars and its resolution.')}</li>
       <li>${T('Le nombre d\'événements neutrinos nécessaire pour voir le noyau : combien d\'années faudrait-il avec un vrai détecteur ?', 'The number of neutrino events needed to see the core: how many years would a real detector need?')}</li></ul>
       <h3>${T('Sources', 'Sources')}</h3><ul>
       <li>${T('Position d\'InSight', 'InSight\'s landing position')} — <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC7583488" target="_blank" rel="noopener">Golombek et al. (2020), Nature Communications</a></li>
@@ -473,6 +716,8 @@
       <li>${T('Catalogue des séismes de la mission', 'Marsquake catalogue of the mission')} — <a href="https://aminer.org/pub/648ce6bed68f896efa8adf97/the-marsquake-service-since-the-insight-mission-to-mars" target="_blank" rel="noopener">InSight Marsquake Service (2023)</a></li>
       <li>${T('Sensibilité des oscillations à l\'intérieur de la Terre (gammes d\'énergie, résonances MSW)', 'Sensitivity of oscillations to the Earth\'s interior (energy ranges, MSW resonances)')} — <a href="https://doi.org/10.1016/j.epsl.2026.120354" target="_blank" rel="noopener">Goos, Fuji, Durand, Van Elewyck, Coelho, Mittelstaedt &amp; Deniz (2026), Earth and Planetary Science Letters 696, 120354</a></li>
       <li>${T('Section efficace ν–nucléon aux hautes énergies', 'High-energy ν–nucleon cross-section')} — <a href="https://doi.org/10.1103/PhysRevD.58.093009" target="_blank" rel="noopener">Gandhi, Quigg, Reno &amp; Sarcevic (1998), Physical Review D</a></li>
+      <li>${T('Différences finies vitesse-contrainte sur grille décalée', 'Velocity-stress staggered-grid finite differences')} — Virieux (1986), Geophysics 51, 889–901</li>
+      <li>${T('Noyaux de Fréchet des temps de trajet (rais, principe de Fermat) ; régularisation et résolution', 'Fréchet kernels of travel times (rays, Fermat\'s principle); regularisation and resolution')} — Tarantola (2005), Inverse Problem Theory, SIAM · Aki &amp; Richards (2002), Quantitative Seismology</li>
       <li>${T('Premier rayon du noyau (~1 830 km)', 'First core radius (~1,830 km)')} — <a href="https://doi.org/10.1126/science.abi7730" target="_blank" rel="noopener">Stähler et al. (2021), Science</a></li>
       <li>${T('Rayon du noyau et couche silicatée fondue', 'Core radius and molten silicate layer')} — <a href="https://www.nature.com/articles/s41586-023-06586-4" target="_blank" rel="noopener">Khan et al. (2023), Nature · Samuel et al. (2023), Nature</a></li>
       <li>${T('Masse et rayon de Mars', 'Mass and radius of Mars')} — <a href="https://nssdc.gsfc.nasa.gov/planetary/factsheet/marsfact.html" target="_blank" rel="noopener">NASA, Mars Fact Sheet</a></li>

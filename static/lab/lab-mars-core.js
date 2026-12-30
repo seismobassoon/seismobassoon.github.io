@@ -92,7 +92,11 @@
   function arrivals(m, D, depth, phases) { const sh = shells(m), rs = R - depth, out = [];
     for (const ph of phases || PHASES) { const tb = phaseTable(m, ph, rs, sh);
       for (let q = 1; q < tb.length; q++) { const a = tb[q - 1], b = tb[q]; if (!a || !b) continue;
-        for (const DD of [D, 2 * Math.PI - D]) if ((a[1] - DD) * (b[1] - DD) <= 0 && a[1] !== b[1]) { const f = (DD - a[1]) / (b[1] - a[1]), t = a[2] + f * (b[2] - a[2]), p = a[0] + f * (b[0] - a[0]);
+        for (const DD of [D, 2 * Math.PI - D]) if ((a[1] - DD) * (b[1] - DD) <= 0 && a[1] !== b[1]) { const f = (DD - a[1]) / (b[1] - a[1]);
+          // refine p by bisection on Δ(p) = D within the bracket, so that T and the ray are exact for this p
+          let pa = a[0], pb = b[0], da = a[1] - DD, p = a[0] + f * (b[0] - a[0]), t = a[2] + f * (b[2] - a[2]);
+          for (let it = 0; it < 40; it++) { const pm = 0.5 * (pa + pb), x = phaseDT(sh, m, ph, pm, rs); if (!x) break; const dm = x.d - DD; p = pm; t = x.t;
+            if (Math.abs(dm) < 1e-10) break; if ((dm < 0) === (da < 0)) { pa = pm; da = dm; } else pb = pm; }
           const dpdd = Math.abs((b[0] - a[0]) / (b[1] - a[1]));
           const amp = Math.min(2.5, Math.sqrt(dpdd * p / Math.max(0.05, Math.sin(D))) / 200);
           out.push({ ph, t, p, amp }); } } }
@@ -107,6 +111,39 @@
     if (x.mult === 3) { path.push(...B.map(([r, d]) => [r, off + d])); off += bd; path.push(...mirror(B, off, bd)); }
     return path; }
 
+  // Fréchet derivative of a travel time with respect to the velocities, shell by shell: T = Σ t_k with t_k = s_k / v_k,
+  // and at fixed ray (Fermat: the path does not change T to first order), ∂T/∂ln v_k = −t_k. Returns the time spent in each shell
+  // (shells as given by shells(m)) and the wave type there.
+  function shellTimes(m, ph, p, depth) { const sh = shells(m), rs = R - depth, rf = fluidTop(m), mantleW = ph[0] === 'P' ? WP : WS, t = new Float64Array(sh.length), wave = new Array(sh.length).fill('');
+    const legT = (rFrom, rStop, wfun, mult) => { const w = wfun === WP ? 'P' : 'S';
+      for (let q = 0; q < sh.length; q++) { const s = sh[q]; if (s.r2 >= rFrom) continue; if (s.r1 <= rStop + 1e-9) break;
+        const r1 = Math.min(s.r1, rFrom), r2 = Math.max(s.r2, rStop), v = wfun(s); if (!(v > 0)) return; const b = p * v; if (b >= r1) return;
+        const c1 = Math.sqrt(r1 * r1 - b * b); if (b > r2) { t[q] += mult * c1 / v; wave[q] = w; return; }
+        t[q] += mult * (c1 - Math.sqrt(r2 * r2 - b * b)) / v; wave[q] = w; } };
+    const dir = (rFrom, mult) => { legT(rFrom, rf, mantleW, mult); if (ph === 'PKP' || ph === 'SKS') legT(rf, 0, WP, mult); };
+    dir(rs, 1); dir(R, (ph === 'PP' || ph === 'SS') ? 3 : 1);
+    return { sh, t, wave }; }
+  // neutrinos for one (direction, energy) bin, not normalised: [νμ-like, νe-like] rates for given segments
+  function nuBinRates(m, c, e, seg) { const cz = -1 + (c + 0.5) / NU.cz, e1 = NU.eb[e], e2 = NU.eb[e + 1]; let sm = 0, se = 0;
+    const X = seg.reduce((a, q) => a + q[0] * 1e5 * q[2], 0);
+    for (let s = 0; s < NU.sub; s++) { const E = e1 * Math.pow(e2 / e1, (s + 0.5) / NU.sub), w = Math.pow(E, -3.7) * sigmaCC(E) * E * Math.log(e2 / e1) / NU.sub, surv = Math.exp(-sigmaCC(E) * N_A * X);
+      for (const anti of [false, true]) { const f = anti ? 0.8 * 0.5 : 1, P = E > 300 ? [[1, 0, 0], [0, 1, 0], [0, 0, 1]] : probs(m, E, cz, anti, seg);
+        sm += w * f * surv * (P[0][1] + 2 * P[1][1]); se += w * f * surv * (P[0][0] + 2 * P[1][0]); } }
+    return [sm, se]; }
+  // Fréchet derivative of the counts of one bin with respect to ln(ρ·Z/A) in radial bins (finite differences, segment by segment):
+  // the oscillation probability is not linear in the density, so there is no closed form; returns {r: centres, K: δN/N per unit δln n_e}
+  function nuKernel(m, c, e, nb, flavour) { const cz = -1 + (c + 0.5) / NU.cz, seg = segments(m, cz, 40), h = 0.03, k0 = flavour === 'e' ? 1 : 0, N0 = nuBinRates(m, c, e, seg)[k0], r = [], K = [];
+    for (let b = 0; b < nb; b++) { const ra = R * b / nb, rb = R * (b + 1) / nb; r.push((ra + rb) / 2);
+      if (!seg.some(q => q[3] >= ra && q[3] < rb)) { K.push(0); continue; }
+      const s2 = seg.map(q => q[3] >= ra && q[3] < rb ? [q[0], q[1] * (1 + h), q[2], q[3]] : q); K.push((nuBinRates(m, c, e, s2)[k0] - N0) / (N0 * h)); }
+    return { r, K }; }
+  // Fréchet derivatives of the mass and of C/MR² with respect to ln ρ in radial bins (exact: both are linear in ρ)
+  function geoKernels(m, nb) { const g = massMoI(m), r = [], KM = [], KI = [], Rm = R * 1000;
+    for (let b = 0; b < nb; b++) { const ra = R * b / nb, rb = R * (b + 1) / nb, rm = (ra + rb) / 2; r.push(rm); let dM = 0, dI = 0; const n = 20;
+      for (let q = 0; q < n; q++) { const rr = (ra + (rb - ra) * (q + 0.5) / n) * 1000, d = prop(m, rr / 1000, 'rho') * 1000, dr = (rb - ra) * 1000 / n;
+        dM += 4 * Math.PI * rr * rr * d * dr; dI += 8 / 3 * Math.PI * rr ** 4 * d * dr; }
+      KM.push(dM / g.M); KI.push(dI / (g.M * Rm * Rm) - g.moi * dM / g.M); }   // δ(I/MR²) = δI/MR² − (I/MR²) δM/M
+    return { r, KM, KI, g }; }
   // ---------------------------------------------------------------- geography
   function dist(a, b) { const p1 = a.lat * D2R, p2 = b.lat * D2R, dl = (b.lon - a.lon) * D2R;
     return Math.acos(Math.min(1, Math.max(-1, Math.sin(p1) * Math.sin(p2) + Math.cos(p1) * Math.cos(p2) * Math.cos(dl)))); }
@@ -201,13 +238,13 @@
         out[2 * q] += er * re - ei * im; out[2 * q + 1] += er * im + ei * re; } }
     return out; }
   // path segments for a neutrino arriving at the detector (r = R) from direction cosz (< 0: from below): [[L, ρ·Z/A]] source → detector
-  function segments(m, cosz) { if (cosz >= 0) return []; const Ltot = -2 * R * cosz, b = bounds(m), cuts = [0, Ltot];
+  function segments(m, cosz, maxLen = 600) { if (cosz >= 0) return []; const Ltot = -2 * R * cosz, b = bounds(m), cuts = [0, Ltot];
     for (const k of LAYERS) { const rb = b[k][1]; if (rb <= 0) continue; const disc = R * R * cosz * cosz - R * R + rb * rb;
       if (disc > 0) { const s = Math.sqrt(disc); for (const x of [-R * cosz - s, -R * cosz + s]) if (x > 0 && x < Ltot) cuts.push(x); } }
     cuts.sort((a, c) => a - c); const seg = [];
-    for (let q = 0; q < cuts.length - 1; q++) { const a = cuts[q], c = cuts[q + 1]; if (c - a < 1e-6) continue; const ns = Math.max(1, Math.ceil((c - a) / 600));
+    for (let q = 0; q < cuts.length - 1; q++) { const a = cuts[q], c = cuts[q + 1]; if (c - a < 1e-6) continue; const ns = Math.max(1, Math.ceil((c - a) / maxLen));
       for (let u = 0; u < ns; u++) { const x = a + (c - a) * (u + 0.5) / ns, r = Math.sqrt(R * R + x * x + 2 * R * x * cosz);
-        seg.push([(c - a) / ns, prop(m, r, 'rho') * prop(m, r, 'zoa'), prop(m, r, 'rho')]); } }
+        seg.push([(c - a) / ns, prop(m, r, 'rho') * prop(m, r, 'zoa'), prop(m, r, 'rho'), r]); } }
     return seg.reverse(); }      // x measured from the detector, so reverse to go source → detector
   // probabilities P[α][β] (α initial, β final) for one energy (GeV) and direction
   function probs(m, E, cosz, anti, seg) { seg = seg || segments(m, cosz); let S = cm(); S[0] = S[8] = S[16] = 1;
@@ -239,6 +276,6 @@
     return Math.max(0, Math.round(lam + Math.sqrt(lam) * gauss(r))); }
 
   root.MarsCore = { R, MASS_OBS, MASS_SIG, MOI_OBS, MOI_SIG, INSIGHT, LAYERS, PHASES, NU, OSC, refModel, startModel, hiddenModel, clone, bounds, check, prop, layerAt, fluidTop,
-    massMoI, shells, arrivals, rayPath, phaseTable, seismogram, bandpass, dist, destination, rng, gauss, segments, probs, nuExpected, poisson, NU_RANGES, sigmaCC, eRes };
+    massMoI, shells, arrivals, rayPath, phaseTable, seismogram, bandpass, dist, destination, rng, gauss, segments, probs, nuExpected, poisson, NU_RANGES, sigmaCC, eRes, shellTimes, nuBinRates, nuKernel, geoKernels };
 })(typeof window !== 'undefined' ? window : globalThis);
 if (typeof module !== 'undefined') module.exports = globalThis.MarsCore;
