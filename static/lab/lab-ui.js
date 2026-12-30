@@ -1153,8 +1153,45 @@
   }
 
   // ------------------------------------------------------------------ downloads
+
+  // ------------------------------------------------------------------ « all the figures and videos generated »: the last version of every figure seen, by exercise, in one zip
+  // (a figure redrawn replaces the earlier one under the same name; videos and files downloaded are kept too). A discreet MuseSeLFiE logo goes on every exported figure.
+  const KEEP = new Map(), LOGO = new Image(); LOGO.src = 'img/logo_museselfie.png';
+  const folderOf = (task) => { const t = TASKS.find(x => x[0] === task) || [task, task, task]; const lab = Tt(t[1], t[2]), m = lab.match(/^(\d+)\s*·\s*(.*)$/);
+    return (m ? m[1].padStart(2, '0') + '_' + m[2] : lab).replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, '_'); };
+  function keepFile(name, blob) { KEEP.set(`${folderOf(st.task)}/${name}`, blob); }
+  function stamped(cv) { const W = cv.width, H = cv.height, ok = LOGO.complete && LOGO.naturalWidth, lh = ok ? Math.max(14, Math.min(36, Math.round(W * 0.03))) : 0, band = ok ? lh + 8 : 0;
+    const out = document.createElement('canvas'); out.width = W; out.height = H + band; const c = out.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, W, H + band); c.drawImage(cv, 0, 0);
+    if (ok) { const lw = lh * LOGO.naturalWidth / LOGO.naturalHeight; c.globalAlpha = 0.55; c.drawImage(LOGO, W - lw - 6, H + 4, lw, lh); c.globalAlpha = 1; }      // in a thin band under the figure: it never covers the content
+    return out; }
+  const visCanvases = () => [...document.querySelectorAll('#view canvas')].filter(c => !c.classList.contains('ov') && !c.closest('[hidden]') && c.width > 2 && c.height > 2 && c.offsetParent !== null);
+  const figName = (cv, i) => `${Tt('etape', 'step')}${String(curStep()).padStart(2, '0')}_${cv.id || 'figure' + (i + 1)}.png`;
+  function captureView() { const jobs = visCanvases().map((cv, i) => new Promise(res => { try { stamped(cv).toBlob(b => { if (b) keepFile(figName(cv, i), b); res(); }, 'image/png'); } catch (e) { res(); } })); return Promise.all(jobs); }
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return (u) => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = t[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }; })();
+  async function zip(files) { const enc = new TextEncoder(), parts = [], central = []; let off = 0;      // a plain zip (stored, no compression: PNG and WebM are compressed already), UTF-8 names
+    for (const [name, blob] of files) { const data = new Uint8Array(await blob.arrayBuffer()), nm = enc.encode(name), crc = CRC(data), h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true); h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, nm.length, true);
+      parts.push(new Uint8Array(h.buffer), nm, data); const c = new DataView(new ArrayBuffer(46)); c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, nm.length, true); c.setUint32(42, off, true);
+      central.push(new Uint8Array(c.buffer), nm); off += 30 + nm.length + data.length; }
+    const csize = central.reduce((s, a) => s + a.length, 0), e = new DataView(new ArrayBuffer(22)); e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, csize, true); e.setUint32(16, off, true);
+    return new Blob([...parts, ...central, new Uint8Array(e.buffer)], { type: 'application/zip' }); }
+  async function downloadAll() { await captureView(); if (!KEEP.size) return setStatus(Tt('aucune figure pour l\'instant', 'no figure yet'));
+    const readme = Tt(`flexOPT Lab — toutes les figures et vidéos générées pendant cette séance, rangées par exercice.\n« Toutes » sauf les écrasées : pour chaque graphique de chaque étape, seule la dernière version affichée est gardée (une figure redessinée remplace la précédente). Pour garder une version précise, téléchargez-la tout de suite avec le bouton ⬇ de la figure.\nLes vidéos et les fichiers que vous avez téléchargés (CSV, JSON, scripts) sont aussi dans le dossier de leur exercice.\nIPGP · MuseSeLFiE`,
+      `flexOPT Lab — all the figures and videos generated during this session, sorted by exercise.\n« All » except the overwritten ones: for each graph of each step, only the last version displayed is kept (a redrawn figure replaces the earlier one). To keep a given version, download it at once with the ⬇ button of the figure.\nThe videos and the files you downloaded (CSV, JSON, scripts) are also in the folder of their exercise.\nIPGP · MuseSeLFiE`);
+    const files = [[Tt('LISEZ-MOI.txt', 'README.txt'), new Blob([readme], { type: 'text/plain' })], ...[...KEEP.entries()].sort((a, b) => a[0].localeCompare(b[0]))];
+    setStatus(Tt('préparation du zip…', 'preparing the zip…')); const z = await zip(files); setStatus('');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(z); a.download = 'flexOPT_Lab_figures.zip'; document.body.appendChild(a); a.click(); a.remove(); setStatus(`${KEEP.size} ${Tt('fichiers dans le zip', 'files in the zip')}`); }
+  // a small ⬇ on every figure (PNG with the logo), added whenever the view changes
+  function addFigButtons() { visCanvases().forEach((cv, i) => { const p = cv.parentElement; if (!p || p.querySelector(':scope > .figdl')) return; if (getComputedStyle(p).position === 'static') p.style.position = 'relative';
+      const b = document.createElement('button'); b.className = 'figdl'; b.type = 'button'; b.textContent = '⬇'; b.title = Tt('Télécharger cette figure (PNG)', 'Download this figure (PNG)'); b.setAttribute('aria-label', b.title);
+      b.onclick = (e) => { e.stopPropagation(); const c2 = p.querySelector('canvas:not(.ov)'); if (!c2) return; stamped(c2).toBlob(bl => { if (!bl) return; const nm = figName(c2, i); keepFile(nm, bl); const a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = `${folderOf(st.task)}_${nm}`; document.body.appendChild(a); a.click(); a.remove(); }, 'image/png'); };
+      p.appendChild(b); }); }
+  let figObsT = 0; new MutationObserver(() => { clearTimeout(figObsT); figObsT = setTimeout(addFigButtons, 120); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+  function renderDlAll() { const el = $('#dlall'); if (!el) return; el.innerHTML = `<button class="btn alt" id="dlallb">⬇ ${T('Toutes les figures et vidéos générées (.zip)', 'All the figures and videos generated (.zip)')}</button>
+      <span class="hint">${T('rangées par numéro d\'exercice ; « toutes » sauf les écrasées : seule la dernière version de chaque figure est gardée.', 'sorted by exercise number; « all » except the overwritten ones: only the last version of each figure is kept.')}</span>`; $('#dlallb').onclick = downloadAll; }
   let DL = null; (async () => { try { DL = window.claude && window.claude.use ? await window.claude.use('downloads') : null; } catch (e) { DL = null; } renderDownloads(); })();
   async function save(name, data) {
+    keepFile(name, data instanceof Blob ? data : new Blob([data]));
     try { if (DL) { await DL.save({ filename: name, data }); setStatus(Tt('enregistré : ', 'saved: ') + name); return; } } catch (e) { setStatus(`${Tt('non enregistré', 'not saved')} (${e.code || e.message})`); return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data])); a.download = name.replace(/\.jl\.txt$/, '.jl'); document.body.appendChild(a); a.click(); a.remove();
   }
@@ -1220,7 +1257,7 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
     const n = TASKS.find(t => t[0] === st.task);
     $('#gsum').innerHTML = T(`Fiche de TP complète — ${n[1]}`, `Full lab sheet — ${n[2]}`);
     $('#gbody').innerHTML = window.LabGuide.html(st.task, { T, pde: st.pde, form: st.form, prob: st.prob, fsum: st.fsum });
-    renderSteps();
+    renderSteps(); renderDlAll();
   }
   // ------------------------------------------------------------------ step by step: the « À faire » items of the sheet, one at a time, right above the figure
   // (a task may give its own steps: window.LabX.steps() → [{ title, html }], and mark controls and plots with data-step="1 2" to show them only at those steps)
@@ -1245,7 +1282,7 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
     box.innerHTML = `<div class="stepchips" role="tablist">${S.map((x, i) => `${x.section && (i === 0 || S[i - 1].section !== x.section) ? `<span class="stepsec">${x.section.split(' · ')[0]}</span>` : ''}<button role="tab" aria-selected="${i === k}" data-sk="${i}" title="${((x.section ? x.section + ' — ' : '') + x.title).replace(/"/g, '&quot;')}">${x.chip || (i === 0 ? '○' : x.report ? '✎' : i)}</button>`).join('')}</div>
       <div class="stepbody">${S[k].section ? `<div class="stepsectitle">${S[k].section}</div>` : ''}<h3>${k > 0 && !S[k].report && !S[k].title.startsWith(Tt('Étape', 'Step')) ? k + ' · ' : ''}${S[k].title}</h3>${S[k].html}</div>
       <div class="stepbtns"><button class="btn alt" data-sgo="-1" ${k === 0 ? 'disabled' : ''}>◀ ${T('Précédent', 'Previous')}</button><span class="hint">${k < S.length - 1 ? `${T('suivant', 'next')} : ${S[k + 1].title}` : ''}</span><button class="btn" data-sgo="1" ${k === S.length - 1 ? 'disabled' : ''}>${T('Suivant', 'Next')} ▶</button></div>`;
-    const go = (n) => { stepIdx[st.task] = n; try { localStorage.setItem('lab.steps', JSON.stringify(stepIdx)); } catch (e) {} renderSteps(); const own = OWN()[st.task]; if (own && own.onStep) own.onStep(n); };
+    const go = async (n) => { await captureView(); stepIdx[st.task] = n; try { localStorage.setItem('lab.steps', JSON.stringify(stepIdx)); } catch (e) {} renderSteps(); const own = OWN()[st.task]; if (own && own.onStep) own.onStep(n); };
     for (const b of box.querySelectorAll('[data-sk]')) b.onclick = () => go(+b.dataset.sk);
     for (const b of box.querySelectorAll('[data-sgo]')) b.onclick = () => go(k + +b.dataset.sgo);
     applyStepFilter(k); }
@@ -1322,7 +1359,7 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
   // ------------------------------------------------------------------ controls
   function renderCtl() {
     $('#tabs').innerHTML = TASKS.map(([k, fr, en]) => `<button role="tab" aria-selected="${st.task === k}" data-t="${k}">${Tt(fr, en)}</button>`).join('');
-    for (const b of document.querySelectorAll('#tabs button')) b.onclick = () => { const was = st.task; st.task = b.dataset.t;
+    for (const b of document.querySelectorAll('#tabs button')) b.onclick = async () => { await captureView(); const was = st.task; st.task = b.dataset.t;
       if ((st.task === 'inv' || st.task === 'val') && was !== st.task) st.last = null; renderCtl();
       const own = { mars: window.LabMars, selfie: window.LabSelfie, bayes: window.LabBayes, tomo: window.LabTomo };
       if (own[st.task]) own[st.task].show(); else if (own[was]) { setOut(''); st.last = null; if (st.task !== 'inv' && st.task !== 'val') showModel(); } };
