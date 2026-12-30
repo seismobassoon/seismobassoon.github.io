@@ -1242,8 +1242,8 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
     return out; }
   function renderSteps() { const box = $('#steps'); if (!box) return; const S = sheetSteps(); if (!S.length) { box.hidden = true; applyStepFilter(-1); return; }
     box.hidden = false; let k = Math.min(S.length - 1, Math.max(0, stepIdx[st.task] || 0)); stepIdx[st.task] = k;
-    box.innerHTML = `<div class="stepchips" role="tablist">${S.map((x, i) => `<button role="tab" aria-selected="${i === k}" data-sk="${i}" title="${x.title.replace(/"/g, '&quot;')}">${x.chip || (i === 0 ? '○' : x.report ? '✎' : i)}</button>`).join('')}</div>
-      <div class="stepbody"><h3>${k > 0 && !S[k].report && !S[k].title.startsWith(Tt('Étape', 'Step')) ? k + ' · ' : ''}${S[k].title}</h3>${S[k].html}</div>
+    box.innerHTML = `<div class="stepchips" role="tablist">${S.map((x, i) => `${x.section && (i === 0 || S[i - 1].section !== x.section) ? `<span class="stepsec">${x.section.split(' · ')[0]}</span>` : ''}<button role="tab" aria-selected="${i === k}" data-sk="${i}" title="${((x.section ? x.section + ' — ' : '') + x.title).replace(/"/g, '&quot;')}">${x.chip || (i === 0 ? '○' : x.report ? '✎' : i)}</button>`).join('')}</div>
+      <div class="stepbody">${S[k].section ? `<div class="stepsectitle">${S[k].section}</div>` : ''}<h3>${k > 0 && !S[k].report && !S[k].title.startsWith(Tt('Étape', 'Step')) ? k + ' · ' : ''}${S[k].title}</h3>${S[k].html}</div>
       <div class="stepbtns"><button class="btn alt" data-sgo="-1" ${k === 0 ? 'disabled' : ''}>◀ ${T('Précédent', 'Previous')}</button><span class="hint">${k < S.length - 1 ? `${T('suivant', 'next')} : ${S[k + 1].title}` : ''}</span><button class="btn" data-sgo="1" ${k === S.length - 1 ? 'disabled' : ''}>${T('Suivant', 'Next')} ▶</button></div>`;
     const go = (n) => { stepIdx[st.task] = n; try { localStorage.setItem('lab.steps', JSON.stringify(stepIdx)); } catch (e) {} renderSteps(); const own = OWN()[st.task]; if (own && own.onStep) own.onStep(n); };
     for (const b of box.querySelectorAll('[data-sk]')) b.onclick = () => go(+b.dataset.sk);
