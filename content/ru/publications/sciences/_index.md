@@ -20,7 +20,8 @@ date = 2026-10-22
 
 <div id="y2027"></div>
 
-- **Fuji, N.**, & Duretz, T. (2027). Optimally accurate operators for partial differential equations. Submitted to *Journal of Computational Physics*.
+- **Fuji, N.**, & Duretz, T. (2027). Optimally accurate operators for partial differential equations. Submitted to *Journal of Computational Physics*. Preprint, arXiv:2505.02320v3.  
+  - arXiv (v3): https://arxiv.org/abs/2505.02320v3
 
 [↑ Наверх](#top)
 
@@ -41,6 +42,10 @@ date = 2026-10-22
 - **Fuji, N.** (2025). «Évolution(s)» vue(s) par un géophysicien. *Évolution(s) - Science, art et littérature* (Eds. Séginger, G. & Yvonnet, J.), 289–306.  
   - DOI: https://doi.org/10.3917/edmat.segin.2025.01.0289  
   - [PDF](/papers/2025_IUF_book.pdf)
+
+- **Fuji, N.**, & Duretz, T. (2025). Optimally accurate operators for partial differential equations. *Preprint*, arXiv:2505.02320v1.  
+  - arXiv (v1): https://arxiv.org/abs/2505.02320v1  
+  - [PDF (preprint)](/papers/2025FD_arXiv.pdf)
 
 [↑ Наверх](#top)
 

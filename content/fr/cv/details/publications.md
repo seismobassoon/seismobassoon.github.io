@@ -17,7 +17,7 @@ breadcrumbs: false
 
 Fuji, N., Duretz, T., 2027 (submitted)  
 Optimally accurate operators for partial differential equations.  
-*Journal of Computational Physics*.
+*Journal of Computational Physics*, arXiv:2505.02320v3.
 
 ---
 
@@ -34,6 +34,10 @@ Sensitivity of neutrino oscillations to the Earth's interior properties.
 ---
 
 ## 2025
+
+Fuji, N., Duretz, T., 2025 (preprint)  
+Optimally accurate operators for partial differential equations.  
+*arXiv:2505.02320v1*.
 
 Fuji, N., 2025  
 « Évolution(s) » vue(s) par un géophysicien.  
