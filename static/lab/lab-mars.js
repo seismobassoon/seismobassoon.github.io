@@ -23,7 +23,7 @@
   const FIT0 = { d1: 1, rc: 1, hm: 1, umvp: 1, umvs: 1, lmvp: 1, lmvs: 1, corerho: 1, corezoa: 1, mrho: 1 };
   const S = { mode: 'ref', seed: 1, truth: null, model: C.startModel(), events: [], sel: 's1222a', band: [0.1, 1.0], pickPh: 'P', picks: {}, expo: 1000000,
     nuObs: null, nuTrue: null, nuMod: null, reveal: false, rot: { lon: 160, lat: 15 }, win: null, colorBy: 'vp', nRand: 0, fitOn: { ...FIT0 },
-    w: { seis: 1, wave: 0, nu: 1, geo: 1 }, showSyn: true, wmode: 'trace', hist: [], busy: false, pred: {}, cache: {} };
+    w: { seis: 1, wave: 0, nu: 1, geo: 1 }, showSyn: true, wmode: 'trace', inv: [], erange: 'osc', hist: [], busy: false, pred: {}, cache: {} };
 
   function newTruth() { S.truth = S.mode === 'ref' ? C.refModel() : C.hiddenModel(S.seed); S.cache = {}; S.hist = [];
     for (const e of S.events) initEvent(e); S.picks = {}; for (const e of S.events) autoPicks(e); makeNu(); }
@@ -132,14 +132,42 @@
         const xn = x.map((v, i) => v + dx[i]), mn = applyPars(base, keys, xn), t = C.check(mn) ? misfit(mn) : null;
         if (t && t.J < cur.J) { x = xn; cur = t; lam = Math.max(1e-4, lam / 3); ok = true; } else lam *= 5; }
       S.model = applyPars(base, keys, x); S.hist.push(cur.J); refresh(cur); if (!ok) break; }
-    U().setStatus(Tt('ajustement terminé', 'fit done')); }
+    snapshot('fit', cur.J); U().setStatus(Tt('ajustement terminé', 'fit done')); }
 
+  // gallery of inverted models: one snapshot per fit or scan, with the data used
+  const INV_COL = ['#e8833a', '#6a5acd', '#00838f', '#c2185b', '#5d8a1a', '#8d6e00', '#2b5c9e', '#d81b60'];
+  function dataLabel() { const w = S.w, d = [];
+    if (w.seis) d.push(Tt('temps', 'times')); if (w.wave) d.push(S.wmode === 'env' ? Tt('enveloppes', 'envelopes') : Tt('formes d\'onde', 'waveforms'));
+    if (w.nu) d.push(Tt('neutrinos', 'neutrinos') + ' 10<sup>' + Math.log10(S.expo).toFixed(1).replace(/\.0$/, '') + '</sup> (' + { osc: '1–40 GeV', wide: '1–1000 GeV', abs: '1 TeV–1 PeV' }[S.erange] + ')'); if (w.geo) d.push(Tt('masse et inertie', 'mass and inertia'));
+    return d.join(' + ') || Tt('aucune donnée', 'no data'); }
+  function snapshot(kind, J) { const n = (S.inv.length ? S.inv[S.inv.length - 1].n : 0) + 1;
+    S.inv.push({ n, kind, data: dataLabel(), J, model: C.clone(S.model), col: INV_COL[(n - 1) % INV_COL.length] }); if (S.inv.length > 8) S.inv.shift(); drawInv(); }
+  function drawInv() { const cv = $('#mI'), lg = $('#mIl'); if (!cv) return; const narrow = cv.parentElement.clientWidth < 620, nc = narrow ? 2 : 4, nr = narrow ? 2 : 1;
+    const [c, W, H] = sizeCanvas(cv, narrow ? 520 : 300); c.fillStyle = PANEL(); c.fillRect(0, 0, W, H);
+    const P = [['vp', 'V_P (km/s)', 0, 10], ['vs', 'V_S (km/s)', 0, 6], ['rho', 'ρ (g/cm³)', 0, 8], ['rz', 'ρ·Z/A (g/cm³)', 0, 4]], pw = W / nc, ph = H / nr;
+    const start = C.startModel(), models = [[start, '#9aa3ad', [5, 4], 1.2], ...S.inv.map(v => [v.model, v.col, [], 2]), ...(S.reveal ? [[S.truth, INK(), [6, 3], 1.6]] : [])];
+    P.forEach(([k, lab, v0, v1], i) => { const ox = (i % nc) * pw, oy = Math.floor(i / nc) * ph, L = ox + (i % nc ? 30 : 46), R = ox + pw - 8, T0 = oy + 22, B = oy + ph - 26;
+      const X = v => L + (v - v0) / (v1 - v0) * (R - L), Y = d => T0 + d / C.R * (B - T0);
+      c.strokeStyle = LINE(); c.lineWidth = 1; c.strokeRect(L, T0, R - L, B - T0); c.fillStyle = INK(); c.font = '600 12px Hanken Grotesk, sans-serif'; c.fillText(lab, L, T0 - 7);
+      c.fillStyle = MUTE(); c.font = '11px Hanken Grotesk, sans-serif'; for (const v of [v0, (v0 + v1) / 2, v1]) c.fillText(String(v), X(v) - 6, B + 13);
+      if (i % nc === 0) for (let d = 0; d <= 3000; d += 1000) c.fillText(String(d), ox + 4, Y(d) + 4);
+      for (const [m, col, dash, lw] of models) { if (!m || !C.check(m)) continue; c.strokeStyle = col; c.lineWidth = lw; c.setLineDash(dash); c.beginPath();
+        for (let q = 0; q <= 500; q++) { const d = C.R * q / 500, r = C.R - d - 1e-6, v = k === 'rz' ? C.prop(m, r, 'rho') * C.prop(m, r, 'zoa') : C.prop(m, r, k); c[q ? 'lineTo' : 'moveTo'](X(Math.min(v1, Math.max(v0, v))), Y(d)); } c.stroke(); }
+      c.setLineDash([]); });
+    c.fillStyle = MUTE(); c.font = '11px Hanken Grotesk, sans-serif'; c.fillText(Tt('↓ profondeur (km)', '↓ depth (km)'), 4, H - 4);
+    if (lg) lg.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;padding:4px 2px">
+      <span><span style="display:inline-block;width:22px;border-top:2px dashed #9aa3ad;vertical-align:middle"></span> ${T('modèle de départ', 'starting model')}</span>
+      ${S.reveal ? `<span><span style="display:inline-block;width:22px;border-top:2px dashed currentColor;vertical-align:middle"></span> ${T('modèle vrai', 'true model')} — CMB ${Math.round(C.R - S.truth.rc)} km</span>` : ''}</div>
+      ${S.inv.length ? `<table class="mars-t" style="margin-top:4px"><tr><th></th><th>n°</th><th>${T('opération', 'operation')}</th><th>${T('données', 'data')}</th><th>J</th><th>${T('CMB (km)', 'CMB (km)')}</th><th>${T('couche fondue (km)', 'molten layer (km)')}</th><th></th></tr>
+      ${S.inv.map((v, i) => `<tr><td><span style="display:inline-block;width:22px;border-top:3px solid ${v.col};vertical-align:middle"></span></td><td>${v.n}</td><td>${v.kind === 'scan' ? T('balayage', 'scan') : T('ajustement', 'fit')}</td><td>${v.data}</td><td>${v.J.toFixed(1)}</td><td>${Math.round(C.R - v.model.rc)}</td><td>${Math.round(v.model.hm)}</td><td><button class="btn alt" data-invload="${i}" style="min-height:28px;padding:0 8px">${T('reprendre', 'load')}</button></td></tr>`).join('')}</table>`
+      : `<p class="hint">${T('Chaque ajustement ou balayage ajoute ici le modèle obtenu, avec les données utilisées. Cochez « montrer le modèle vrai » pour comparer.', 'Each fit or scan adds the model it found here, with the data used. Tick « show the true model » to compare.')}</p>`}`;
+    if (lg) for (const b of lg.querySelectorAll('[data-invload]')) b.onclick = () => { const v = S.inv[+b.dataset.invload]; if (!v) return; S.model = C.clone(v.model); S.hist = []; update(); }; }
   // scan of the core radius with the current data weights, everything else fixed: shows the local minima (neutrino oscillations, cycle skipping)
   async function scanRc() { const xs = [], Js = []; const base = C.clone(S.model);
     for (let rc = 1400; rc <= 2000.1; rc += 20) { const m = C.clone(base); m.rc = rc; const f = C.check(m) ? misfit(m) : null; xs.push(rc); Js.push(f ? f.J : NaN);
       U().setStatus(`${Tt("balayage", "scan")} : ${rc} km`); await tick(); }
     let k = -1; Js.forEach((v, i) => { if (Number.isFinite(v) && (k < 0 || v < Js[k])) k = i; });
-    S.scan = { xs, Js, cur: base.rc, best: k >= 0 ? xs[k] : null }; if (k >= 0) S.model.rc = xs[k]; S.hist = []; update();
+    S.scan = { xs, Js, cur: base.rc, best: k >= 0 ? xs[k] : null }; if (k >= 0) S.model.rc = xs[k]; S.hist = []; update(); if (k >= 0) snapshot('scan', Js[k]);
     U().setStatus(Tt('balayage terminé : le modèle prend le meilleur rayon', 'scan done: the model takes the best radius')); }
   function drawScan() { const cv = $('#mscanc'); if (!cv || !S.scan) return; const [c, W, H] = sizeCanvas(cv, 170), { xs, Js } = S.scan, L = 54, R = 10, top = 14, bot = 34;
     const ok = Js.filter(Number.isFinite); if (!ok.length) return; const lo = Math.min(...ok), hi = Math.max(...ok), lg = v => Math.log10(v - lo + 1), Y = v => top + (1 - lg(v) / (lg(hi) || 1)) * (H - top - bot), X = x => L + (x - xs[0]) / (xs[xs.length - 1] - xs[0]) * (W - L - R);
@@ -278,7 +306,7 @@
         const col = d < 0 ? [255 + d * (255 - 43), 255 + d * (255 - 140), 255 + d * (255 - 190)] : [255, 255 - d * (255 - 92), 255 - d * (255 - 138)];
         c.fillStyle = `rgb(${col.map(Math.round).join(',')})`; c.fillRect(x0 + i * (pw - 8) / nc, y0 + (ne - 1 - j) * ph / ne, (pw - 8) / nc + 0.5, ph / ne + 0.5); }
       c.strokeStyle = LINE(); c.strokeRect(x0, y0, pw - 8, ph); c.fillStyle = MUTE(); c.fillText('−1', x0, y0 + ph + 13); c.fillText('cos z', x0 + (pw - 8) / 2 - 12, y0 + ph + 13); c.fillText('0', x0 + pw - 14, y0 + ph + 13); });
-    c.fillStyle = MUTE(); c.save(); c.translate(12, 22 + ph); c.rotate(-Math.PI / 2); c.fillText('E : 1 → 40 GeV', 0, 0); c.restore();
+    c.fillStyle = MUTE(); c.save(); c.translate(12, 22 + ph); c.rotate(-Math.PI / 2); const eb = C.NU.eb, fe = v => v >= 1e3 ? (v / 1e3) + ' TeV' : v + ' GeV'; c.fillText(`E : ${fe(eb[0])} → ${fe(eb[eb.length - 1])}`, 0, 0); c.restore();
     c.fillText(Tt('couleur : comptes / comptes sans oscillation (bleu < 1 < rouge) · cos z = −1 : à travers le centre de Mars', 'colour: counts / counts without oscillation (blue < 1 < red) · cos z = −1: through the centre of Mars'), 40, H - 8); }
 
   // ---- profiles V_P, V_S, ρ, ρ·Z/A (your model; true one when revealed)
@@ -325,8 +353,8 @@
   let pending = 0;
   function update() { clearTimeout(pending); pending = setTimeout(() => { if (!C.check(S.model)) { showOut(null); drawProf(); drawSection(); return; }
     S.pred = predict(S.model); const mf = misfit(S.model); S.nuMod = mf ? mf.nm : null; refresh(mf); }, 60); }
-  function refresh(mf) { if (mf) { S.pred = predict(S.model); S.nuMod = mf.nm; } syncEditor(); drawSection(); drawSeis(); drawNu(); drawProf(); showOut(mf || misfit(S.model)); }
-  function redraw() { drawGlobe(); drawSection(); drawSeis(); drawNu(); drawProf(); }
+  function refresh(mf) { if (mf) { S.pred = predict(S.model); S.nuMod = mf.nm; } syncEditor(); drawSection(); drawSeis(); drawNu(); drawProf(); drawInv(); showOut(mf || misfit(S.model)); }
+  function redraw() { drawGlobe(); drawSection(); drawSeis(); drawNu(); drawProf(); drawInv(); }
 
   // ---------------------------------------------------------------- controls (left panel) and view
   function evListHTML() { return S.events.map(e => `<label class="ck"><input type="radio" name="mev" value="${e.id}" ${e.id === S.sel ? 'checked' : ''}> <span><b>${Tt(...e.name)}</b> · ${(e.D / D2R).toFixed(1)}°${e.kind === 'quake' ? ` · M ${e.mag}` : ''}<br><small class="hint">${T(...e.note)}</small></span></label>`).join(''); }
@@ -343,6 +371,8 @@
         <div class="f"><label for="mf2">${T('f max (Hz)', 'f max (Hz)')} = <b id="mf2v">${S.band[1]}</b></label><input id="mf2" type="range" min="0.2" max="8" step="0.1" value="${S.band[1]}"></div></div>
       <div class="f"><label for="mph">${T('Pointer la phase (clic sur la trace ; Maj + clic : effacer)', 'Pick the phase (click on the trace; Shift + click: delete)')}</label><select id="mph">${ph.map(p => `<option value="${p}" ${p === S.pickPh ? 'selected' : ''}>${p === 'del' ? Tt('effacer le pointé le plus proche', 'delete the nearest pick') : p}</option>`).join('')}</select></div>
       <div class="f"><label for="mexp">${T('Neutrinos : nombre d\'événements attendus', 'Neutrinos: expected number of events')} = <b id="mexpv">${S.expo}</b></label><p class="hint">${T('Sur Mars, les trajets sont courts et l\'effet de matière est faible : avec 10⁶ événements, le modèle de départ et le vrai sont presque indiscernables (χ² ≈ 4 sur 160 cases). Pour une inversion avec les neutrinos seuls, montez à 10⁹ – 10¹⁰ : c\'est irréaliste, et c\'est voulu.', 'On Mars the paths are short and the matter effect is weak: with 10⁶ events the starting and the true models are almost indistinguishable (χ² ≈ 4 over 160 bins). For an inversion with the neutrinos alone, go up to 10⁹ – 10¹⁰: it is unrealistic, on purpose.')}</p><input id="mexp" type="range" min="4" max="11" step="0.1" value="${Math.log10(S.expo)}"></div>
+      <div class="f"><label for="meran">${T('Neutrinos : gamme d\'énergie', 'Neutrinos: energy range')}</label><select id="meran">${[['osc', ['oscillations : 1 – 40 GeV', 'oscillations: 1 – 40 GeV']], ['wide', ['plus large : 1 – 1000 GeV', 'wider: 1 – 1000 GeV']], ['abs', ['absorption : 1 TeV – 1 PeV', 'absorption: 1 TeV – 1 PeV']]].map(([k, l]) => `<option value="${k}" ${S.erange === k ? 'selected' : ''}>${Tt(...l)}</option>`).join('')}</select>
+        <p class="hint">${T(`Pour la Terre, Goos, Fuji et al. (2026) trouvent la sensibilité entre 1 et 11 GeV environ, avec la résonance MSW vers 3 GeV dans le noyau externe et 7 GeV dans le manteau, et l\'absorption au-delà de ~1 TeV. Sur Mars, la densité d\'électrons est plus faible, donc la résonance monte : E<sub>rés</sub> ∝ 1/(ρ·Z/A), soit ~${C.eRes(1.75).toFixed(0)} GeV dans le manteau et ~${C.eRes(3.07).toFixed(0)} GeV dans le noyau. Au-delà du TeV, les oscillations disparaissent et c\'est l\'absorption qui parle : elle voit ρ (le nombre de nucléons), pas ρ·Z/A. Le nombre d\'événements est compté dans la gamme choisie ; le vrai flux atmosphérique chute vite (∝ E<sup>−1,7</sup> par décade d\'énergie en événements).`, `For the Earth, Goos, Fuji et al. (2026) find the sensitivity between about 1 and 11 GeV, with the MSW resonance near 3 GeV in the outer core and 7 GeV in the mantle, and absorption above ~1 TeV. On Mars the electron density is lower, so the resonance moves up: E<sub>res</sub> ∝ 1/(ρ·Z/A), i.e. ~${C.eRes(1.75).toFixed(0)} GeV in the mantle and ~${C.eRes(3.07).toFixed(0)} GeV in the core. Above a TeV the oscillations vanish and absorption takes over: it sees ρ (the number of nucleons), not ρ·Z/A. The number of events is counted within the chosen range; the real atmospheric flux falls fast (∝ E<sup>−1.7</sup> per energy decade in events).`)}</p></div>
       <details class="adv" open><summary>${T('Ajustement (Gauss-Newton amorti)', 'Fit (damped Gauss-Newton)')}</summary>
         <p class="hint">${T('Paramètres libres :', 'Free parameters:')}</p>
         <div style="display:grid;gap:2px">${PARS.map(p => `<label class="ck"><input type="checkbox" data-fp="${p[0]}" ${S.fitOn[p[0]] ? 'checked' : ''}> ${T(...p[1])}</label>`).join('')}</div>
@@ -362,7 +392,8 @@
         <label class="ck" style="align-items:center"><input type="radio" name="mcol" value="vp" ${S.colorBy === 'vp' ? 'checked' : ''}> V<sub>P</sub></label><label class="ck" style="align-items:center"><input type="radio" name="mcol" value="rho" ${S.colorBy === 'rho' ? 'checked' : ''}> ρ</label></div>
         <canvas id="mS"></canvas></div>
       <div class="plot"><canvas id="mN"></canvas></div>
-      <div class="mars-2"><div class="plot"><canvas id="mP"></canvas></div><div class="plot" style="padding:8px 10px">${editorHTML()}</div></div></div>`; }
+      <div class="mars-2"><div class="plot"><canvas id="mP"></canvas></div><div class="plot" style="padding:8px 10px">${editorHTML()}</div></div>
+      <div class="plot" style="padding:6px 8px"><div class="row2" style="gap:6px;align-items:center"><b>${T('Modèles inversés', 'Inverted models')}</b><span style="flex:1"></span><button class="btn alt" id="minvclr" style="margin-right:40px">${T('effacer', 'clear')}</button></div><canvas id="mI"></canvas><div id="mIl" style="overflow-x:auto"></div></div></div>`; }
   function style() { if ($('#marsCSS')) return; const s = document.createElement('style'); s.id = 'marsCSS';
     s.textContent = `.mars-v{display:grid;gap:10px}.mars-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px}.mars-v .plot canvas{display:block;width:100%}
       .mars-v .btn.alt{min-height:34px;padding:2px 10px}.mars-t{border-collapse:collapse;font-size:13px}.mars-t td,.mars-t th{padding:2px 4px;text-align:left}.mars-t input,.mars-ed input{min-height:32px;border:1px solid var(--line);border-radius:5px;background:var(--bg);padding:2px 4px;font-size:14px}
@@ -370,7 +401,7 @@
   function show() { style(); if (!S.truth) { S.events = EV0.map(e => ({ ...e })); newTruth(); }
     $('#view').className = 'view'; $('#view').innerHTML = viewHTML(); $('#vtitle').innerHTML = T('Mars : une station, des séismes, des impacts et des neutrinos', 'Mars: one station, marsquakes, impacts and neutrinos');
     const e = S.events.find(x => x.id === S.sel); $('#mstit').innerHTML = e ? T(...e.name) + ` — Δ = ${(e.D / D2R).toFixed(1)}° — ${S.band[0]}–${S.band[1]} Hz` : '';
-    renderCtlList(); bindGlobe(); bindSeis(); bindEditor();
+    renderCtlList(); bindGlobe(); bindSeis(); bindEditor(); { const cl = $('#minvclr'); if (cl) cl.onclick = () => { S.inv = []; drawInv(); }; }
     for (const b of document.querySelectorAll('[data-z]')) b.onclick = () => { if (b.dataset.z === 'all') { S.win = null; drawSeis(); } else zoom(+b.dataset.z); };
     for (const b of document.querySelectorAll('[data-p]')) b.onclick = () => pan(+b.dataset.p);
     for (const r of document.querySelectorAll('[name=mcol]')) r.onchange = () => { S.colorBy = r.value; drawSection(); };
@@ -379,7 +410,7 @@
   function bind() { renderCtlList(); const on = (id, ev, fn) => { const el = $('#' + id); if (el) el[ev] = fn; };
     on('mmode', 'onchange', e => { S.mode = e.target.value; newTruth(); U().rerender(); show(); });
     on('mseed', 'onclick', () => { S.seed++; newTruth(); show(); });
-    on('mrev', 'onchange', e => { S.reveal = e.target.checked; drawProf(); });
+    on('mrev', 'onchange', e => { S.reveal = e.target.checked; drawProf(); drawInv(); });
     on('mq', 'onclick', () => { randomEvent('quake'); renderCtlList(); show(); });
     on('mi', 'onclick', () => { randomEvent('impact'); renderCtlList(); show(); });
     const band = (id, i) => on(id, 'onchange', e => { S.band[i] = +e.target.value; if (S.band[0] >= S.band[1]) S.band[i ? 0 : 1] = i ? Math.max(0.02, S.band[1] / 2) : Math.min(8, S.band[0] * 2); $('#mf1v').textContent = S.band[0]; $('#mf2v').textContent = S.band[1]; show(); });
@@ -392,6 +423,7 @@
     const PRE = { all: [{ seis: 1, wave: 0, nu: 1, geo: 1 }, FIT0], times: [{ seis: 1, wave: 0, nu: 0, geo: 0 }, FIT0], wave: [{ seis: 0, wave: 1, nu: 0, geo: 0 }, FIT0],
       nu: [{ seis: 0, wave: 0, nu: 1, geo: 0 }, { rc: 1, hm: 1, umrho: 1, lmrho: 1, corerho: 1 }] };
     for (const b of document.querySelectorAll('[data-wp]')) b.onclick = () => { const [w, f] = PRE[b.dataset.wp]; Object.assign(S.w, w); S.fitOn = { ...f }; if (b.dataset.wp === 'nu' && S.expo < 1e9) { S.expo = 1e9; makeNu(); } U().rerender(); show(); update(); };
+    on('meran', 'onchange', e => { S.erange = e.target.value; C.NU.eb = C.NU_RANGES[S.erange]; makeNu(); S.hist = []; update(); });
     on('mwm', 'onchange', e => { S.wmode = e.target.value; S.hist = []; update(); });
     on('msyn', 'onchange', e => { S.showSyn = e.target.checked; drawSeis(); });
     on('mfit', 'onclick', async () => { if (S.busy) return; S.busy = true; const b = $('#mfit'); b.disabled = true; try { await fit(8); } finally { S.busy = false; b.disabled = false; } });
@@ -426,6 +458,7 @@
       <li>${T('Regardez les neutrinos : à quelles directions et énergies votre modèle s\'écarte-t-il des données ? Changez le rayon et le Z/A du noyau.', 'Look at the neutrinos: at which directions and energies does your model depart from the data? Change the core radius and Z/A.')}</li>
       <li>${T('Lancez l\'ajustement avec les trois données, puis avec une seule à la fois (poids à 0). Qu\'est-ce qui reste mal contraint ?', 'Run the fit with the three data sets, then with one at a time (weights at 0). What remains poorly constrained?')}</li>
       <li>${T('Neutrinos seuls : bouton « neutrinos seuls » (10⁹ événements, irréaliste). Ajustez depuis le modèle de départ, puis balayez le rayon du noyau et ajustez à nouveau. Quelle profondeur de CMB trouvez-vous ? Montrez le modèle vrai : qu\'ont vu les neutrinos ?', 'Neutrinos only: button « neutrinos only » (10⁹ events, unrealistic). Fit from the starting model, then scan the core radius and fit again. Which CMB depth do you find? Show the true model: what did the neutrinos see?')}</li>
+      <li>${T('Énergies plus hautes : refaites l\'inversion neutrinos seuls en gamme « absorption ». Quel paramètre devient contraint, et pourquoi ρ et Z/A du noyau ne sont-ils plus dégénérés si l\'on combine les deux gammes ?', 'Higher energies: redo the neutrinos-only inversion in the « absorption » range. Which parameter becomes constrained, and why are core ρ and Z/A no longer degenerate if both ranges are combined?')}</li>
       <li>${T('Formes d\'onde : ajustez d\'abord les temps, puis « formes d\'onde seules », en traces brutes puis en enveloppes, à 0,1–1 Hz puis 0,05–0,3 Hz. Comparez les synthétiques (orange) aux traces. Le coût baisse-t-il jusqu\'à celui du modèle vrai ?', 'Waveforms: first fit the times, then « waveforms only », with raw traces then envelopes, at 0.1–1 Hz then 0.05–0.3 Hz. Compare the synthetics (orange) with the traces. Does the cost go down to that of the true model?')}</li>
       <li>${T('Passez au modèle caché tiré au hasard et retrouvez-le. Comparez avec le modèle vrai à la fin.', 'Switch to the hidden random model and recover it. Compare with the true model at the end.')}</li></ol>
       <h3>${T('Pour le compte rendu', 'For the report')}</h3><ul>
@@ -438,6 +471,8 @@
       <li>${T('S1222a : magnitude, date, distance (37°)', 'S1222a: magnitude, date, distance (37°)')} — <a href="https://spiral.imperial.ac.uk/bitstream/10044/1/113193/5/Geophysical%20Research%20Letters%20-%202023%20-%20Fernando%20-%20A%20Tectonic%20Origin%20for%20the%20Largest%20Marsquake%20Observed%20by%20InSight.pdf" target="_blank" rel="noopener">Kawamura et al. (2023), Geophysical Research Letters · Fernando et al. (2023), Geophysical Research Letters</a></li>
       <li>${T('Impacts S1094b et S1000a : cratères, distances', 'Impacts S1094b and S1000a: craters, distances')} — <a href="https://www.usgs.gov/publications/largest-recent-impact-craters-mars-orbital-imaging-and-surface-seismic-co" target="_blank" rel="noopener">Posiolova et al. (2022), Science</a></li>
       <li>${T('Catalogue des séismes de la mission', 'Marsquake catalogue of the mission')} — <a href="https://aminer.org/pub/648ce6bed68f896efa8adf97/the-marsquake-service-since-the-insight-mission-to-mars" target="_blank" rel="noopener">InSight Marsquake Service (2023)</a></li>
+      <li>${T('Sensibilité des oscillations à l\'intérieur de la Terre (gammes d\'énergie, résonances MSW)', 'Sensitivity of oscillations to the Earth\'s interior (energy ranges, MSW resonances)')} — <a href="https://doi.org/10.1016/j.epsl.2026.120354" target="_blank" rel="noopener">Goos, Fuji, Durand, Van Elewyck, Coelho, Mittelstaedt &amp; Deniz (2026), Earth and Planetary Science Letters 696, 120354</a></li>
+      <li>${T('Section efficace ν–nucléon aux hautes énergies', 'High-energy ν–nucleon cross-section')} — <a href="https://doi.org/10.1103/PhysRevD.58.093009" target="_blank" rel="noopener">Gandhi, Quigg, Reno &amp; Sarcevic (1998), Physical Review D</a></li>
       <li>${T('Premier rayon du noyau (~1 830 km)', 'First core radius (~1,830 km)')} — <a href="https://doi.org/10.1126/science.abi7730" target="_blank" rel="noopener">Stähler et al. (2021), Science</a></li>
       <li>${T('Rayon du noyau et couche silicatée fondue', 'Core radius and molten silicate layer')} — <a href="https://www.nature.com/articles/s41586-023-06586-4" target="_blank" rel="noopener">Khan et al. (2023), Nature · Samuel et al. (2023), Nature</a></li>
       <li>${T('Masse et rayon de Mars', 'Mass and radius of Mars')} — <a href="https://nssdc.gsfc.nasa.gov/planetary/factsheet/marsfact.html" target="_blank" rel="noopener">NASA, Mars Fact Sheet</a></li>

@@ -207,7 +207,7 @@
     cuts.sort((a, c) => a - c); const seg = [];
     for (let q = 0; q < cuts.length - 1; q++) { const a = cuts[q], c = cuts[q + 1]; if (c - a < 1e-6) continue; const ns = Math.max(1, Math.ceil((c - a) / 600));
       for (let u = 0; u < ns; u++) { const x = a + (c - a) * (u + 0.5) / ns, r = Math.sqrt(R * R + x * x + 2 * R * x * cosz);
-        seg.push([(c - a) / ns, prop(m, r, 'rho') * prop(m, r, 'zoa')]); } }
+        seg.push([(c - a) / ns, prop(m, r, 'rho') * prop(m, r, 'zoa'), prop(m, r, 'rho')]); } }
     return seg.reverse(); }      // x measured from the detector, so reverse to go source → detector
   // probabilities P[α][β] (α initial, β final) for one energy (GeV) and direction
   function probs(m, E, cosz, anti, seg) { seg = seg || segments(m, cosz); let S = cm(); S[0] = S[8] = S[16] = 1;
@@ -217,12 +217,20 @@
   // detector: perfect (fictional) — tells νe-like from νμ-like, measures energy and direction exactly, sees ν and ν̄ together.
   // flux: Earth-like atmospheric shape (simplified, fictional on Mars): Φμ = 2 Φe ∝ E^−3.7, ν̄ = 0.8 ν; σ ∝ E (ν̄: ½).
   const NU = { cz: 10, eb: [1, 1.6, 2.5, 4, 6.3, 10, 16, 25, 40], sub: 6 };
+  // energy ranges: oscillations (as Goos, Fuji et al. 2026 for the Earth: 1–40 GeV), wider, and absorption (TeV–PeV)
+  const NU_RANGES = { osc: [1, 1.6, 2.5, 4, 6.3, 10, 16, 25, 40], wide: [1, 1.6, 2.5, 4, 6.3, 10, 16, 25, 40, 100, 250, 1000], abs: [1e3, 3e3, 1e4, 3e4, 1e5, 3e5, 1e6] };
+  // ν–nucleon charged-current cross-section (cm²): ≈ 0.68e-38 E/GeV at low energy, bending to ∝ E^0.363 above ~10⁴ GeV (Gandhi et al. 1998 form)
+  const sigmaCC = (E) => 0.68e-38 * E * Math.pow(1 + E / 3.8e4, -0.637);
+  // MSW resonance energy (GeV) for the 1–3 mixing at electron-density proxy ρ·Z/A (g/cm³)
+  const eRes = (rhoYe) => OSC.dm32 * Math.cos(2 * OSC.th13) / (2 * Math.SQRT2 * G_F * N_A * rhoYe) / 1e9;
   function nuExpected(m, exposure) { const nc = NU.cz, ne = NU.eb.length - 1, mu = new Float64Array(nc * ne), el = new Float64Array(nc * ne), mu0 = new Float64Array(nc * ne), el0 = new Float64Array(nc * ne);
     for (let c = 0; c < nc; c++) { const cz = -1 + (c + 0.5) / nc, seg = segments(m, cz);
       for (let e = 0; e < ne; e++) { const e1 = NU.eb[e], e2 = NU.eb[e + 1]; let sm = 0, se = 0, sm0 = 0, se0 = 0;
-        for (let s = 0; s < NU.sub; s++) { const E = e1 * Math.pow(e2 / e1, (s + 0.5) / NU.sub), w = Math.pow(E, -3.7) * E * E * Math.log(e2 / e1) / NU.sub;   // flux × σ(∝E) × dE (dE = E dlnE)
-          for (const anti of [false, true]) { const f = anti ? 0.8 * 0.5 : 1, P = probs(m, E, cz, anti, seg), fe = 1, fm = 2;
-            sm += w * f * (fe * P[0][1] + fm * P[1][1]); se += w * f * (fe * P[0][0] + fm * P[1][0]); sm0 += w * f * fm; se0 += w * f * fe; } }
+        const X = seg.reduce((a, q) => a + q[0] * 1e5 * q[2], 0);   // column density along the path (g/cm²)
+        for (let s = 0; s < NU.sub; s++) { const E = e1 * Math.pow(e2 / e1, (s + 0.5) / NU.sub), w = Math.pow(E, -3.7) * sigmaCC(E) * E * Math.log(e2 / e1) / NU.sub;   // flux × σ × dE (dE = E dlnE)
+          const surv = Math.exp(-sigmaCC(E) * N_A * X);   // absorption (CC only; no regeneration): negligible below ~1 TeV
+          for (const anti of [false, true]) { const f = anti ? 0.8 * 0.5 : 1, P = E > 300 ? [[1, 0, 0], [0, 1, 0], [0, 0, 1]] : probs(m, E, cz, anti, seg), fe = 1, fm = 2;
+            sm += w * f * surv * (fe * P[0][1] + fm * P[1][1]); se += w * f * surv * (fe * P[0][0] + fm * P[1][0]); sm0 += w * f * fm; se0 += w * f * fe; } }
         mu[c * ne + e] = sm; el[c * ne + e] = se; mu0[c * ne + e] = sm0; el0[c * ne + e] = se0; } }
     let tot = 0; for (let q = 0; q < mu0.length; q++) tot += mu0[q] + el0[q]; const k = exposure / tot;
     for (const a of [mu, el, mu0, el0]) for (let q = 0; q < a.length; q++) a[q] *= k;
@@ -231,6 +239,6 @@
     return Math.max(0, Math.round(lam + Math.sqrt(lam) * gauss(r))); }
 
   root.MarsCore = { R, MASS_OBS, MASS_SIG, MOI_OBS, MOI_SIG, INSIGHT, LAYERS, PHASES, NU, OSC, refModel, startModel, hiddenModel, clone, bounds, check, prop, layerAt, fluidTop,
-    massMoI, shells, arrivals, rayPath, phaseTable, seismogram, bandpass, dist, destination, rng, gauss, segments, probs, nuExpected, poisson };
+    massMoI, shells, arrivals, rayPath, phaseTable, seismogram, bandpass, dist, destination, rng, gauss, segments, probs, nuExpected, poisson, NU_RANGES, sigmaCC, eRes };
 })(typeof window !== 'undefined' ? window : globalThis);
 if (typeof module !== 'undefined') module.exports = globalThis.MarsCore;
