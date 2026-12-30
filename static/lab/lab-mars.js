@@ -20,9 +20,10 @@
       note: ['Grappe de cratères (le plus grand > 130 m) à Tempe Terra, à 126,7° : dans l\'ombre du noyau pour P.', 'Crater cluster (largest > 130 m) in Tempe Terra, at 126.7°: in the core shadow for P.'] },
   ];
   // ---------------------------------------------------------------- state
+  const FIT0 = { d1: 1, rc: 1, hm: 1, umvp: 1, umvs: 1, lmvp: 1, lmvs: 1, corerho: 1, corezoa: 1, mrho: 1 };
   const S = { mode: 'ref', seed: 1, truth: null, model: C.startModel(), events: [], sel: 's1222a', band: [0.1, 1.0], pickPh: 'P', picks: {}, expo: 1000000,
-    nuObs: null, nuTrue: null, nuMod: null, reveal: false, rot: { lon: 160, lat: 15 }, win: null, colorBy: 'vp', nRand: 0, fitOn: { d1: 1, rc: 1, hm: 1, umvp: 1, umvs: 1, lmvp: 1, lmvs: 1, corerho: 1, corezoa: 1, mrho: 1 },
-    w: { seis: 1, nu: 1, geo: 1 }, hist: [], busy: false, pred: {}, cache: {} };
+    nuObs: null, nuTrue: null, nuMod: null, reveal: false, rot: { lon: 160, lat: 15 }, win: null, colorBy: 'vp', nRand: 0, fitOn: { ...FIT0 },
+    w: { seis: 1, wave: 0, nu: 1, geo: 1 }, showSyn: true, wmode: 'trace', hist: [], busy: false, pred: {}, cache: {} };
 
   function newTruth() { S.truth = S.mode === 'ref' ? C.refModel() : C.hiddenModel(S.seed); S.cache = {}; S.hist = [];
     for (const e of S.events) initEvent(e); S.picks = {}; for (const e of S.events) autoPicks(e); makeNu(); }
@@ -64,23 +65,48 @@
     return { res, dev, n: res.length }; }
   function geoRes(m) { const g = C.massMoI(m), gt = C.massMoI(S.truth);
     return { res: [(g.M - gt.M) / C.MASS_SIG, (g.moi - gt.moi) / C.MOI_SIG], g, gt }; }
+  // waveform residuals: for each event, the synthetic seismograms of the model (no noise) against the observed ones, after the best time shift
+  // (the origin time is unknown) and the best amplitude (magnitude and attenuation are not perfectly known); samples every 0.2 s from 20 s before the first arrival
+  const synCache = new Map();
+  function synth(m, e) { const key = JSON.stringify([m, e.id, S.band]); if (synCache.has(key)) return synCache.get(key); const sg = C.seismogram(m, e, S.band, { noise: 0 }); if (synCache.size > 400) synCache.clear(); synCache.set(key, sg); return sg; }
+  // envelope: running RMS over 3 s, a smoother misfit than the raw traces (fewer cycle skips, less detail)
+  const envOf = (x) => { const L = 15, y = new Float64Array(x.length); let acc = 0; for (let i = 0; i < x.length; i++) { acc += x[i] * x[i] - (i >= L ? x[i - L] * x[i - L] : 0); y[i] = Math.sqrt(Math.max(acc, 0) / Math.min(i + 1, L)); } return y; };
+  function waveRes(m) { const res = [], fits = {}; let E = 0; const env = S.wmode === 'env';
+    for (const e of S.events) { const ob = traces(e), sy = synth(m, e); if (!ob.arr.length || !sy.arr.length) continue; const dt = ob.dt, dec = 4, w0 = ob.arr[0].t - 20, w1 = Math.min(ob.t0 + ob.z.length * dt, w0 + 900);
+      const at = (tr, t0, t) => { const x = (t - t0) / dt, i = Math.floor(x); if (i < 0 || i + 1 >= tr.length) return 0; const f = x - i; return tr[i] * (1 - f) + tr[i + 1] * f; };
+      const ts = []; for (let t = w0; t < w1; t += dec * dt) ts.push(t); const tf = (a) => env ? envOf(a) : a;
+      const oz = tf(Float64Array.from(ts, t => at(ob.z, ob.t0, t))), oh = tf(Float64Array.from(ts, t => at(ob.h, ob.t0, t)));
+      const rms = Math.sqrt((oz.reduce((a, v) => a + v * v, 0) + oh.reduce((a, v) => a + v * v, 0)) / (2 * ts.length)) || 1;
+      const synAt = (sh) => [tf(Float64Array.from(ts, t => at(sy.z, sy.t0, t - sh))), tf(Float64Array.from(ts, t => at(sy.h, sy.t0, t - sh)))];
+      const cc = (sh) => { const [a, b] = synAt(sh); let s = 0; for (let q = 0; q < ts.length; q++) s += oz[q] * a[q] + oh[q] * b[q]; return s; };
+      // origin time: the synthetic first arrival on the observed one, then the best shift within ± 60 s (2 s, then 0.4 s, then 0.2 s)
+      const base = ob.arr[0].t - sy.arr[0].t; let best = base, bv = -1e300;
+      for (let sh = base - 60; sh <= base + 60; sh += 2) { const v = cc(sh); if (v > bv) { bv = v; best = sh; } }
+      for (const [w, st] of [[2, 0.4], [0.4, 0.2]]) { const c0 = best; for (let sh = c0 - w; sh <= c0 + w + 1e-9; sh += st) { const v = cc(sh); if (v > bv) { bv = v; best = sh; } } }
+      const [sz, shh] = synAt(best); let num = 0, den = 0; for (let q = 0; q < ts.length; q++) { num += oz[q] * sz[q] + oh[q] * shh[q]; den += sz[q] * sz[q] + shh[q] * shh[q]; }
+      const a = den > 0 ? Math.max(0, num / den) : 0, k = Math.sqrt(40 / ts.length) / rms; let e2 = 0;
+      for (let q = 0; q < ts.length; q++) { const r1 = (oz[q] - a * sz[q]) * k, r2 = (oh[q] - a * shh[q]) * k; res.push(r1, r2); e2 += r1 * r1 + r2 * r2; }
+      fits[e.id] = { shift: best, amp: a, e2 }; E += e2; }
+    return { res, fits, E }; }
   function misfit(m, opts = {}) { if (!C.check(m)) return null;
-    const pk = (e) => Object.keys(S.picks[e.id] || {}), pred = predict(m, pk), s = seisRes(m, pred), nm = opts.noNu ? null : C.nuExpected(m, S.expo), n = nm ? nuRes(nm) : { res: [], dev: 0, n: 0 }, g = geoRes(m);
-    const sw = Math.sqrt(S.w.seis), nw = Math.sqrt(S.w.nu), gw = Math.sqrt(S.w.geo);
-    const r = [...s.res.map(x => x * sw), ...n.res.map(x => x * nw), ...g.res.map(x => x * gw)];
-    return { r, J: r.reduce((a, x) => a + x * x, 0) / 2, s, n, g, nm }; }
+    const pk = (e) => Object.keys(S.picks[e.id] || {}), pred = predict(m, pk), s = seisRes(m, pred), nm = opts.noNu || !S.w.nu ? null : C.nuExpected(m, S.expo), n = nm ? nuRes(nm) : { res: [], dev: 0, n: 0 }, g = geoRes(m), wv = S.w.wave ? waveRes(m) : { res: [], fits: {}, E: 0 };
+    const sw = Math.sqrt(S.w.seis), nw = Math.sqrt(S.w.nu), gw = Math.sqrt(S.w.geo), ww = Math.sqrt(S.w.wave);
+    const r = [...s.res.map(x => x * sw), ...wv.res.map(x => x * ww), ...n.res.map(x => x * nw), ...g.res.map(x => x * gw)];
+    return { r, J: r.reduce((a, x) => a + x * x, 0) / 2, s, n, g, nm, wv }; }
 
   // ---------------------------------------------------------------- fit: Levenberg–Marquardt on named parameters, finite differences
   const PARS = [
     ['d1', ['Épaisseur de croûte (km)', 'Crust thickness (km)'], (m, x) => { m.d1 = x; }, m => m.d1, 2],
     ['d2', ['Profondeur de la transition du manteau (km)', 'Depth of the mantle transition (km)'], (m, x) => { m.d2 = x; }, m => m.d2, 10],
-    ['rc', ['Rayon du noyau (km)', 'Core radius (km)'], (m, x) => { m.rc = x; }, m => m.rc, 10],
+    ['rc', ['Rayon du noyau, donc profondeur de la CMB (km)', 'Core radius, hence depth of the CMB (km)'], (m, x) => { m.rc = x; }, m => m.rc, 10],
     ['hm', ['Épaisseur de la couche fondue (km)', 'Molten layer thickness (km)'], (m, x) => { m.hm = Math.max(0, x); }, m => m.hm, 10],
     ['umvp', ['V<sub>P</sub> manteau supérieur (×)', 'Upper-mantle V<sub>P</sub> (×)'], null, 'umantle.vp', 0.01],
     ['umvs', ['V<sub>S</sub> manteau supérieur (×)', 'Upper-mantle V<sub>S</sub> (×)'], null, 'umantle.vs', 0.01],
     ['lmvp', ['V<sub>P</sub> manteau inférieur (×)', 'Lower-mantle V<sub>P</sub> (×)'], null, 'lmantle.vp', 0.01],
     ['lmvs', ['V<sub>S</sub> manteau inférieur (×)', 'Lower-mantle V<sub>S</sub> (×)'], null, 'lmantle.vs', 0.01],
     ['mrho', ['ρ du manteau (×)', 'Mantle ρ (×)'], null, 'umantle.rho,lmantle.rho', 0.01],
+    ['umrho', ['ρ du manteau supérieur (×)', 'Upper-mantle ρ (×)'], null, 'umantle.rho', 0.01],
+    ['lmrho', ['ρ du manteau inférieur (×)', 'Lower-mantle ρ (×)'], null, 'lmantle.rho', 0.01],
     ['corerho', ['ρ du noyau (×)', 'Core ρ (×)'], null, 'core.rho', 0.01],
     ['corevp', ['V<sub>P</sub> du noyau (×)', 'Core V<sub>P</sub> (×)'], null, 'core.vp', 0.01],
     ['corezoa', ['Z/A du noyau', 'Core Z/A'], (m, x) => { m.L.core.zoa = x; }, m => m.L.core.zoa, 0.003],
@@ -108,6 +134,22 @@
       S.model = applyPars(base, keys, x); S.hist.push(cur.J); refresh(cur); if (!ok) break; }
     U().setStatus(Tt('ajustement terminé', 'fit done')); }
 
+  // scan of the core radius with the current data weights, everything else fixed: shows the local minima (neutrino oscillations, cycle skipping)
+  async function scanRc() { const xs = [], Js = []; const base = C.clone(S.model);
+    for (let rc = 1400; rc <= 2000.1; rc += 20) { const m = C.clone(base); m.rc = rc; const f = C.check(m) ? misfit(m) : null; xs.push(rc); Js.push(f ? f.J : NaN);
+      U().setStatus(`${Tt("balayage", "scan")} : ${rc} km`); await tick(); }
+    let k = -1; Js.forEach((v, i) => { if (Number.isFinite(v) && (k < 0 || v < Js[k])) k = i; });
+    S.scan = { xs, Js, cur: base.rc, best: k >= 0 ? xs[k] : null }; if (k >= 0) S.model.rc = xs[k]; S.hist = []; update();
+    U().setStatus(Tt('balayage terminé : le modèle prend le meilleur rayon', 'scan done: the model takes the best radius')); }
+  function drawScan() { const cv = $('#mscanc'); if (!cv || !S.scan) return; const [c, W, H] = sizeCanvas(cv, 170), { xs, Js } = S.scan, L = 54, R = 10, top = 14, bot = 34;
+    const ok = Js.filter(Number.isFinite); if (!ok.length) return; const lo = Math.min(...ok), hi = Math.max(...ok), lg = v => Math.log10(v - lo + 1), Y = v => top + (1 - lg(v) / (lg(hi) || 1)) * (H - top - bot), X = x => L + (x - xs[0]) / (xs[xs.length - 1] - xs[0]) * (W - L - R);
+    c.fillStyle = PANEL(); c.fillRect(0, 0, W, H); c.strokeStyle = LINE(); c.beginPath(); c.moveTo(L, top); c.lineTo(L, H - bot); c.lineTo(W - R, H - bot); c.stroke();
+    c.strokeStyle = INK(); c.lineWidth = 1.5; c.beginPath(); let f = true; xs.forEach((x, i) => { if (!Number.isFinite(Js[i])) { f = true; return; } const px = X(x), py = Y(Js[i]); if (f) { c.moveTo(px, py); f = false; } else c.lineTo(px, py); }); c.stroke();
+    c.fillStyle = INK(); xs.forEach((x, i) => { if (Number.isFinite(Js[i])) { c.beginPath(); c.arc(X(x), Y(Js[i]), 2.2, 0, 7); c.fill(); } });
+    const vline = (x, col, lab) => { if (x == null) return; c.strokeStyle = col; c.setLineDash([4, 3]); c.beginPath(); c.moveTo(X(x), top); c.lineTo(X(x), H - bot); c.stroke(); c.setLineDash([]); c.fillStyle = col; c.font = '11px Hanken Grotesk, sans-serif'; c.fillText(lab, X(x) + 3, top + 10); };
+    vline(S.scan.cur, MUTE(), Tt('départ', 'start')); vline(S.scan.best, '#e8833a', Tt('meilleur', 'best')); if (S.reveal) vline(S.truth.rc, '#2b8cbe', Tt('vrai', 'true'));
+    c.fillStyle = MUTE(); c.font = '12px Hanken Grotesk, sans-serif'; for (let x = 1400; x <= 2000; x += 100) { c.fillRect(X(x), H - bot, 1, 4); c.fillText(String(x), Math.min(X(x) - 14, W - 34), H - bot + 15); }
+    c.fillText(Tt('rayon du noyau (km) ; coût J (échelle log, relatif au minimum)', 'core radius (km); cost J (log scale, relative to the minimum)'), L, H - 4); }
   // ---------------------------------------------------------------- drawing helpers
   function sizeCanvas(cv, h) { const w = Math.max(200, cv.parentElement.clientWidth), d = window.devicePixelRatio || 1; cv.width = Math.round(w * d); cv.height = Math.round(h * d); cv.style.height = h + 'px'; const c = cv.getContext('2d'); c.setTransform(d, 0, 0, d, 0, 0); return [c, w, h]; }
   const css = () => getComputedStyle(document.body);
@@ -200,6 +242,10 @@
       c.strokeStyle = q ? '#2b5c9e' : INK(); c.lineWidth = 1; c.beginPath(); const k0 = Math.max(0, Math.floor(a / sg.dt)), k1 = Math.min(n - 1, Math.ceil(b / sg.dt)), step = Math.max(1, Math.floor((k1 - k0) / (W * 2)));
       for (let k = k0; k <= k1; k += step) { let lo = tr[k], hi = tr[k]; for (let u = k; u < Math.min(k + step, n); u++) { lo = Math.min(lo, tr[u]); hi = Math.max(hi, tr[u]); }
         const x = X(k * sg.dt); c.moveTo(x, y0 - hi / mx * rh * 0.48); c.lineTo(x, y0 - lo / mx * rh * 0.48); } c.stroke(); });
+    // the synthetic of the students' model, shifted and scaled like in the waveform misfit (orange)
+    if (S.showSyn && C.check(S.model)) { const fit1 = waveRes(S.model).fits[e.id], sy = synth(S.model, e); if (fit1) rows.forEach(([lab, tr], q) => { const st = q ? sy.h : sy.z, y0 = top + rh * (q + 0.5); let mx = 1e-30; for (let k = 0; k < n; k++) mx = Math.max(mx, Math.abs(tr[k]));
+      c.strokeStyle = 'rgba(232,131,58,.85)'; c.lineWidth = 1; c.beginPath(); let first = true; for (let px = L; px <= W - Rr; px += 1) { const tl = a + (px - L) / (W - L - Rr) * (b - a), tab = sg.t0 + tl, x = (tab - fit1.shift - sy.t0) / sy.dt, i = Math.floor(x); if (i < 0 || i + 1 >= st.length) { first = true; continue; }
+        const v = fit1.amp * (st[i] * (1 - (x - i)) + st[i + 1] * (x - i)); const y = y0 - v / mx * rh * 0.48; if (first) { c.moveTo(px, y); first = false; } else c.lineTo(px, y); } c.stroke(); }); }
     // axis
     c.strokeStyle = LINE(); c.beginPath(); c.moveTo(L, H - bot); c.lineTo(W - Rr, H - bot); c.stroke(); c.fillStyle = MUTE(); c.font = '12px Hanken Grotesk, sans-serif';
     const span = b - a, stp = [1, 2, 5, 10, 20, 50, 100, 200, 500].find(s => span / s < 10) || 1000; for (let t = Math.ceil(a / stp) * stp; t <= b; t += stp) { const x = X(t); c.fillRect(x, H - bot, 1, 4); c.fillText(String(t), x - 8, H - bot + 16); }
@@ -251,13 +297,14 @@
   function editorHTML() { const m = S.model, f = (k, v, st, w) => `<input type="number" data-mk="${k}" value="${v}" step="${st}" style="width:${w || 74}px">`;
     let h = `<div class="mars-ed"><div class="row2" style="gap:14px;align-items:end">
       <label>${T('Base de la croûte (km)', 'Crust base (km)')}<br>${f('d1', m.d1, 1)}</label><label>${T('Transition du manteau (km)', 'Mantle transition (km)')}<br>${f('d2', m.d2, 10)}</label>
-      <label>${T('Rayon du noyau (km)', 'Core radius (km)')}<br>${f('rc', m.rc, 10)}</label><label>${T('Couche fondue (km, 0 = aucune)', 'Molten layer (km, 0 = none)')}<br>${f('hm', m.hm, 10)}</label></div>
+      <label>${T('Rayon du noyau (km)', 'Core radius (km)')}<br>${f('rc', m.rc, 10)}</label><label>${T('Profondeur de la CMB (km)', 'Depth of the CMB (km)')}<br><input type="number" id="mcmb" value="${Math.round(C.R - m.rc)}" step="10" style="width:74px"></label><label>${T('Couche fondue (km, 0 = aucune)', 'Molten layer (km, 0 = none)')}<br>${f('hm', m.hm, 10)}</label></div>
       <div style="overflow-x:auto"><table class="mars-t"><tr><th></th><th>V<sub>P</sub> ${T('haut', 'top')}</th><th>V<sub>P</sub> ${T('bas', 'bottom')}</th><th>V<sub>S</sub> ${T('haut', 'top')}</th><th>V<sub>S</sub> ${T('bas', 'bottom')}</th><th>ρ ${T('haut', 'top')}</th><th>ρ ${T('bas', 'bottom')}</th><th>Z/A</th></tr>`;
     for (const k of C.LAYERS) { const L = m.L[k]; h += `<tr><td>${T(...LNAME[k])}</td>${[0, 1].map(i => `<td>${f(k + '.vp.' + i, L.vp[i], 0.05, 64)}</td>`).join('')}${[0, 1].map(i => `<td>${f(k + '.vs.' + i, L.vs[i], 0.05, 64)}</td>`).join('')}${[0, 1].map(i => `<td>${f(k + '.rho.' + i, L.rho[i], 0.01, 64)}</td>`).join('')}<td>${f(k + '.zoa', L.zoa, 0.001, 70)}</td></tr>`; }
     return h + `</table></div><p class="hint">${T('km/s et g/cm³ ; les valeurs varient linéairement en rayon dans chaque couche. V<sub>S</sub> = 0 : couche liquide.', 'km/s and g/cm³; values vary linearly in radius inside each layer. V<sub>S</sub> = 0: liquid layer.')}</p></div>`; }
-  function bindEditor() { for (const el of document.querySelectorAll('[data-mk]')) el.onchange = () => { const k = el.dataset.mk.split('.'), v = +el.value; if (!Number.isFinite(v)) return;
+  function bindEditor() { const cmb = $('#mcmb'); if (cmb) cmb.onchange = () => { const v = +cmb.value; if (!Number.isFinite(v)) return; S.model.rc = C.R - v; update(); };
+    for (const el of document.querySelectorAll('[data-mk]')) el.onchange = () => { const k = el.dataset.mk.split('.'), v = +el.value; if (!Number.isFinite(v)) return;
     if (k.length === 1) S.model[k[0]] = v; else if (k.length === 2) S.model.L[k[0]].zoa = v; else S.model.L[k[0]][k[1]][+k[2]] = v; update(); }; }
-  function syncEditor() { for (const el of document.querySelectorAll('[data-mk]')) { const k = el.dataset.mk.split('.'), v = k.length === 1 ? S.model[k[0]] : k.length === 2 ? S.model.L[k[0]].zoa : S.model.L[k[0]][k[1]][+k[2]]; el.value = +(+v).toFixed(k[0] === 'd1' || k.length === 1 ? 0 : 3); } }
+  function syncEditor() { for (const el of document.querySelectorAll('[data-mk]')) { const k = el.dataset.mk.split('.'), v = k.length === 1 ? S.model[k[0]] : k.length === 2 ? S.model.L[k[0]].zoa : S.model.L[k[0]][k[1]][+k[2]]; el.value = +(+v).toFixed(k[0] === 'd1' || k.length === 1 ? 0 : 3); } const cmb = $('#mcmb'); if (cmb) cmb.value = Math.round(C.R - S.model.rc); }
 
   // ---------------------------------------------------------------- misfit summary
   function showOut(mf) { if (!mf) return U().setOut(`<p class="bad">${T('Modèle incohérent : vérifiez les profondeurs (croûte < transition < couche fondue < noyau).', 'Inconsistent model: check the depths (crust < transition < molten layer < core).')}</p>`);
@@ -268,8 +315,11 @@
       <table><tr><th></th><th>${T('votre modèle', 'your model')}</th><th>${T('observé', 'observed')}</th></tr>
       <tr><td>${T('Masse (10²³ kg)', 'Mass (10²³ kg)')}</td><td>${(g.g.M / 1e23).toFixed(4)}</td><td>${(g.gt.M / 1e23).toFixed(4)} ± ${(C.MASS_SIG / 1e23).toFixed(3)} (${T('tolérance du TP', 'lab tolerance')})</td></tr>
       <tr><td>${T('Moment d\'inertie C/MR²', 'Moment of inertia C/MR²')}</td><td>${g.g.moi.toFixed(4)}</td><td>${g.gt.moi.toFixed(4)} ± ${C.MOI_SIG.toFixed(4)}</td></tr>
+      <tr><td>${T('Profondeur de la CMB (km)', 'Depth of the CMB (km)')}</td><td>${Math.round(C.R - S.model.rc)}</td><td>${S.reveal ? Math.round(C.R - S.truth.rc) : T('cochez « montrer le modèle vrai »', 'tick « show the true model »')}</td></tr>
+      ${S.w.wave ? `<tr><td>${T('Formes d\'onde : écart (Σ r²)', 'Waveforms: misfit (Σ r²)')}</td><td>${mf.wv.E.toFixed(1)}</td><td>${T('0 si les synthétiques collent aux traces (au bruit près)', '0 if the synthetics match the traces (up to the noise)')}</td></tr>` : ''}
       <tr><td>${T('Neutrinos : déviance de Poisson', 'Neutrinos: Poisson deviance')}</td><td>${mf.n.dev.toFixed(1)}</td><td>≈ ${dof} ${T('si le modèle est juste', 'if the model is right')}</td></tr>
-      <tr><td><b>${T('Coût total J', 'Total cost J')}</b></td><td><b>${mf.J.toFixed(1)}</b></td><td>${S.hist.length > 1 ? T('ajustement', 'fit') + ' : ' + S.hist.map(x => x.toFixed(0)).join(' → ') : ''}</td></tr></table>`); }
+      <tr><td><b>${T('Coût total J', 'Total cost J')}</b></td><td><b>${mf.J.toFixed(1)}</b></td><td>${S.hist.length > 1 ? T('ajustement', 'fit') + ' : ' + S.hist.map(x => x.toFixed(0)).join(' → ') : ''}</td></tr></table>
+      ${S.scan ? `<p class="hint" style="margin:8px 0 2px">${T('Balayage du rayon du noyau (autres paramètres fixés) :', 'Scan of the core radius (other parameters fixed):')}</p><canvas id="mscanc" style="width:100%"></canvas>` : ''}`); drawScan(); }
 
   // ---------------------------------------------------------------- update cycle
   let pending = 0;
@@ -292,13 +342,18 @@
       <div class="two"><div class="f"><label for="mf1">${T('f min (Hz)', 'f min (Hz)')} = <b id="mf1v">${S.band[0]}</b></label><input id="mf1" type="range" min="0.02" max="1" step="0.01" value="${S.band[0]}"></div>
         <div class="f"><label for="mf2">${T('f max (Hz)', 'f max (Hz)')} = <b id="mf2v">${S.band[1]}</b></label><input id="mf2" type="range" min="0.2" max="8" step="0.1" value="${S.band[1]}"></div></div>
       <div class="f"><label for="mph">${T('Pointer la phase (clic sur la trace ; Maj + clic : effacer)', 'Pick the phase (click on the trace; Shift + click: delete)')}</label><select id="mph">${ph.map(p => `<option value="${p}" ${p === S.pickPh ? 'selected' : ''}>${p === 'del' ? Tt('effacer le pointé le plus proche', 'delete the nearest pick') : p}</option>`).join('')}</select></div>
-      <div class="f"><label for="mexp">${T('Neutrinos : nombre d\'événements attendus', 'Neutrinos: expected number of events')} = <b id="mexpv">${S.expo}</b></label><p class="hint">${T('Sur Mars, les trajets sont courts et l\'effet de matière est faible : il faut énormément d\'événements pour voir le noyau.', 'On Mars the paths are short and the matter effect is weak: you need a huge number of events to see the core.')}</p><input id="mexp" type="range" min="4" max="8" step="0.1" value="${Math.log10(S.expo)}"></div>
+      <div class="f"><label for="mexp">${T('Neutrinos : nombre d\'événements attendus', 'Neutrinos: expected number of events')} = <b id="mexpv">${S.expo}</b></label><p class="hint">${T('Sur Mars, les trajets sont courts et l\'effet de matière est faible : avec 10⁶ événements, le modèle de départ et le vrai sont presque indiscernables (χ² ≈ 4 sur 160 cases). Pour une inversion avec les neutrinos seuls, montez à 10⁹ – 10¹⁰ : c\'est irréaliste, et c\'est voulu.', 'On Mars the paths are short and the matter effect is weak: with 10⁶ events the starting and the true models are almost indistinguishable (χ² ≈ 4 over 160 bins). For an inversion with the neutrinos alone, go up to 10⁹ – 10¹⁰: it is unrealistic, on purpose.')}</p><input id="mexp" type="range" min="4" max="11" step="0.1" value="${Math.log10(S.expo)}"></div>
       <details class="adv" open><summary>${T('Ajustement (Gauss-Newton amorti)', 'Fit (damped Gauss-Newton)')}</summary>
         <p class="hint">${T('Paramètres libres :', 'Free parameters:')}</p>
         <div style="display:grid;gap:2px">${PARS.map(p => `<label class="ck"><input type="checkbox" data-fp="${p[0]}" ${S.fitOn[p[0]] ? 'checked' : ''}> ${T(...p[1])}</label>`).join('')}</div>
         <div class="f"><label>${T('Poids des données', 'Data weights')}</label>
-          ${[['seis', ['temps sismiques', 'seismic times']], ['nu', ['neutrinos', 'neutrinos']], ['geo', ['masse et inertie', 'mass and inertia']]].map(([k, l]) => `<label style="display:flex;gap:8px;align-items:center">${T(...l)} <input type="range" data-w="${k}" min="0" max="2" step="0.1" value="${S.w[k]}" style="flex:1"> <b id="mw${k}">${S.w[k]}</b></label>`).join('')}</div>
-        <div class="row2"><button class="btn" id="mfit">${T('Ajuster (8 itérations)', 'Fit (8 iterations)')}</button><button class="btn alt" id="mreset">${T('Repartir du modèle de départ', 'Back to the starting model')}</button></div></details>
+          <div class="row2" style="flex-wrap:wrap;gap:4px">${[['all', ['temps + neutrinos + masse', 'times + neutrinos + mass']], ['times', ['temps seuls', 'times only']], ['wave', ['formes d\'onde seules', 'waveforms only']], ['nu', ['neutrinos seuls', 'neutrinos only']]].map(([k, l]) => `<button class="btn alt" data-wp="${k}">${T(...l)}</button>`).join('')}</div>
+          ${[['seis', ['temps sismiques', 'seismic times']], ['wave', ['formes d\'onde', 'waveforms']], ['nu', ['neutrinos', 'neutrinos']], ['geo', ['masse et inertie', 'mass and inertia']]].map(([k, l]) => `<label style="display:flex;gap:8px;align-items:center">${T(...l)} <input type="range" data-w="${k}" min="0" max="2" step="0.1" value="${S.w[k]}" style="flex:1"> <b id="mw${k}">${S.w[k]}</b></label>`).join('')}</div>
+        <div class="f"><label for="mwm">${T('Écart en formes d\'onde', 'Waveform misfit')}</label><select id="mwm"><option value="trace" ${S.wmode === 'trace' ? 'selected' : ''}>${Tt('traces brutes (détaillé, sauts de cycle)', 'raw traces (detailed, cycle skipping)')}</option><option value="env" ${S.wmode === 'env' ? 'selected' : ''}>${Tt('enveloppes (RMS glissante sur 3 s, plus lisse)', 'envelopes (running RMS over 3 s, smoother)')}</option></select></div>
+        <label class="ck"><input type="checkbox" id="msyn" ${S.showSyn ? 'checked' : ''}> ${T('Superposer le synthétique de votre modèle (orange)', 'Overlay the synthetic of your model (orange)')}</label>
+        <p class="hint">${T('Neutrinos seuls : ils ne voient que la densité d\'électrons n<sub>e</sub> ∝ ρ·Z/A le long du trajet. ρ et Z/A du noyau sont donc dégénérés (cochez les deux pour le voir) ; le préréglage libère le rayon du noyau, l\'épaisseur de la couche fondue, ρ de chaque manteau et ρ du noyau. Les oscillations rendent le coût très ondulé : depuis le modèle de départ, Gauss-Newton tombe dans un minimum local. Balayez d\'abord le rayon du noyau, puis ajustez. Avec le modèle de référence, les neutrinos seuls placent le « noyau » vers 1 790 km : le haut de la couche fondue, pas la CMB (1 650 km). C\'est l\'histoire d\'InSight : un noyau de ~1 830 km (Stähler et al. 2021), puis une couche silicatée fondue au-dessus d\'un noyau plus petit (Khan et al. 2023 ; Samuel et al. 2023).', 'Neutrinos only: they see only the electron density n<sub>e</sub> ∝ ρ·Z/A along the path. Core ρ and Z/A are therefore degenerate (tick both to see it); the preset frees the core radius, the molten-layer thickness, the ρ of each mantle and core ρ. Oscillations make the cost very wavy: from the starting model Gauss-Newton falls into a local minimum. Scan the core radius first, then fit. With the reference model, neutrinos alone put the « core » near 1,790 km: the top of the molten layer, not the CMB (1,650 km). This is the InSight story: a ~1,830 km core (Stähler et al. 2021), then a molten silicate layer above a smaller core (Khan et al. 2023; Samuel et al. 2023).')}</p>
+        <p class="hint">${T('Formes d\'onde : heure origine et amplitude ajustées pour chaque événement. Partez d\'un modèle déjà ajusté sur les temps, sinon gare aux sauts de cycle. Même ainsi, le coût baisse sans atteindre celui du modèle vrai : une seule station, et des couches dont les paramètres ne peuvent qu\'être mis à l\'échelle (le gradient du manteau ne change pas).', 'Waveforms: origin time and amplitude fitted for each event. Start from a model already fitted on the times, otherwise beware of cycle skipping. Even so, the cost drops without reaching that of the true model: a single station, and layers whose parameters can only be scaled (the mantle gradient does not change).')}</p>
+        <div class="row2"><button class="btn" id="mfit">${T('Ajuster (8 itérations)', 'Fit (8 iterations)')}</button><button class="btn alt" id="mscan">${T('Balayer le rayon du noyau', 'Scan the core radius')}</button><button class="btn alt" id="mreset">${T('Repartir du modèle de départ', 'Back to the starting model')}</button></div></details>
       <div class="row2"><button class="btn alt" id="mdl">${T('Télécharger les données (CSV)', 'Download the data (CSV)')}</button><button class="btn alt" id="mdm">${T('Télécharger le modèle (JSON)', 'Download the model (JSON)')}</button></div>`; }
   function viewHTML() { return `<div class="mars-v">
       <div class="mars-2"><div class="plot"><canvas id="mG"></canvas></div><div class="plot"><canvas id="mX"></canvas></div></div>
@@ -334,7 +389,13 @@
     on('mexp', 'onchange', e => { S.expo = Math.round(10 ** +e.target.value); makeNu(); update(); });
     for (const c of document.querySelectorAll('[data-fp]')) c.onchange = () => { S.fitOn[c.dataset.fp] = c.checked ? 1 : 0; };
     for (const r of document.querySelectorAll('[data-w]')) r.oninput = () => { S.w[r.dataset.w] = +r.value; $('#mw' + r.dataset.w).textContent = r.value; update(); };
+    const PRE = { all: [{ seis: 1, wave: 0, nu: 1, geo: 1 }, FIT0], times: [{ seis: 1, wave: 0, nu: 0, geo: 0 }, FIT0], wave: [{ seis: 0, wave: 1, nu: 0, geo: 0 }, FIT0],
+      nu: [{ seis: 0, wave: 0, nu: 1, geo: 0 }, { rc: 1, hm: 1, umrho: 1, lmrho: 1, corerho: 1 }] };
+    for (const b of document.querySelectorAll('[data-wp]')) b.onclick = () => { const [w, f] = PRE[b.dataset.wp]; Object.assign(S.w, w); S.fitOn = { ...f }; if (b.dataset.wp === 'nu' && S.expo < 1e9) { S.expo = 1e9; makeNu(); } U().rerender(); show(); update(); };
+    on('mwm', 'onchange', e => { S.wmode = e.target.value; S.hist = []; update(); });
+    on('msyn', 'onchange', e => { S.showSyn = e.target.checked; drawSeis(); });
     on('mfit', 'onclick', async () => { if (S.busy) return; S.busy = true; const b = $('#mfit'); b.disabled = true; try { await fit(8); } finally { S.busy = false; b.disabled = false; } });
+    on('mscan', 'onclick', async () => { if (S.busy) return; S.busy = true; try { await scanRc(); } finally { S.busy = false; } });
     on('mreset', 'onclick', () => { S.model = C.startModel(); S.hist = []; update(); });
     on('mdl', 'onclick', () => download('mars_data.csv', dataCSV(), 'text/csv'));
     on('mdm', 'onclick', () => download('mars_model.json', JSON.stringify(S.model, null, 1), 'application/json')); }
@@ -364,16 +425,20 @@
       <li>${T('S1000a est à 126,7° : pourquoi n\'y a-t-il pas de P ? Quelles phases restent ?', 'S1000a is at 126.7°: why is there no P? Which phases remain?')}</li>
       <li>${T('Regardez les neutrinos : à quelles directions et énergies votre modèle s\'écarte-t-il des données ? Changez le rayon et le Z/A du noyau.', 'Look at the neutrinos: at which directions and energies does your model depart from the data? Change the core radius and Z/A.')}</li>
       <li>${T('Lancez l\'ajustement avec les trois données, puis avec une seule à la fois (poids à 0). Qu\'est-ce qui reste mal contraint ?', 'Run the fit with the three data sets, then with one at a time (weights at 0). What remains poorly constrained?')}</li>
+      <li>${T('Neutrinos seuls : bouton « neutrinos seuls » (10⁹ événements, irréaliste). Ajustez depuis le modèle de départ, puis balayez le rayon du noyau et ajustez à nouveau. Quelle profondeur de CMB trouvez-vous ? Montrez le modèle vrai : qu\'ont vu les neutrinos ?', 'Neutrinos only: button « neutrinos only » (10⁹ events, unrealistic). Fit from the starting model, then scan the core radius and fit again. Which CMB depth do you find? Show the true model: what did the neutrinos see?')}</li>
+      <li>${T('Formes d\'onde : ajustez d\'abord les temps, puis « formes d\'onde seules », en traces brutes puis en enveloppes, à 0,1–1 Hz puis 0,05–0,3 Hz. Comparez les synthétiques (orange) aux traces. Le coût baisse-t-il jusqu\'à celui du modèle vrai ?', 'Waveforms: first fit the times, then « waveforms only », with raw traces then envelopes, at 0.1–1 Hz then 0.05–0.3 Hz. Compare the synthetics (orange) with the traces. Does the cost go down to that of the true model?')}</li>
       <li>${T('Passez au modèle caché tiré au hasard et retrouvez-le. Comparez avec le modèle vrai à la fin.', 'Switch to the hidden random model and recover it. Compare with the true model at the end.')}</li></ol>
       <h3>${T('Pour le compte rendu', 'For the report')}</h3><ul>
       <li>${T('Pourquoi un seul pointé par événement ne contraint-il rien, et pourquoi S − P est-il une donnée robuste ?', 'Why does a single pick per event constrain nothing, and why is S − P a robust datum?')}</li>
       <li>${T('Quelle combinaison de paramètres les neutrinos contraignent-ils ? Et la masse avec le moment d\'inertie ?', 'Which combination of parameters do the neutrinos constrain? And the mass with the moment of inertia?')}</li>
+      <li>${T('Pourquoi un ajustement local (Gauss-Newton) se bloque-t-il avec les neutrinos seuls et avec les formes d\'onde, mais pas avec les temps d\'arrivée ?', 'Why does a local fit (Gauss-Newton) get stuck with neutrinos alone and with waveforms, but not with arrival times?')}</li>
       <li>${T('Le nombre d\'événements neutrinos nécessaire pour voir le noyau : combien d\'années faudrait-il avec un vrai détecteur ?', 'The number of neutrino events needed to see the core: how many years would a real detector need?')}</li></ul>
       <h3>${T('Sources', 'Sources')}</h3><ul>
       <li>${T('Position d\'InSight', 'InSight\'s landing position')} — <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC7583488" target="_blank" rel="noopener">Golombek et al. (2020), Nature Communications</a></li>
       <li>${T('S1222a : magnitude, date, distance (37°)', 'S1222a: magnitude, date, distance (37°)')} — <a href="https://spiral.imperial.ac.uk/bitstream/10044/1/113193/5/Geophysical%20Research%20Letters%20-%202023%20-%20Fernando%20-%20A%20Tectonic%20Origin%20for%20the%20Largest%20Marsquake%20Observed%20by%20InSight.pdf" target="_blank" rel="noopener">Kawamura et al. (2023), Geophysical Research Letters · Fernando et al. (2023), Geophysical Research Letters</a></li>
       <li>${T('Impacts S1094b et S1000a : cratères, distances', 'Impacts S1094b and S1000a: craters, distances')} — <a href="https://www.usgs.gov/publications/largest-recent-impact-craters-mars-orbital-imaging-and-surface-seismic-co" target="_blank" rel="noopener">Posiolova et al. (2022), Science</a></li>
       <li>${T('Catalogue des séismes de la mission', 'Marsquake catalogue of the mission')} — <a href="https://aminer.org/pub/648ce6bed68f896efa8adf97/the-marsquake-service-since-the-insight-mission-to-mars" target="_blank" rel="noopener">InSight Marsquake Service (2023)</a></li>
+      <li>${T('Premier rayon du noyau (~1 830 km)', 'First core radius (~1,830 km)')} — <a href="https://doi.org/10.1126/science.abi7730" target="_blank" rel="noopener">Stähler et al. (2021), Science</a></li>
       <li>${T('Rayon du noyau et couche silicatée fondue', 'Core radius and molten silicate layer')} — <a href="https://www.nature.com/articles/s41586-023-06586-4" target="_blank" rel="noopener">Khan et al. (2023), Nature · Samuel et al. (2023), Nature</a></li>
       <li>${T('Masse et rayon de Mars', 'Mass and radius of Mars')} — <a href="https://nssdc.gsfc.nasa.gov/planetary/factsheet/marsfact.html" target="_blank" rel="noopener">NASA, Mars Fact Sheet</a></li>
       <li>${T('Moment d\'inertie de Mars', 'Moment of inertia of Mars')} — <a href="https://arxiv.org/abs/1811.09198" target="_blank" rel="noopener">arXiv:1811.09198</a></li>
@@ -381,5 +446,5 @@
       <li>${T('Exponentielle d\'une matrice 3 × 3 sans diagonalisation', 'Exponential of a 3 × 3 matrix without diagonalisation')} — Ohlsson & Snellman (2000), Journal of Mathematical Physics 41, 2768</li></ul>
       <p class="hint">${T('Nos choix, qui ne viennent d\'aucun article : le modèle de référence arrondi, le modèle de départ, les modèles cachés aléatoires, les sismogrammes synthétiques, le flux de neutrinos, le détecteur parfait et la tolérance sur la masse. Les positions de Cerberus Fossae et des deux cratères sont approchées pour retrouver les distances publiées.', 'Our choices, taken from no paper: the rounded reference model, the starting model, the random hidden models, the synthetic seismograms, the neutrino flux, the perfect detector and the tolerance on the mass. The positions of Cerberus Fossae and of the two craters are approximate, placed to match the published distances.')}</p>`; }
 
-  window.LabMars = { ctl, bind, show, redraw, guide, state: S };
+  window.LabMars = { ctl, bind, show, redraw, guide, state: S, dbg: { misfit, waveRes, C, fit } };
 })();
