@@ -23,7 +23,7 @@
   const FIT0 = { d1: 1, rc: 1, hm: 1, umvp: 1, umvs: 1, lmvp: 1, lmvs: 1, corerho: 1, corezoa: 1, mrho: 1 };
   const S = { mode: 'ref', seed: 1, truth: null, model: C.startModel(), events: [], sel: 's1222a', band: [0.1, 1.0], pickPh: 'P', picks: {}, expo: 1000000,
     nuObs: null, nuTrue: null, nuMod: null, reveal: false, rot: { lon: 160, lat: 15 }, win: null, colorBy: 'vp', nRand: 0, fitOn: { ...FIT0 },
-    w: { seis: 1, wave: 0, nu: 1, geo: 1 }, showSyn: true, wmode: 'trace', inv: [], erange: 'osc', reg: { eps: 0, prior: 'start' }, jac: null, kern: { kind: 'tt', ev: 0, ph: 'S', c: 0, e: 4, fl: 'mu' }, pg: null, pgD: 37, pgDepth: 30, fdq: 'normal', fd: null, fdBusy: false, snapI: 5, pgAuto: false, hist: [], busy: false, pred: {}, cache: {} };
+    w: { seis: 1, wave: 0, nu: 1, geo: 1 }, showSyn: true, wmode: 'trace', inv: [], erange: 'osc', reg: { eps: 0, prior: 'start' }, jac: null, kern: { kind: 'tt', ev: 0, ph: 'S', c: 0, e: 4, fl: 'mu' }, pg: null, pgD: 37, pgDepth: 30, fdq: 'normal', pgSrc: 'mrr', pgComp: 'Z', fd: null, fdBusy: false, snapI: 5, pgAuto: false, hist: [], busy: false, pred: {}, cache: {} };
 
   function newTruth() { S.truth = S.mode === 'ref' ? C.refModel() : C.hiddenModel(S.seed); S.cache = {}; S.hist = [];
     for (const e of S.events) initEvent(e); S.picks = {}; for (const e of S.events) autoPicks(e); makeNu(); }
@@ -434,11 +434,13 @@
           <label>${T('profondeur', 'depth')} <input type="range" id="pgZ" min="5" max="600" step="5" value="${S.pgDepth}" style="width:100px"> <b id="pgZv">${S.pgDepth} km</b></label>
           <select id="pgQ">${[['quick', ['rapide (Δr 20 km, T 60 s, ~3 s)', 'quick (Δr 20 km, T 60 s, ~3 s)']], ['normal', ['normal (Δr 12 km, T 40 s, ~15 s)', 'normal (Δr 12 km, T 40 s, ~15 s)']], ['fine', ['fin (Δr 8 km, T 25 s, ~45 s)', 'fine (Δr 8 km, T 25 s, ~45 s)']]].map(([k, l]) => `<option value="${k}" ${S.fdq === k ? 'selected' : ''}>${Tt(...l)}</option>`).join('')}</select>
           <label class="ck"><input type="checkbox" id="pgA" ${S.pgAuto ? 'checked' : ''}> ${T('recalculer au lâcher', 'recompute on release')}</label><label class="ck"><input type="checkbox" id="pgG" ${S.fdAgc !== false ? 'checked' : ''}> ${T('gain automatique (AGC)', 'automatic gain (AGC)')}</label>
+          <label>${T('source P-SV', 'P-SV source')} <select id="pgSrc">${[['mrr', ['M<sub>rr</sub> (P et SV)', 'M<sub>rr</sub> (P and SV)']], ['exp', ['explosion (P seule)', 'explosion (P only)']], ['dc', ['M<sub>rr</sub> − M<sub>θθ</sub> (nœud de P vers 45°)', 'M<sub>rr</sub> − M<sub>θθ</sub> (P node near 45°)']]].map(([k, l]) => `<option value="${k}" ${S.pgSrc === k ? 'selected' : ''}>${Tt(...l)}</option>`).join('')}</select></label>
+          <label>${T('section P-SV', 'P-SV section')} <select id="pgCZ"><option value="Z" ${S.pgComp === 'Z' ? 'selected' : ''}>Z (v<sub>r</sub>)</option><option value="R" ${S.pgComp === 'R' ? 'selected' : ''}>R (v<sub>θ</sub>)</option></select></label>
           <button class="btn" id="pgRun">${T('Calculer les formes d\'onde', 'Compute the waveforms')}</button>
           <button class="btn alt" id="pgCur">${T('prendre le modèle courant', 'take the current model')}</button><button class="btn alt" id="pgStart">${T('modèle de départ', 'starting model')}</button>
           <span id="pgSt" class="hint"></span></div>
         <div class="mars-2" style="margin-top:6px"><div><canvas id="mPG" style="touch-action:none;cursor:ns-resize"></canvas></div>
-          <div><canvas id="mSN"></canvas><div class="row2" style="gap:6px;align-items:center"><span class="hint">${T('instantané', 'snapshot')}</span><input type="range" id="pgS" min="0" max="11" value="0" style="flex:1"><select id="pgSC"><option value="psv">P-SV |v|</option><option value="sh">SH v<sub>y</sub></option></select></div></div></div>
+          <div><canvas id="mSN"></canvas><div class="row2" style="gap:6px;align-items:center"><span class="hint">${T('instantané', 'snapshot')}</span><input type="range" id="pgS" min="0" max="11" value="0" style="flex:1"><select id="pgSC"><option value="ps">${T('P-SV : P (rouge) et S (bleu)', 'P-SV: P (red) and S (blue)')}</option><option value="psv">P-SV |v|</option><option value="sh">SH v<sub>y</sub></option></select></div></div></div>
         <canvas id="mRS"></canvas><canvas id="mST"></canvas>
         <p class="hint">${T('Une tranche 2-D contient tous les rais d\'un modèle 1-D : les temps d\'arrivée sont ceux de la sphère (courbes : la théorie des rais, pour le même modèle). Les amplitudes sont celles d\'une source linéique (étalement en 1/√r, impulsion déphasée de 45°), et le centre de la planète (r < 0,3 R) est remplacé par une zone absorbante : PKP profond y disparaît. Schéma d\'ordre 2, dix mailles par longueur d\'onde de S dans le manteau ; plus fin, plus long.', 'A 2-D slice contains every ray of a 1-D model: the arrival times are those of the sphere (curves: ray theory, same model). The amplitudes are those of a line source (1/√r spreading, pulse shifted by 45°), and the centre of the planet (r < 0.3 R) is replaced by an absorbing zone: deep PKP disappears there. Second-order scheme, ten cells per S wavelength in the mantle; finer is longer.')}</p></div></div>`; }
   function style() { if ($('#marsCSS')) return; const s = document.createElement('style'); s.id = 'marsCSS';
@@ -585,15 +587,17 @@
     on3('pgD', 'oninput', e => { S.pgD = +e.target.value; $('#pgDv').textContent = S.pgD + '°'; drawST(); drawRS(); });
     on3('pgZ', 'oninput', e => { S.pgDepth = +e.target.value; $('#pgZv').textContent = S.pgDepth + ' km'; });
     on3('pgQ', 'onchange', e => { S.fdq = e.target.value; });
+    on3('pgSrc', 'onchange', e => { S.pgSrc = e.target.value; if (S.pgAuto) runFD(); });
+    on3('pgCZ', 'onchange', e => { S.pgComp = e.target.value; drawRS(); });
     on3('pgA', 'onchange', e => { S.pgAuto = e.target.checked; });
-    on3('pgRun', 'onclick', () => runFD()); on3('pgG', 'onchange', e => { S.fdAgc = e.target.checked; drawRS(); });
+    on3('pgRun', 'onclick', () => runFD()); on3('pgG', 'onchange', e => { S.fdAgc = e.target.checked; drawRS(); drawST(); });
     on3('pgCur', 'onclick', () => { S.pg = C.clone(S.model); drawPG(); if (S.pgAuto) runFD(); });
     on3('pgStart', 'onclick', () => { S.pg = C.startModel(); drawPG(); if (S.pgAuto) runFD(); });
     on3('pgS', 'oninput', e => { S.snapI = +e.target.value; drawSN(); }); on3('pgSC', 'onchange', () => drawSN()); }
   function runFD() { const m = pgModel(); if (!C.check(m)) return; const q = QUAL[S.fdq], prof = { r: [], vp: [], vs: [], rho: [] };
     for (let r = C.R; r >= 0; r -= 2) { prof.r.push(r); prof.vp.push(C.prop(m, r, 'vp')); prof.vs.push(C.prop(m, r, 'vs')); prof.rho.push(C.prop(m, r, 'rho')); }
-    const P = { R: C.R, dr: q.dr, rin: 0.3 * C.R, prof, T0: q.T0, tmax: 1500, depth: S.pgDepth, dtRec: 1, nsnap: 12 }, st = $('#pgSt'), t0 = Date.now();
-    const done = out => { S.fdBusy = false; S.fd = { out, model: C.clone(m), depth: S.pgDepth }; if (st) st.textContent = `${Tt('calculé en', 'computed in')} ${((Date.now() - t0) / 1000).toFixed(1)} s (${out.nr} × ${out.nth}, ${out.nt} × ${out.dt.toFixed(2)} s)`;
+    const P = { R: C.R, dr: q.dr, rin: 0.3 * C.R, prof, T0: q.T0, tmax: 1500, depth: S.pgDepth, dtRec: 1, nsnap: 12, src: S.pgSrc }, st = $('#pgSt'), t0 = Date.now();
+    const done = out => { S.fdBusy = false; S.fd = { out, model: C.clone(m), depth: S.pgDepth, src: S.pgSrc }; if (st) st.textContent = `${Tt('calculé en', 'computed in')} ${((Date.now() - t0) / 1000).toFixed(1)} s (${out.nr} × ${out.nth}, ${out.nt} × ${out.dt.toFixed(2)} s)`;
       const sl = $('#pgS'); if (sl) { sl.max = Math.max(0, out.snaps.length - 1); S.snapI = Math.min(S.snapI, out.snaps.length - 1); sl.value = S.snapI; } drawRS(); drawST(); drawSN(); keepFD(); };
     if (fdWorker) { fdWorker.terminate(); fdWorker = null; } S.fdBusy = true; if (st) st.textContent = Tt('calcul…', 'computing…');
     try { fdWorker = new Worker('lab-mars-fd.js');
@@ -604,14 +608,14 @@
   // keep the station traces in the « all figures » zip as CSV
   function keepFD() { const o = S.fd && S.fd.out; if (!o) return; const j = Math.round(S.pgD * D2R / o.dth); let csv = 't_s,Z,R,T\n';
     for (let n = 0; n < o.nrec; n++) csv += `${(n * o.dtRec - o.t0).toFixed(2)},${o.recZ[n * o.nth + j]},${o.recR[n * o.nth + j]},${o.recT[n * o.nth + j]}\n`;
-    try { U().keepFile(`playground_${S.pgD}deg_${S.pgDepth}km.csv`, new Blob([csv], { type: 'text/csv' })); } catch (e) {} }
+    try { U().keepFile(`playground_${S.pgD}deg_${S.pgDepth}km_${S.fd.src || 'mrr'}.csv`, new Blob([csv], { type: 'text/csv' })); } catch (e) {} }
   function rayCurves(m, depth) { const rs = C.R - depth, out = [];
     for (const ph of C.PHASES) { const tb = C.phaseTable(m, ph, rs), pts = []; for (const row of tb) { if (!row) { if (pts.length) pts.push(null); continue; } let d = row[1] / D2R; while (d > 360) d -= 360; if (d > 180) d = 360 - d; pts.push([d, row[2]]); } out.push([ph, pts]); }
     return out; }
   function drawRS() { const cv = $('#mRS'); if (!cv) return; const [c, W, H] = sizeCanvas(cv, 360); c.fillStyle = PANEL(); c.fillRect(0, 0, W, H); const F = S.fd;
     if (!F) { c.fillStyle = MUTE(); c.font = '13px Hanken Grotesk, sans-serif'; c.fillText(Tt('Section de toute la planète (0–180°) : lancez le calcul.', 'Section of the whole planet (0–180°): run the computation.'), 12, 24); return; }
     const o = F.out, half = (W - 20) / 2, top = 18, bot = 26, curves = rayCurves(F.model, F.depth), tmax = o.nrec * o.dtRec - o.t0;
-    [['Z (P-SV)', o.recZ], ['T (SH)', o.recT]].forEach(([lab, rec], pi) => { const L = 44 + pi * (half + 10), w = half - 44, h = H - top - bot;
+    [S.pgComp === 'R' ? ['R (P-SV)', o.recR] : ['Z (P-SV)', o.recZ], ['T (SH)', o.recT]].forEach(([lab, rec], pi) => { const L = 44 + pi * (half + 10), w = half - 44, h = H - top - bot;
       const off = document.createElement('canvas'); off.width = Math.max(1, Math.floor(w)); off.height = Math.max(1, Math.floor(h)); const oc = off.getContext('2d'), img = oc.createImageData(off.width, off.height), nc = img.width, nrow = img.height;
       // automatic gain control: each sample divided by the RMS of its trace in a sliding 100-s window, so that the weak body waves
       // show next to the strong surface waves (as on a real record section); amplitudes are not comparable after AGC
@@ -635,20 +639,27 @@
     const arr = C.check(F.model) ? C.arrivals(F.model, S.pgD * D2R, F.depth) : [];
     c.font = '11px Hanken Grotesk, sans-serif';
     for (const a of arr) { if (a.t > tmax) continue; c.strokeStyle = PH_COL[a.ph] || '#999'; c.globalAlpha = 0.6; c.beginPath(); c.moveTo(X(a.t), top); c.lineTo(X(a.t), H - bot); c.stroke(); c.globalAlpha = 1; c.fillStyle = PH_COL[a.ph] || '#999'; c.fillText(a.ph, X(a.t) + 2, top - 3); }
-    rows.forEach(([lab, rec], q) => { let mx = 1e-30; for (let n = 0; n < o.nrec; n++) mx = Math.max(mx, Math.abs(rec[n * o.nth + j])); const y0 = top + rh * (q + 0.5);
-      c.strokeStyle = INK(); c.lineWidth = 1; c.beginPath(); for (let n = 0; n < o.nrec; n++) { const t = n * o.dtRec - o.t0; if (t < 0) continue; const y = y0 - rec[n * o.nth + j] / mx * rh * 0.46; n ? c.lineTo(X(t), y) : c.moveTo(X(t), y); } c.stroke();
+    const agc = S.fdAgc !== false, win = Math.max(3, Math.round(50 / o.dtRec));
+    rows.forEach(([lab, rec], q) => { let mx = 1e-30; const tr = new Float64Array(o.nrec); for (let n = 0; n < o.nrec; n++) { tr[n] = rec[n * o.nth + j]; mx = Math.max(mx, Math.abs(tr[n])); } const y0 = top + rh * (q + 0.5);
+      // same gain as the sections: with AGC the weak P shows next to S and the surface waves (amplitudes no longer comparable)
+      let g = tr.map(v => v / mx);
+      if (agc) { const c2 = new Float64Array(o.nrec + 1); for (let n = 0; n < o.nrec; n++) c2[n + 1] = c2[n] + tr[n] * tr[n];
+        g = tr.map((v, n) => { const a0 = Math.max(0, n - win), a1 = Math.min(o.nrec, n + win); return v / (Math.sqrt((c2[a1] - c2[a0]) / (a1 - a0)) + 0.03 * mx) * 0.4; }); }
+      c.strokeStyle = INK(); c.lineWidth = 1; c.beginPath(); let pen = false; for (let n = 0; n < o.nrec; n++) { const t = n * o.dtRec - o.t0; if (t < 0) continue; const y = y0 - Math.max(-1.1, Math.min(1.1, g[n])) * rh * 0.46; pen ? c.lineTo(X(t), y) : c.moveTo(X(t), y); pen = true; } c.stroke();
       c.fillStyle = INK(); c.fillText(lab, 6, y0 + 4); });
     c.fillStyle = MUTE(); for (let t = 0; t <= tmax; t += 200) c.fillText(String(t), X(t) - 8, H - bot + 13);
     c.fillText(`Δ = ${S.pgD}° — ${Tt('profondeur', 'depth')} ${F.depth} km — ${Tt('temps depuis l\'origine (s) ; traits : temps des rais', 'time after origin (s); ticks: ray times')}`, L, H - 3); }
   function drawSN() { const cv = $('#mSN'); if (!cv) return; const [c, W, H] = sizeCanvas(cv, 300); c.fillStyle = PANEL(); c.fillRect(0, 0, W, H); const F = S.fd; if (!F || !F.out.snaps.length) return;
-    const o = F.out, sn = o.snaps[Math.min(S.snapI, o.snaps.length - 1)], kind = ($('#pgSC') || {}).value || 'psv', a = kind === 'sh' ? sn.sh : sn.psv, d = window.devicePixelRatio || 1;
+    const o = F.out, sn = o.snaps[Math.min(S.snapI, o.snaps.length - 1)], kind = ($('#pgSC') || {}).value || 'ps', a = kind === 'sh' ? sn.sh : kind === 'ps' ? sn.div.map((v, q) => Math.hypot(v, sn.curl[q])) : sn.psv, d = window.devicePixelRatio || 1;
     const cx = W / 2, cy = 16, Rp = Math.min(W / 2 - 8, H - 30), off = document.createElement('canvas'); off.width = Math.round(W * d); off.height = Math.round(H * d); const oc = off.getContext('2d'), img = oc.createImageData(off.width, off.height);
     const sorted = Array.from(a, Math.abs).sort((x, y) => x - y), mx = Math.max(1e-30, sorted[Math.floor(0.995 * (sorted.length - 1))]);
     const sDec = 3, air = 2;
     for (let py = 0; py < img.height; py++) for (let px = 0; px < img.width; px++) { const x = px / d - cx, y = py / d - cy, rr = Math.hypot(x, y) / Rp * C.R; if (rr > C.R || y < 0) continue;
       const th = Math.atan2(x, y) + Math.PI / 2, thc = th < 0 ? 0 : th > Math.PI ? Math.PI : th, i = Math.round(((C.R - rr) / o.dr + air) / sDec), jj = Math.round(thc / o.dth / sDec); if (i < 0 || i >= sn.ns || jj >= sn.ms) continue;
       const v = Math.max(-1, Math.min(1, a[i * sn.ms + jj] / mx)), k = 4 * (py * img.width + px);
-      if (kind === 'sh') { img.data[k] = v > 0 ? 255 : Math.round(255 * (1 + v)); img.data[k + 1] = Math.round(255 * (1 - Math.abs(v))); img.data[k + 2] = v < 0 ? 255 : Math.round(255 * (1 - v)); }
+      if (kind === 'ps') { const pp = Math.min(1, Math.abs(sn.div[i * sn.ms + jj]) / mx), ss = Math.min(1, Math.abs(sn.curl[i * sn.ms + jj]) / mx);
+        img.data[k] = Math.round(255 * (1 - ss)); img.data[k + 1] = Math.round(255 * (1 - Math.max(pp, ss))); img.data[k + 2] = Math.round(255 * (1 - pp)); }
+      else if (kind === 'sh') { img.data[k] = v > 0 ? 255 : Math.round(255 * (1 + v)); img.data[k + 1] = Math.round(255 * (1 - Math.abs(v))); img.data[k + 2] = v < 0 ? 255 : Math.round(255 * (1 - v)); }
       else { const g = Math.round(255 * (1 - Math.abs(v))); img.data[k] = g; img.data[k + 1] = g; img.data[k + 2] = g; }
       img.data[k + 3] = 255; }
     oc.putImageData(img, 0, 0); c.drawImage(off, 0, 0, W, H); c.strokeStyle = '#e8833a'; c.lineWidth = 1.2; c.beginPath(); c.arc(cx, cy, F.model.rc / C.R * Rp, 0, Math.PI); c.stroke();
@@ -690,6 +701,7 @@
       <li>${T('Autres choix possibles (à écrire vous-mêmes dans le notebook Pluto) : paramètres en logarithme (positivité), lissage d\'un profil continu (premières différences, comme 𝐃 à la tâche 1), bornes.', 'Other possible choices (to write yourselves in the Pluto notebook): parameters in logarithm (positivity), smoothing of a continuous profile (first differences, as 𝐃 in task 1), bounds.')}</li></ul>
       <h3>${T('Bac à sable : les formes d\'onde complètes', 'Playground: full waveforms')}</h3>
       <p>${T('Les équations de l\'élastodynamique en vitesse-contrainte, en coordonnées polaires (r, θ) dans une tranche passant par le centre : P-SV (v<sub>r</sub>, v<sub>θ</sub>, σ<sub>rr</sub>, σ<sub>θθ</sub>, σ<sub>rθ</sub>) et SH (v<sub>y</sub>, σ<sub>ry</sub>, σ<sub>θy</sub>), schéma décalé d\'ordre 2, pas de temps fixé par la condition CFL (la maille la plus fine est près du centre, d\'où la coupure à 0,3 R). Le SH ne pénètre pas dans un fluide (μ = 0) : ScS (SH) s\'y réfléchit totalement ; en P-SV, l\'onde S se convertit en P dans le noyau (SKS). Faites glisser la CMB et la couche fondue, et regardez bouger PcP, ScS et SKS.', 'The velocity-stress equations of elastodynamics, in polar coordinates (r, θ) in a slice through the centre: P-SV (v<sub>r</sub>, v<sub>θ</sub>, σ<sub>rr</sub>, σ<sub>θθ</sub>, σ<sub>rθ</sub>) and SH (v<sub>y</sub>, σ<sub>ry</sub>, σ<sub>θy</sub>), second-order staggered scheme, time step set by the CFL condition (the finest cell is near the centre, hence the cut at 0.3 R). SH does not enter a fluid (μ = 0): ScS (SH) reflects totally there; in P-SV, S converts into P in the core (SKS). Drag the CMB and the molten layer, and watch PcP, ScS and SKS move.')}</p>
+      <p>${T('Le P-SV en détail. La source est sur l\'axe de la tranche, dont la symétrie n\'autorise que M<sub>rr</sub> et M<sub>θθ</sub> : M<sub>rr</sub> rayonne de la P dans toutes les directions (∝ cos² i, i l\'angle de départ depuis la verticale) et de la SV (∝ sin 2i) ; l\'explosion ne rayonne que de la P (la S n\'apparaît que par conversion, aux interfaces et à la surface) ; M<sub>rr</sub> − M<sub>θθ</sub> a un nœud de P vers i = 45°, là où partent justement les P des distances moyennes. L\'instantané « P (rouge) et S (bleu) » sépare le champ en V<sub>P</sub>·div v (compression : P) et V<sub>S</sub>·rot v (cisaillement : S), comparables pour une onde plane : on voit PcP, ScS, les conversions P→S et S→P aux interfaces, et la S qui devient P dans le noyau liquide (SKS). Sur Mars, petite planète, P arrive à la surface assez inclinée : elle se voit sur Z et sur R ; avec le gain automatique, regardez-la aussi sur les traces de la station.', 'P-SV in detail. The source is on the axis of the slice, whose symmetry allows only M<sub>rr</sub> and M<sub>θθ</sub>: M<sub>rr</sub> radiates P in every direction (∝ cos² i, i the take-off angle from the vertical) and SV (∝ sin 2i); the explosion radiates only P (S appears only by conversion, at the interfaces and at the surface); M<sub>rr</sub> − M<sub>θθ</sub> has a P node near i = 45°, exactly where the P of middle distances leave. The « P (red) and S (blue) » snapshot splits the field into V<sub>P</sub>·div v (compression: P) and V<sub>S</sub>·curl v (shear: S), comparable for a plane wave: you see PcP, ScS, the P→S and S→P conversions at the interfaces, and S turning into P in the liquid core (SKS). On Mars, a small planet, P reaches the surface rather inclined: it shows on Z and on R; with automatic gain, look at it on the station traces too.')}</p>
       <h3>${T('À faire', 'To do')}</h3><ol>
       <li>${T('Choisissez S1222a. Avec les pointés P et S fournis, comparez les arrivées prédites par le modèle de départ (tirets) aux données. Modifiez les vitesses du manteau dans le tableau.', 'Pick S1222a. With the P and S picks provided, compare the arrivals predicted by the starting model (dashed) with the data. Change the mantle velocities in the table.')}</li>
       <li>${T('Changez la bande de fréquence : où voyez-vous le mieux P, S, ScS ? Pointez d\'autres phases (clic sur la trace).', 'Change the frequency band: where do you see P, S, ScS best? Pick more phases (click on the trace).')}</li>

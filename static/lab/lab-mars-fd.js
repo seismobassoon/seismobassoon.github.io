@@ -37,7 +37,10 @@
     // sponge: the last nsp rows (inside the planet, below r_in)
     const nsp = Math.min(25, Math.floor(nr / 4)), damp = new Float32Array(nr).fill(1);
     for (let q = 0; q < nsp; q++) { const i = nr - 1 - q, x = (nsp - q) / nsp; damp[i] = Math.exp(-0.3 * x * x); }
-    // source: at depth P.depth on the axis (j = 0), dominant period T0; moments Mrr = 1, Mθθ = −1 (P-SV), Mry (SH)
+    // source: at depth P.depth on the axis (j = 0), dominant period T0. P-SV moments on the axis (the mirror allows only Mrr and Mθθ):
+    // 'mrr' Mrr = 1 (P at every take-off angle, SV ∝ sin 2i); 'exp' explosion Mrr = Mθθ = 1 (P only);
+    // 'dc' Mrr = 1, Mθθ = −1 (P ∝ cos 2i: a node near 45°, SV ∝ sin 2i). SH: Mry.
+    const MS = { mrr: [1, 0], exp: [1, 1], dc: [1, -1] }[P.src || 'mrr'] || [1, 0];
     // moment rate = integral of a Ricker, so that the far-field velocity is a Ricker centred on the arrival
     const is = air + Math.round(P.depth / dr), T0 = P.T0, t0 = 1.2 * T0, stf = t => { const a = Math.PI * (t - t0) / T0; return (t - t0) * Math.exp(-a * a); };
     // receivers: every surface node (row air), decimated in time to ~ P.dtRec
@@ -82,13 +85,17 @@
         for (let j = 0; j < nth - 1; j++) { const k = S(i, j); sty[k] = dm * (sty[k] + dt * M * ir2 * (vy[k + 1] - vy[k]) / dth); } }
       // ---- source (moment-rate added to the stresses on the axis)
       const s = stf((n + 0.5) * dt) * dt / (dr * dr), ks = S(is, 0);
-      srr[ks] += s; stt[ks] -= s; sry[ks] += s; sry[ks - nth] += s;
+      srr[ks] += MS[0] * s; stt[ks] += MS[1] * s; sry[ks] += s; sry[ks - nth] += s;
       // ---- record
       if (n % dec === 0 && n / dec < nrec) { const o = (n / dec) * nth;
         for (let j = 0; j < nth; j++) { const k = S(ir, j); recZ[o + j] = 0.5 * (vr[k] + vr[k - nth]); recR[o + j] = j < nth - 1 ? vt[k] : 0; recT[o + j] = vy[k]; } }
-      if (snapEvery && n % snapEvery === 0 && n > 0) { const ns = Math.floor(nr / sDec), ms = Math.floor(nth / sDec), a = new Float32Array(ns * ms), b2 = new Float32Array(ns * ms);
-        for (let p = 0; p < ns; p++) for (let q = 0; q < ms; q++) { const k = S(p * sDec, q * sDec); a[p * ms + q] = Math.hypot(vr[k], vt[k]); b2[p * ms + q] = vy[k]; }
-        snaps.push({ t: n * dt, ns, ms, psv: a, sh: b2 }); }
+      if (snapEvery && n % snapEvery === 0 && n > 0) { const ns = Math.floor(nr / sDec), ms = Math.floor(nth / sDec), a = new Float32Array(ns * ms), b2 = new Float32Array(ns * ms), dv = new Float32Array(ns * ms), cu = new Float32Array(ns * ms);
+        for (let p = 0; p < ns; p++) for (let q = 0; q < ms; q++) { const i = p * sDec, j = q * sDec, k = S(i, j); a[p * ms + q] = Math.hypot(vr[k], vt[k]); b2[p * ms + q] = vy[k];
+          // P and S parts of the P-SV field: V_P·div v and V_S·rot v (both ≈ ω × amplitude for a plane wave, so comparable)
+          if (i >= 1 && i < nr - 1 && j < nth - 1) { const r = Math.max(rI(i), 1), vtm = j > 0 ? vt[k - 1] : -vt[k];
+            dv[p * ms + q] = Math.sqrt((lam[i] + 2 * mu[i]) / rho[i]) * ((vr[k - nth] - vr[k]) / dr + ((vt[k] - vtm) / dth + 0.5 * (vr[k - nth] + vr[k])) / r);
+            const rh = r - 0.5 * dr; cu[p * ms + q] = Math.sqrt(mu[i] / rho[i]) * ((vr[k + 1] - vr[k]) / dth / rh - (vt[k] - vt[k + nth]) / dr - 0.5 * (vt[k] + vt[k + nth]) / rh); } }
+        snaps.push({ t: n * dt, ns, ms, psv: a, sh: b2, div: dv, curl: cu }); }
       if (progress && n % 50 === 0) progress(n / nt, (Date.now() - t1) / 1000);
     }
     return { nth, dth, nrec, dtRec: dec * dt, dt, nt, nr, dr, rin, R, recZ, recR, recT, snaps, secs: (Date.now() - t1) / 1000, T0, t0 };
@@ -97,7 +104,7 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else if (typeof WorkerGlobalScope !== 'undefined' && root instanceof WorkerGlobalScope) {
     root.onmessage = (e) => { const out = run(e.data, (f, s) => root.postMessage({ progress: f, secs: s }));
-      const tr = [out.recZ.buffer, out.recR.buffer, out.recT.buffer]; for (const s of out.snaps) tr.push(s.psv.buffer, s.sh.buffer);
+      const tr = [out.recZ.buffer, out.recR.buffer, out.recT.buffer]; for (const s of out.snaps) tr.push(s.psv.buffer, s.sh.buffer, s.div.buffer, s.curl.buffer);
       root.postMessage({ done: true, out }, tr); };
   } else root.MarsFD = api;
 })(typeof self !== 'undefined' ? self : this);
