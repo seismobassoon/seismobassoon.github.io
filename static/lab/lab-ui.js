@@ -66,8 +66,8 @@
   const mkSim = (pde, g, m, opts = {}) => E.makeSim(pde, g, m, { bc: { ...st.bc }, ...opts });
   const ANOM = { SH: ['mu', 1.44], GPR: ['eps', 2.0], diffusion: ['K', 4], advdiff: ['K', 3], elastic: ['mu', 1.44], helmholtz: ['mu', 1.44], static: ['mu', 0.4] };
   const FORMS = { div: ['div : ∇·(μ∇u)', 'div: ∇·(μ∇u)'], expanded: ['développée : μ∇²u + ∇μ·∇u', 'expanded: μ∇²u + ∇μ·∇u'], frozen: ['figée : μ∇²u (playground)', 'frozen: μ∇²u (playground)'] };
-  const TASKS = [['bayes', '0 · Bayes', '0 · Bayes'], ['sim', '1 · Simulation', '1 · Simulation'], ['rec', '2 · Réciprocité', '2 · Reciprocity'], ['ker', '3 · Noyau de Fréchet', '3 · Fréchet kernel'],
-    ['inv', '4 · Problème inverse', '4 · Inverse problem'], ['val', '5 · Validation', '5 · Validation'], ['opt', '6 · Optimiseurs', '6 · Optimisers'], ['mars', '7 · Mars', '7 · Mars'], ['selfie', '8 · SeLFiE', '8 · SeLFiE']];
+  const TASKS = [['bayes', '0 · Bayes', '0 · Bayes'], ['tomo', '1 · Tomographie de rais', '1 · Ray tomography'], ['sim', '2 · Simulation', '2 · Simulation'], ['rec', '3 · Réciprocité', '3 · Reciprocity'], ['ker', '4 · Noyau de Fréchet', '4 · Fréchet kernel'],
+    ['inv', '5 · Problème inverse', '5 · Inverse problem'], ['val', '6 · Validation', '6 · Validation'], ['opt', '7 · Optimiseurs', '7 · Optimisers'], ['mars', '8 · Mars', '8 · Mars'], ['selfie', '9 · SeLFiE', '9 · SeLFiE']];
   const PROBS = {
     fwi_ac: ['Inversion de formes d\'onde acoustique', 'Acoustic waveform inversion'],
     fwi_el: ['Inversion de formes d\'onde élastique (Vs)', 'Elastic waveform inversion (Vs)'],
@@ -354,7 +354,7 @@
     cv._paintEnd = () => { extendPad(M[st.view]); st.last = null; snapUser(); showModel(); };
     setOut(`<p class="status">${T(`${st.srcs.length} source(s) ★ · ${st.recs.length} récepteur(s) ▲`, `${st.srcs.length} source(s) ★ · ${st.recs.length} receiver(s) ▲`)}</p>` + matTable()); renderDownloads();
   }
-  function redrawAll() { if (st.task === 'bayes' && window.LabBayes) return window.LabBayes.show(); if (st.task === 'mars' && window.LabMars) return window.LabMars.show(); if (st.task === 'selfie' && window.LabSelfie) return window.LabSelfie.show(); if (st.last && st.last.redraw) st.last.redraw(); else showModel(); }
+  function redrawAll() { if (st.task === 'tomo' && window.LabTomo) return window.LabTomo.show(); if (st.task === 'bayes' && window.LabBayes) return window.LabBayes.show(); if (st.task === 'mars' && window.LabMars) return window.LabMars.show(); if (st.task === 'selfie' && window.LabSelfie) return window.LabSelfie.show(); if (st.last && st.last.redraw) st.last.redraw(); else showModel(); }
 
   // ------------------------------------------------------------------ simulation helpers
   const pickF0 = (S) => { const v = E.vmaxOf(S) || 1; let vmin = Infinity; const m = S.model;
@@ -388,7 +388,7 @@
     return r.value;
   }
 
-  // ------------------------------------------------------------------ task 1: simulation
+  // ------------------------------------------------------------------ task 2: simulation
   async function taskSim() {
     const P = E.PDES[st.pde];
     if (P.kind === 'freq') return st.fsum ? simFreqSum() : simFreq();
@@ -499,7 +499,7 @@
     st.last.redraw(); setStatus(Tt('résolu', 'solved'));
   }
 
-  // ------------------------------------------------------------------ task 2: reciprocity
+  // ------------------------------------------------------------------ task 3: reciprocity
   async function taskRec() {
     const P = E.PDES[st.pde]; if (!st.recs.length) st.recs = [[Math.round(G.nx * 0.8), Math.round(G.nz * 0.3)]];
     const A = st.srcs[st.srcs.length - 1], B = st.recs[st.recs.length - 1], rows = [];   // the most recently placed ★ and ▲
@@ -537,7 +537,7 @@
     st.last.redraw(); setStatus(Tt('fait', 'done'));
   }
 
-  // ------------------------------------------------------------------ task 3: kernels, Born vs adjoint
+  // ------------------------------------------------------------------ task 4: kernels, Born vs adjoint
   async function taskKer() {
     const P = E.PDES[st.pde], v = st.view; if (!st.recs.length) st.recs = [[Math.round(G.nx * 0.8), Math.round(G.nz * 0.3)]];
     let K, Jf;
@@ -659,7 +659,7 @@
     <label>${T('vitesse', 'speed')} <select id="msp">${[0.25, 0.5, 1, 2, 4].map(x => `<option value="${x}" ${x === (st.playSpeed || 0.5) ? 'selected' : ''}>${x}×</option>`).join('')}</select></label>
     <input id="mfr" type="range" min="0" max="${n - 1}" value="0" aria-label="${Tt('image', 'frame')}"><span id="mpt"></span></div>`;
 
-  // ------------------------------------------------------------------ task 6: optimisers (gradient descent, L-BFGS, Gauss-Newton with the full Hessian)
+  // ------------------------------------------------------------------ task 7: optimisers (gradient descent, L-BFGS, Gauss-Newton with the full Hessian)
   // Same data, same unknowns (velocity on blocks of bs×bs cells), same starting model: only the way of using the derivatives changes.
   //  · gradient descent and L-BFGS: gradient by the adjoint (per iteration: 1 forward + 1 adjoint per shot, plus forwards for the line search)
   //  · Gauss-Newton: the full Jacobian J = ∂d/∂q (one forward per block and per shot), H = JᵀJ, then (H + λ D) δq = −Jᵀ r.
@@ -709,7 +709,7 @@
     async function gradOf(e) { const tA = performance.now(), gq = new Float64Array(nb), m = modelOf(e.q), p = toQ(e.q);
       for (let s = 0; s < ns; s++) { const adj = [...rec].map((k, r) => ({ k, w: e.fws[s].traces[r].map((v, n) => v - obs[s][r][n]) }));
         const g = E.runAdjoint(e.Sx, adj, nt, dt, e.fws[s].hist, ['mu']); cnt.adj++; const gc = chain(g, p, m, 'SH');
-        for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) gq[blk(i, j)] += gc[G.idx(i, j)] * Math.min(1, j / 5); await tick(); }   // same surface taper as task 4 (sources and receivers at j = 2)
+        for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) gq[blk(i, j)] += gc[G.idx(i, j)] * Math.min(1, j / 5); await tick(); }   // same surface taper as task 5 (sources and receivers at j = 2)
       e.fws.forEach(f => { f.hist = null; }); cnt.ms += performance.now() - tA; e.g = gq; return gq; }
     const dotq = (a, b) => { let x = 0; for (let k = 0; k < a.length; k++) x += a[k] * b[k]; return x; };
     const clampQ = (q) => q.map(x => Math.min(3 * c0, Math.max(0.3 * c0, x)));
@@ -818,7 +818,7 @@
     for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) { const t = Math.max(0, 1 + Math.log10(Math.abs(H[a * n + b]) / mx + 1e-12) / 4), col = seq(t); ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`; ctx.fillRect(20 + b * c, 30 + a * c, Math.ceil(c), Math.ceil(c)); }
     ctx.fillStyle = TC.ink; ctx.font = '12px Hanken Grotesk, sans-serif'; const words = title.split(' '); let line = '', y = 14; ctx.fillText(title.length > 90 ? title.slice(0, 90) + '…' : title, 6, 16); }
 
-  // ------------------------------------------------------------------ task 4/5: inverse problems
+  // ------------------------------------------------------------------ task 5/5: inverse problems
   const INV = {};
   function presetPDE(p) { return { fwi_ac: 'SH', fwi_el: 'elastic', gpr: 'GPR', sar: 'SH', insar: 'static', methane: 'advdiff' }[p]; }
   // paintable parameter of each inverse problem (true model; the starting model only where it is the inversion's unknown)
@@ -1225,7 +1225,7 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
   // ------------------------------------------------------------------ step by step: the « À faire » items of the sheet, one at a time, right above the figure
   // (a task may give its own steps: window.LabX.steps() → [{ title, html }], and mark controls and plots with data-step="1 2" to show them only at those steps)
   const stepIdx = (() => { try { return JSON.parse(localStorage.getItem('lab.steps') || '{}'); } catch (e) { return {}; } })();
-  const OWN = () => ({ mars: window.LabMars, selfie: window.LabSelfie, bayes: window.LabBayes });
+  const OWN = () => ({ mars: window.LabMars, selfie: window.LabSelfie, bayes: window.LabBayes, tomo: window.LabTomo });
   function sheetSteps() { const own = OWN()[st.task]; if (own && own.steps) return own.steps();
     const box = document.createElement('div'); box.innerHTML = $('#gbody').innerHTML; let secs = [...box.querySelectorAll('section')].filter(x => !x.parentElement.closest('section'));
     if (!secs.length) { secs = []; let cur = null; for (const n of [...box.childNodes]) { if (n.nodeName === 'H3' || !cur) { cur = document.createElement('section'); secs.push(cur); } cur.appendChild(n); } }
@@ -1324,14 +1324,14 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
     $('#tabs').innerHTML = TASKS.map(([k, fr, en]) => `<button role="tab" aria-selected="${st.task === k}" data-t="${k}">${Tt(fr, en)}</button>`).join('');
     for (const b of document.querySelectorAll('#tabs button')) b.onclick = () => { const was = st.task; st.task = b.dataset.t;
       if ((st.task === 'inv' || st.task === 'val') && was !== st.task) st.last = null; renderCtl();
-      const own = { mars: window.LabMars, selfie: window.LabSelfie, bayes: window.LabBayes };
+      const own = { mars: window.LabMars, selfie: window.LabSelfie, bayes: window.LabBayes, tomo: window.LabTomo };
       if (own[st.task]) own[st.task].show(); else if (own[was]) { setOut(''); st.last = null; if (st.task !== 'inv' && st.task !== 'val') showModel(); } };
     const P = E.PDES[st.pde], forms = P.kind === 'static' ? ['div'] : P.elastic ? ['div', 'frozen'] : ['div', 'expanded', 'frozen'];
     const opt = (arr, cur) => arr.map(([v, l]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${l}</option>`).join('');
     const inv = st.task === 'inv' || st.task === 'val';
     const lt = Tt;
     let h = '';
-    if (st.task === 'bayes') h = window.LabBayes.ctl(); else if (st.task === 'selfie') h = window.LabSelfie.ctl(); else if (st.task === 'mars') h = window.LabMars.ctl(); else if (st.task === 'opt') h = optCtl(); else
+    if (st.task === 'tomo') h = window.LabTomo.ctl(); else if (st.task === 'bayes') h = window.LabBayes.ctl(); else if (st.task === 'selfie') h = window.LabSelfie.ctl(); else if (st.task === 'mars') h = window.LabMars.ctl(); else if (st.task === 'opt') h = optCtl(); else
     if (!inv) {
       h += `<h2>${T('Équation', 'Equation')}</h2>
       <div class="f"><label for="pde">${T('EDP', 'PDE')}</label><select id="pde">${opt(Object.keys(PDE_TXT).map(k => [k, `${lt(PDE_TXT[k][0], PDE_TXT[k][1])} — ${PDE_TXT[k][2]}`]), st.pde)}</select></div>
@@ -1375,7 +1375,7 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
       <div class="f"><label for="it">${T('Itérations', 'Iterations')} = <b id="itv">${st.iters}</b></label><input id="it" type="range" min="1" max="30" step="1" value="${st.iters}"></div>
       <div class="f"><label for="nz2">${T('Bruit', 'Noise')} = <b id="nzv">${Math.round(st.noise * 100)} %</b></label><input id="nz2" type="range" min="0" max="0.2" step="0.01" value="${st.noise}"></div>
       ${st.prob === 'insar' ? `<div class="f"><label for="idat">${T('Données synthétiques', 'Synthetic data')}</label><select id="idat">${opt([['ana', lt('formule analytique (théorie exacte)', 'analytic formula (exact theory)')], ['num', lt('solveur numérique, homogène', 'numerical solver, homogeneous')], ['numHet', lt('solveur numérique, couche molle', 'numerical solver, soft layer')]], st.insarData)}</select></div>` : ''}
-      ${st.prob !== 'insar' ? `<div class="f"><label for="imod">${T('Modèle vrai', 'True model')}</label><select id="imod" ${st.task === 'val' ? 'disabled' : ''}>${opt([['preset', lt('préréglé', 'preset')], ['mine', lt('le mien (tâche 1 : peint, photo, mot, mystère)', 'mine (task 1: painted, photo, word, mystery)')]].concat(PAINTV[st.prob] ? [['paint', lt('peint ici, sur la carte', 'painted here, on the map')]] : []), st.task === 'val' ? 'preset' : st.invModel)}</select></div>
+      ${st.prob !== 'insar' ? `<div class="f"><label for="imod">${T('Modèle vrai', 'True model')}</label><select id="imod" ${st.task === 'val' ? 'disabled' : ''}>${opt([['preset', lt('préréglé', 'preset')], ['mine', lt('le mien (tâche 2 : peint, photo, mot, mystère)', 'mine (task 2: painted, photo, word, mystery)')]].concat(PAINTV[st.prob] ? [['paint', lt('peint ici, sur la carte', 'painted here, on the map')]] : []), st.task === 'val' ? 'preset' : st.invModel)}</select></div>
         ${START_OK[st.prob] ? `<div class="f"><label for="istart">${T('Modèle de départ', 'Starting model')}</label><select id="istart">${opt([['homog', lt('homogène (valeur de fond)', 'homogeneous (background value)')], ['paint', lt('peint ici, sur la carte', 'painted here, on the map')]], st.invStart)}</select></div>` : ''}
         ${PAINTV[st.prob] ? `<div class="f"><label for="iedit">${T('La carte modifie', 'The map edits')}</label><select id="iedit">${opt([['acq', lt('l\'acquisition (★, ▲)', 'the acquisition (★, ▲)')]].concat(st.task === 'val' ? [] : [['true', lt('le modèle vrai (pinceau)', 'the true model (brush)')]]).concat(START_OK[st.prob] ? [['start', lt('le modèle de départ (pinceau)', 'the starting model (brush)')]] : []), st.invEdit)}</select></div>` : ''}
         <div class="f"><label for="iacq">${T('Acquisition', 'Acquisition')}</label><select id="iacq">${opt([['preset', lt('préréglée', 'preset')], ['edit', lt(`placée ici, sur la carte (${st.acqEdit[st.prob] ? st.acqEdit[st.prob].shots.length + ' ★, ' + st.acqEdit[st.prob].recs.length + ' ▲' : '—'})`, `placed here, on the map (${st.acqEdit[st.prob] ? st.acqEdit[st.prob].shots.length + ' ★, ' + st.acqEdit[st.prob].recs.length + ' ▲' : '—'})`)], ['mine', lt(`la mienne (★ = tirs successifs, ▲ = récepteurs : ${st.user ? st.user.srcs.length + ' ★, ' + st.user.recs.length + ' ▲' : '—'})`, `mine (★ = successive shots, ▲ = receivers: ${st.user ? st.user.srcs.length + ' ★, ' + st.user.recs.length + ' ▲' : '—'})`)]], st.invAcq)}</select></div>` : ''}
@@ -1389,7 +1389,7 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
         : ['Données synthétiques calculées avec le modèle vrai, puis inversion depuis le modèle de départ. Chaque itération : une simulation directe et une adjointe par tir.', 'Synthetic data computed with the true model, then inversion from the starting model. Each iteration: one forward and one adjoint simulation per shot.']))}</p>
       <div class="row2"><button class="btn" id="go">${T('Lancer l\'inversion', 'Run the inversion')}</button></div>`;
     }
-    $('#ctl').innerHTML = `<button class="foldbtn" id="ctlfold" aria-expanded="true"></button>` + h; renderGuide(); ctlFold(); if (st.task === 'opt') bindOptCtl(); if (st.task === 'mars') window.LabMars.bind(); if (st.task === 'selfie') window.LabSelfie.bind(); if (st.task === 'bayes') window.LabBayes.bind(); for (const c of document.querySelectorAll('#view canvas')) c.style.touchAction = PAINTING() ? 'none' : ''; if (st.busy && $('#go')) $('#go').disabled = true;
+    $('#ctl').innerHTML = `<button class="foldbtn" id="ctlfold" aria-expanded="true"></button>` + h; renderGuide(); ctlFold(); if (st.task === 'opt') bindOptCtl(); if (st.task === 'mars') window.LabMars.bind(); if (st.task === 'selfie') window.LabSelfie.bind(); if (st.task === 'bayes') window.LabBayes.bind(); if (st.task === 'tomo') window.LabTomo.bind(); for (const c of document.querySelectorAll('#view canvas')) c.style.touchAction = PAINTING() ? 'none' : ''; if (st.busy && $('#go')) $('#go').disabled = true;
     const on = (id, ev, fn) => { const el = $('#' + id); if (el) el[ev] = fn; };
     on('pde', 'onchange', e => { st.pde = e.target.value; st.form = 'div'; if (st.units === 'SI') st.h = H_SI[st.pde]; st.dtUser = 0; st.f0User = 0; st.tmaxUser = 0; buildModel(); renderCtl(); showModel(); });
     on('form', 'onchange', e => { st.form = e.target.value; });
