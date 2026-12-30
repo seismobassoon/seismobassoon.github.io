@@ -95,7 +95,7 @@ Optimale operatorer er kompakte operatorer som oppnår høyere nøyaktighet enn 
 
 De fleste av kodene var skrevet i Fortran og vanskelige å vedlikeholde: én kode per formål, med lang og tungvint feilsøking. Jeg bestemte meg derfor nylig for å starte på nytt og utforme ett enkelt metaprogram som dekker mange bruksområder. *Julia* var et naturlig valg takket være metaprogrammering, symbolsk manipulasjon og god integrasjon med moderne verktøy som MPI og GPU-er.
 
-I samarbeid med Thibault Duretz, som foreslo flere testligninger og måter å optimalisere koden på, kunne jeg formalisere en generell metode for automatisk å utlede optimale operatorer for vilkårlige partielle differensialligninger. Et preprint om tilnærmingen er sendt til *Computer Methods in Applied Mechanics and Engineering*.
+I samarbeid med Thibault Duretz, som foreslo flere testligninger og måter å optimalisere koden på, kunne jeg formalisere en generell metode for automatisk å utlede optimale operatorer for vilkårlige partielle differensialligninger. Et preprint om tilnærmingen er sendt til *Journal of Computational Physics*.
 
 Ved siden av testing og benchmarking brukes `flexOPT.jl` allerede til å løse ulike partielle differensialligninger, blant annet av doktorgradsstudenten min Hesaneh Mohammadi i et tomografiprosjekt om Fuji-fjellet, der den sammenlignes med andre referansekoder.
 

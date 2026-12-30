@@ -95,7 +95,7 @@ Optimale Operatoren sind kompakte Operatoren, die mit derselben Anzahl von Raum-
 
 Die meisten dieser Codes waren in Fortran geschrieben und schwer zu pflegen: ein Code pro Zweck, mit langem, mühsamem Debugging. Deshalb habe ich kürzlich beschlossen, bei null anzufangen und ein einziges Metaprogramm für viele Anwendungsfälle zu entwerfen. *Julia* war dank seiner Metaprogrammierung, symbolischen Fähigkeiten und guten Integration moderner Werkzeuge wie MPI oder GPUs die naheliegende Wahl.
 
-In der Zusammenarbeit mit Thibault Duretz, der mehrere Testgleichungen und Optimierungsideen vorschlug, konnte ich eine allgemeine Methode formalisieren, um optimale Operatoren für beliebige partielle Differentialgleichungen automatisch herzuleiten. Ein Preprint dazu wurde bei *Computer Methods in Applied Mechanics and Engineering* eingereicht.
+In der Zusammenarbeit mit Thibault Duretz, der mehrere Testgleichungen und Optimierungsideen vorschlug, konnte ich eine allgemeine Methode formalisieren, um optimale Operatoren für beliebige partielle Differentialgleichungen automatisch herzuleiten. Ein Preprint dazu wurde bei *Journal of Computational Physics* eingereicht.
 
 Neben Tests und Benchmarks wird `flexOPT.jl` bereits zur Lösung verschiedener partieller Differentialgleichungen eingesetzt, insbesondere von meiner Doktorandin Hesaneh Mohammadi in einem Tomographieprojekt zum Fuji, wo es mit anderen Referenzcodes verglichen wird.
 

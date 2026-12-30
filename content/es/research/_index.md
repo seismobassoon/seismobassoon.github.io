@@ -95,7 +95,7 @@ Los operadores óptimos son operadores compactos que alcanzan una precisión sup
 
 La mayoría de estos códigos estaban escritos en Fortran y resultaron difíciles de mantener: un código para cada propósito, con una depuración larga y tediosa. Por eso decidí recientemente empezar de cero y diseñar un único metaprograma capaz de cubrir muchos casos de uso. *Julia* se impuso como elección natural gracias a sus capacidades de metaprogramación y manipulación simbólica y a su integración fluida con herramientas modernas como MPI o las GPU.
 
-Trabajando en este proyecto con Thibault Duretz, que me sugirió varias ecuaciones de prueba y vías de optimización del código, pude formalizar un método general para derivar automáticamente operadores óptimos para ecuaciones en derivadas parciales arbitrarias. Un preprint que presenta este enfoque se ha enviado a *Computer Methods in Applied Mechanics and Engineering*.
+Trabajando en este proyecto con Thibault Duretz, que me sugirió varias ecuaciones de prueba y vías de optimización del código, pude formalizar un método general para derivar automáticamente operadores óptimos para ecuaciones en derivadas parciales arbitrarias. Un preprint que presenta este enfoque se ha enviado a *Journal of Computational Physics*.
 
 Paralelamente a las pruebas y al benchmarking, el código `flexOPT.jl` ya se utiliza para resolver diversas ecuaciones en derivadas parciales, en particular por mi doctoranda Hesaneh Mohammadi en un proyecto de tomografía del monte Fuji, donde se compara con otros códigos de referencia.
 

@@ -14,9 +14,15 @@ Lorsque c’est légalement possible, je fournis le PDF du **manuscrit accepté*
 
 ## Aller à l’année
 
-[2026](#y2026) · [2025](#y2025) · [2024](#y2024) · [2023](#y2023) · [2022](#y2022) · [2021](#y2021) · [2020](#y2020) · [2019](#y2019) · [2018](#y2018) · [2017](#y2017) · [2016](#y2016) · [2015](#y2015) · [2014](#y2014) · [2013](#y2013) · [2012](#y2012) · [2011](#y2011) · [2010](#y2010) · [2009](#y2009) · [2007](#y2007)
+[2027](#y2027) · [2026](#y2026) · [2025](#y2025) · [2024](#y2024) · [2023](#y2023) · [2022](#y2022) · [2021](#y2021) · [2020](#y2020) · [2019](#y2019) · [2018](#y2018) · [2017](#y2017) · [2016](#y2016) · [2015](#y2015) · [2014](#y2014) · [2013](#y2013) · [2012](#y2012) · [2011](#y2011) · [2010](#y2010) · [2009](#y2009) · [2007](#y2007)
 
 ---
+
+<div id="y2027"></div>
+
+- **Fuji, N.**, & Duretz, T. (2027). Optimally accurate operators for partial differential equations. Submitted to *Journal of Computational Physics*.
+
+[↑ Haut de page](#top)
 
 <div id="y2026"></div>
 
@@ -35,10 +41,6 @@ Lorsque c’est légalement possible, je fournis le PDF du **manuscrit accepté*
 - **Fuji, N.** (2025). «Évolution(s)» vue(s) par un géophysicien. *Évolution(s) - Science, art et littérature* (Eds. Séginger, G. & Yvonnet, J.), 289–306.  
   - DOI: https://doi.org/10.3917/edmat.segin.2025.01.0289  
   - [PDF](/papers/2025_IUF_book.pdf)
-
-- **Fuji, N.**, & Duretz, T. (2025). Optimally accurate operators for partial differential equations. *Preprint*, arXiv:2505.02320.  
-  - arXiv: https://arxiv.org/abs/2505.02320  
-  - [PDF (preprint)](/papers/2025FD_arXiv.pdf)
 
 [↑ Haut de page](#top)
 
@@ -66,6 +68,10 @@ Lorsque c’est légalement possible, je fournis le PDF du **manuscrit accepté*
 [↑ Haut de page](#top)
 
 <div id="y2022"></div>
+
+- **Fuji, N.** (2022). Sismologie small-data — d'une roche centimétrique à Mars. *Habilitation à diriger des recherches (HDR)*, Université Paris Cité – Institut de physique du globe de Paris.  
+  - HAL: https://theses.hal.science/tel-05081045v1  
+  - [PDF](https://www.dropbox.com/scl/fi/94atdzvm1dsutcgymxbvr/HDR_version_juin_2022.pdf?rlkey=vbmej2dcoklavamwec0h81rhl&dl=0)
 
 - Kawamura, T., Grott, M., Garcia, R., … **Fuji, N.**, … (2022). An autonomous lunar geophysical experiment package (ALGEP) for future space missions. *Experimental Astronomy*.  
   - DOI: https://doi.org/10.1007/s10686-022-09857-6  

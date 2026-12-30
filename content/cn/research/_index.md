@@ -95,7 +95,7 @@ draft = false
 
 這些程式大多以 Fortran 撰寫，難以維護：每個特定目的各有一個程式，除錯冗長又繁瑣。因此我最近決定從頭開始，設計單一的元程式來涵蓋多種用途。*Julia* 憑藉其元程式設計、符號運算能力，以及與 MPI、GPU 等現代工具的良好整合，自然成為首選。
 
-在與 Thibault Duretz 合作的過程中，他提出了多個測試方程與程式最佳化的方向，讓我得以建立一套自動推導任意偏微分方程最佳運算子的一般方法。介紹此方法的預印本已投稿至 *Computer Methods in Applied Mechanics and Engineering*。
+在與 Thibault Duretz 合作的過程中，他提出了多個測試方程與程式最佳化的方向，讓我得以建立一套自動推導任意偏微分方程最佳運算子的一般方法。介紹此方法的預印本已投稿至 *Journal of Computational Physics*。
 
 除了測試與基準比較之外，`flexOPT.jl` 已被用來求解各種偏微分方程，特別是我的博士生 Hesaneh Mohammadi 在富士山層析成像計畫中使用它，並與其他標準程式比較。
 

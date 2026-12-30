@@ -95,7 +95,7 @@ Os operadores ótimos são operadores compactos que atingem uma precisão superi
 
 A maioria destes códigos estava escrita em Fortran, o que se revelou difícil de manter: um código para cada objetivo, com uma depuração longa e fastidiosa. Decidi por isso recomeçar do zero e conceber um metaprograma único, capaz de cobrir muitos casos de uso. A linguagem *Julia* impôs-se como escolha natural, graças às suas capacidades de metaprogramação e de manipulação simbólica e à sua integração fluida com ferramentas modernas como MPI ou GPU.
 
-Trabalhando neste projeto com Thibault Duretz, que me sugeriu várias equações de teste e pistas de otimização do código, pude formalizar um método geral para derivar automaticamente operadores ótimos para equações às derivadas parciais arbitrárias. Um preprint que apresenta esta abordagem foi submetido à *Computer Methods in Applied Mechanics and Engineering*.
+Trabalhando neste projeto com Thibault Duretz, que me sugeriu várias equações de teste e pistas de otimização do código, pude formalizar um método geral para derivar automaticamente operadores ótimos para equações às derivadas parciais arbitrárias. Um preprint que apresenta esta abordagem foi submetido ao *Journal of Computational Physics*.
 
 Paralelamente aos testes e ao benchmarking, o código `flexOPT.jl` já é utilizado para resolver diversas equações às derivadas parciais, nomeadamente pela minha doutoranda Hesaneh Mohammadi num projeto de tomografia do Monte Fuji, onde é comparado com outros códigos de referência.
 

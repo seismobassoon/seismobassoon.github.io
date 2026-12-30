@@ -95,7 +95,7 @@ Optimal operators are compact operators that achieve higher accuracy than conven
 
 Most of these codes were written in Fortran, which proved hard to maintain: one code per specific purpose, with long and tedious debugging. I therefore recently decided to start from scratch and design a single meta-programme covering many use cases. *Julia* was a natural choice, thanks to its meta-programming and symbolic capabilities and its smooth integration with modern tools such as MPI or GPUs.
 
-Working on this project with Thibault Duretz, who suggested several test equations and ways to optimise the code, I was able to formalise a general method to automatically derive optimal operators for arbitrary partial differential equations. A preprint presenting this approach has been submitted to *Computer Methods in Applied Mechanics and Engineering*.
+Working on this project with Thibault Duretz, who suggested several test equations and ways to optimise the code, I was able to formalise a general method to automatically derive optimal operators for arbitrary partial differential equations. A preprint presenting this approach has been submitted to *Journal of Computational Physics*.
 
 Alongside testing and benchmarking, `flexOPT.jl` is already being used to solve various partial differential equations. In particular, my PhD student Hesaneh Mohammadi uses it in a tomography project on Mount Fuji, where it is compared with other reference codes.
 

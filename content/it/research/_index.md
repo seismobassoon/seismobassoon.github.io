@@ -95,7 +95,7 @@ Gli operatori ottimali sono operatori compatti che raggiungono una precisione su
 
 La maggior parte di questi codici era scritta in Fortran e si è rivelata difficile da mantenere: un codice per ogni scopo specifico, con un debug lungo e faticoso. Ho quindi deciso di ripartire da zero per progettare un unico meta-programma capace di coprire molti casi d’uso. *Julia* si è imposto come scelta naturale, grazie alle sue capacità di meta-programmazione e di manipolazione simbolica e alla sua integrazione fluida con strumenti moderni come MPI o le GPU.
 
-Lavorando a questo progetto con Thibault Duretz, che mi ha suggerito diverse equazioni di test e piste di ottimizzazione del codice, ho potuto formalizzare un metodo generale per derivare automaticamente operatori ottimali per equazioni alle derivate parziali arbitrarie. Un preprint che presenta questo approccio è stato sottomesso a *Computer Methods in Applied Mechanics and Engineering*.
+Lavorando a questo progetto con Thibault Duretz, che mi ha suggerito diverse equazioni di test e piste di ottimizzazione del codice, ho potuto formalizzare un metodo generale per derivare automaticamente operatori ottimali per equazioni alle derivate parziali arbitrarie. Un preprint che presenta questo approccio è stato sottomesso a *Journal of Computational Physics*.
 
 Parallelamente a test e benchmark, il codice `flexOPT.jl` è già usato per risolvere diverse equazioni alle derivate parziali, in particolare dalla mia dottoranda Hesaneh Mohammadi in un progetto di tomografia del Monte Fuji, dove è confrontato con altri codici di riferimento.
 
