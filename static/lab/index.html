@@ -111,6 +111,17 @@ details.adv{border:1px solid var(--line);border-radius:6px;padding:4px 10px;marg
 .figdl{position:absolute;top:4px;right:4px;z-index:3;width:28px;height:28px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:inherit;opacity:.55;cursor:pointer;font-size:14px;line-height:1}.figdl:hover,.figdl:focus{opacity:1}
 .hdrow{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;justify-content:flex-end}.dlh{background:#fff;color:#163a63;border:1px solid #2c5b8f;border-radius:6px;padding:6px 10px;min-height:44px;font-size:14px;font-weight:600;cursor:pointer;margin-bottom:8px}.dlh:hover{background:#e8f0fa}.dlh .n{display:inline-block;min-width:1.4em;margin-left:4px;padding:0 5px;border-radius:9px;background:#163a63;color:#fff;font-size:12px}
 .foldbtn{display:none}
+.bxf{position:absolute;top:4px;right:4px;z-index:4;width:28px;height:28px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:inherit;opacity:.7;cursor:pointer;font-size:13px;line-height:1;padding:0}.bxf.withdl{right:36px}.bxf:hover,.bxf:focus{opacity:1}
+.bx-gen{display:none;font-size:13px;color:var(--mute);padding:8px 10px;min-height:20px}
+.bx-folded>:not(.bxf):not(.bx-gen):not(.bx-head){display:none!important}
+.bx-folded>.bx-gen{display:block}.cv.bx-folded{min-height:40px;background:var(--panel);border:1px solid var(--line)}.cv.bx-folded .tag{position:static;display:inline-block;margin:8px}
+.plot.bx-folded,.out.bx-folded{padding-right:44px}.plot>.bx-head{display:inline-block;padding-right:62px}.bx-folded>.bx-head{margin:6px 0}
+#steps{position:relative}#steps>.stepchips{padding-right:34px}
+.bx-folded>.bx-row>:not(b):not(strong){display:none!important}.bx-folded>.bx-row{display:block;padding-right:62px}
+.morebtn{display:none}
+@media(max-width:820px){.longhint:not(.open){display:-webkit-box!important;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .morebtn{display:inline-block;border:0;background:none;color:var(--sea);font:600 13px inherit;padding:2px 0 6px;cursor:pointer;min-height:28px}}
+.bxbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 8px}.bxbar .btn{min-height:36px;padding:4px 10px;font-size:13px}
 @media(max-width:820px){.tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:thin}.tabs button{white-space:nowrap;flex:0 0 auto}
   .foldbtn{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:44px;margin:0 0 8px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:inherit;font:600 15px inherit;cursor:pointer}
   .ctl.folded>:not(.foldbtn){display:none}.ctl.folded{padding-bottom:8px}}

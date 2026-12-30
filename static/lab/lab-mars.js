@@ -419,7 +419,7 @@
         <label class="ck" style="align-items:center"><input type="radio" name="mcol" value="vp" ${S.colorBy === 'vp' ? 'checked' : ''}> V<sub>P</sub></label><label class="ck" style="align-items:center"><input type="radio" name="mcol" value="rho" ${S.colorBy === 'rho' ? 'checked' : ''}> ρ</label></div>
         <canvas id="mS"></canvas></div>
       <div class="plot"><canvas id="mN"></canvas></div>
-      <div class="mars-2"><div class="plot"><canvas id="mP"></canvas></div><div class="plot" style="padding:8px 10px">${editorHTML()}</div></div>
+      <div class="mars-2"><div class="plot"><canvas id="mP"></canvas></div><div class="plot" style="padding:8px 10px" data-ftitle="${Tt('Éditeur du modèle', 'Model editor')}">${editorHTML()}</div></div>
       <div class="plot" style="padding:6px 8px"><div class="row2" style="gap:6px;align-items:center"><b>${T('Modèles inversés', 'Inverted models')}</b><span style="flex:1"></span><button class="btn alt" id="minvclr" style="margin-right:40px">${T('effacer', 'clear')}</button></div><canvas id="mI"></canvas><div id="mIl" style="overflow-x:auto"></div></div>
       <div class="plot" style="padding:6px 8px"><b>${T('Dérivées de Fréchet et incertitudes', 'Fréchet derivatives and uncertainties')}</b>
         <div class="mars-2" style="margin-top:4px"><div><canvas id="mJ"></canvas></div><div id="mJt" style="overflow-x:auto;font-size:13px"></div></div>

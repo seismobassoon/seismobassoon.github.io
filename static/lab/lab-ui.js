@@ -192,6 +192,7 @@
   const fmt = (v) => { const a = Math.abs(v); return a === 0 ? '0' : a >= 1e3 || a < 1e-2 ? v.toExponential(2) : v.toPrecision(3); };
   // wiggle traces: raw amplitudes, one common gain (no per-trace normalisation)
   function drawWiggles(cv, traces, dt, { labels = [], colors = [], overlay = null, title = '', win = null, cursor = null } = {}) {
+    if (cv && title) cv.dataset.title = title;
     if (traces.length > 24) { const k = Math.ceil(traces.length / 24), keep = (_, r) => r % k === 0;   // too many: show one trace in k (the CSV has them all)
       labels = (labels.length ? labels : traces.map((_, r) => `#${r + 1}`)).filter(keep); colors = colors.filter(keep); overlay = overlay && overlay.filter(keep); traces = traces.filter(keep);
       title += Tt(` — 1 trace sur ${k}`, ` — 1 trace in ${k}`); }
@@ -211,6 +212,7 @@
     ctx.fillStyle = TC.mute; ctx.textAlign = 'right'; ctx.fillText(Tt(`max ${fmt(am)} (gain commun)`, `max ${fmt(am)} (common gain)`), W - R, 15); ctx.textAlign = 'left';
   }
   function drawCurves(cv, xs, series, { title = '', xl = '', logy = false, points = null } = {}) {
+    if (cv && title) cv.dataset.title = title;
     const W = 900, H = 300, ctx = sizeCanvas(cv, W, H), TC = themeColors(), css = { color: TC.ink };
     ctx.fillStyle = TC.bg; ctx.fillRect(0, 0, W, H);
     const f = logy ? (v) => Math.log10(Math.max(v, 1e-300)) : (v) => v;
@@ -1186,7 +1188,48 @@
       const b = document.createElement('button'); b.className = 'figdl'; b.type = 'button'; b.textContent = '⬇'; b.title = Tt('Télécharger cette figure (PNG)', 'Download this figure (PNG)'); b.setAttribute('aria-label', b.title);
       b.onclick = (e) => { e.stopPropagation(); const c2 = p.querySelector('canvas:not(.ov)'); if (!c2) return; stamped(c2).toBlob(bl => { if (!bl) return; const nm = figName(c2, i); keepFile(nm, bl); const a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = `${folderOf(st.task)}_${nm}`; document.body.appendChild(a); a.click(); a.remove(); }, 'image/png'); };
       p.appendChild(b); }); }
-  let figObsT = 0; new MutationObserver(() => { clearTimeout(figObsT); figObsT = setTimeout(addFigButtons, 120); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+  // every box of the view (figures, panels, the results table, the step sheet) can be folded to its title line, so that a phone
+  // shows only what one works on; the state is kept per exercise and box in localStorage, and one button folds or unfolds them all
+  // names of the figures whose title is drawn inside the canvas, shown on the line of a folded box
+  const FIGT = { bW: ['Le radar et la cible', 'The radar and the target'], bE: ['Équation de Bayes', 'Bayes\' equation'], bH: ['Histogramme a posteriori', 'Posterior histogram'], bJ: ['Densité conjointe', 'Joint density'],
+    bM: ['Chaîne de Monte-Carlo', 'Monte Carlo chain'], bR: ['Chaîne de Metropolis-Hastings', 'Metropolis-Hastings chain'], bF: ['Images du film', 'Frames of the film'], bG: ['Algorithme génétique', 'Genetic algorithm'],
+    bG2: ['Évolution de la population', 'Evolution of the population'], bG3: ['Paysage du coût', 'Cost landscape'],
+    tP: ['Le modèle (image)', 'The model (picture)'], tR: ['Les rais', 'The rays'], tG: ['La matrice G', 'The matrix G'], tS: ['La solution', 'The solution'], tV: ['Valeurs et vecteurs singuliers', 'Singular values and vectors'],
+    tQ: ['Matrice de résolution', 'Resolution matrix'], tL: ['Courbe en L', 'L-curve'],
+    mG: ['Mars : la station et les événements', 'Mars: the station and the events'], mX: ['Coupe de Mars et rais', 'Section of Mars and rays'], mN: ['Neutrinos : observés / prédits', 'Neutrinos: observed / predicted'], mP: ['Profils du modèle', 'Model profiles'],
+    sW: ['Sismogrammes', 'Seismograms'], sG: ['Galerie des modèles', 'Gallery of models'], sS: ['Résultat', 'Result'], sI: ['Importance des attributs', 'Importance of the attributes'], sK: ['Noyau', 'Kernel'], sR: ['Partage', 'Split'],
+    sP: ['Le jeu d\'entraînement', 'The training set'], sM: ['Le modèle mystère', 'The mystery model'], sV: ['Verdict', 'Verdict'], sC: ['Fiabilité', 'Reliability'], sF: ['FWI', 'FWI'], tr: ['Traces et courbes', 'Traces and curves'], tr2: ['Spectre', 'Spectrum'], hs: ['Matrice', 'Matrix'], sc: ['Échantillons', 'Samples'], sH: ['Histoire de la FWI', 'History of the FWI'], sT: ['Le vrai modèle', 'The true model'] };
+  const FOLD = (() => { try { return new Set(JSON.parse(localStorage.getItem('lab.boxFold') || '[]')); } catch (e) { return new Set(); } })();
+  const saveFold = () => { try { localStorage.setItem('lab.boxFold', JSON.stringify([...FOLD])); } catch (e) {} };
+  const foldBoxes = () => [...document.querySelectorAll('#steps, #view .plot, #view .cv, #out')].filter(b => !b.hidden && !b.closest('[hidden]') && !(b.parentElement && b.parentElement.closest('#view .plot, #view .cv')));
+  function boxHead(b) { if (b.id === 'steps') return b.querySelector(':scope > .stepchips'); if (b.classList.contains('cv')) return b.querySelector(':scope > .tag');
+    const f = [...b.children].find(c => !c.classList.contains('bxf') && !c.classList.contains('figdl') && !c.classList.contains('bx-gen'));
+    if (f && /^(B|STRONG|H2|H3|H4|SUMMARY)$/.test(f.tagName)) return f; if (f && f.firstElementChild && /^(B|STRONG)$/.test(f.firstElementChild.tagName) && f.textContent.trim().length < 140) return f; return null; }
+  function boxKey(b, i) { const h = boxHead(b), c = b.querySelector('canvas:not(.ov)'); return `${st.task}|${b.id || (c && c.id) || (h ? h.textContent.trim().slice(0, 60) : 'box' + i)}`; }
+  const genName = (b) => { const c = b.querySelector('canvas:not(.ov)'); return b.dataset.ftitle || (c && (c.dataset.title || (FIGT[c.id] && Tt(...FIGT[c.id])))) || `${Tt('figure', 'figure')} ${b.dataset.bxi || ''}`; };
+  function setFold(b, v) { b.classList.toggle('bx-folded', v); const g = b.querySelector(':scope > .bx-gen'); if (g && v) g.textContent = genName(b); const btn = b.querySelector(':scope > .bxf'); if (btn) { btn.textContent = v ? '▾' : '▴'; btn.title = v ? Tt('Déplier', 'Unfold') : Tt('Replier', 'Fold'); btn.setAttribute('aria-label', btn.title); btn.setAttribute('aria-expanded', String(!v)); } }
+  function addFoldButtons() { const boxes = foldBoxes();
+    boxes.forEach((b, i) => { if (b.querySelector(':scope > .bxf')) return; if (getComputedStyle(b).position === 'static') b.style.position = 'relative';
+      const key = boxKey(b, i); b.dataset.bxk = key; const hd = boxHead(b); if (hd) { hd.classList.add('bx-head'); if (!/^(B|STRONG|H2|H3|H4|SUMMARY)$/.test(hd.tagName) && hd.parentElement === b && !hd.classList.contains('tag') && !hd.classList.contains('stepchips')) hd.classList.add('bx-row'); }
+      if (!boxHead(b) && !b.querySelector(':scope > .bx-gen')) { const g = document.createElement('div'); g.className = 'bx-gen'; const c = b.querySelector('canvas:not(.ov)');
+        b.dataset.bxi = i + 1; b.prepend(g); }
+      const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'bxf' + (b.querySelector(':scope > canvas, :scope > .figdl') || b.classList.contains('cv') ? ' withdl' : '');
+      btn.onclick = (e) => { e.stopPropagation(); const v = !b.classList.contains('bx-folded'); setFold(b, v); v ? FOLD.add(b.dataset.bxk) : FOLD.delete(b.dataset.bxk); saveFold(); renderFoldAll(); };
+      b.appendChild(btn); setFold(b, FOLD.has(key)); });
+    renderFoldAll(); }
+  function renderFoldAll() { let bar = $('#bxall'); const v = $('#view'); if (!v) return;
+    if (!bar) { bar = document.createElement('div'); bar.id = 'bxall'; bar.className = 'bxbar'; const steps = $('#steps'); (steps || v).before(bar); }
+    const boxes = foldBoxes(), nf = boxes.filter(b => b.classList.contains('bx-folded')).length; bar.hidden = boxes.length < 2;
+    bar.innerHTML = `<button type="button" class="btn alt" id="bxF">▴ ${T('Tout replier', 'Fold all')}</button><button type="button" class="btn alt" id="bxU">▾ ${T('Tout déplier', 'Unfold all')}</button><span class="hint">${nf}/${boxes.length} ${T('boîtes repliées', 'boxes folded')}</span>`;
+    const all = (val) => { for (const b of foldBoxes()) { if (b.id === 'steps' && val) continue; setFold(b, val); const k = b.dataset.bxk; if (k) val ? FOLD.add(k) : FOLD.delete(k); } saveFold(); renderFoldAll(); };
+    $('#bxF').onclick = () => all(true); $('#bxU').onclick = () => all(false); }
+  // phone: long explanations are cut to three lines, with « read more » (desktop: shown in full)
+  function clampHints() { for (const h of document.querySelectorAll('#ctl .hint, #view .hint, #out .hint, #out p, #ctl p, #view p, #ctl .f > span, #ctl .f > div:not(.row2)')) {
+      if (h.dataset.cl || h.closest('.guide, #steps')) continue; h.dataset.cl = '1'; if ((h.textContent.trim().length < 230 && !(h.offsetParent && h.getBoundingClientRect().height > 100)) || h.querySelector('input, select, button, canvas, textarea')) continue;
+      h.classList.add('longhint'); const b = document.createElement('button'); b.type = 'button'; b.className = 'morebtn';
+      const lab = () => { b.textContent = h.classList.contains('open') ? '▴ ' + Tt('réduire', 'less') : '▾ ' + Tt('lire la suite', 'read more'); }; lab();
+      b.onclick = (e) => { e.stopPropagation(); h.classList.toggle('open'); lab(); }; h.after(b); } }
+  let figObsT = 0; new MutationObserver(() => { clearTimeout(figObsT); figObsT = setTimeout(() => { addFigButtons(); addFoldButtons(); clampHints(); }, 120); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
   function renderDlAll() { const el = $('#dlallh'); if (!el) return; const n = KEEP.size;
     el.innerHTML = `⬇ ${T('Toutes les figures (.zip)', 'All figures (.zip)')}<span class="n">${n}</span>`;
     el.title = Tt('Toutes les figures et vidéos générées, rangées par numéro d\'exercice ; « toutes » sauf les écrasées : seule la dernière version de chaque figure est gardée.', 'All the figures and videos generated, sorted by exercise number; « all » except the overwritten ones: only the last version of each figure is kept.');
