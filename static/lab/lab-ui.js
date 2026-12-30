@@ -321,7 +321,7 @@
   }
   const setStatus = (s) => { $('#status').textContent = s; };
   const setOut = (html) => { const o = $('#out'); o.hidden = !html; o.innerHTML = html || ''; };
-  window.LabUI = { renderSteps, applyStepFilter, curStep, T: (a, b) => T(a, b), Tt: (a, b) => Tt(a, b), setStatus: (x) => setStatus(x), setOut: (x) => setOut(x), rerender: () => renderCtl() };
+  window.LabUI = { renderSteps, applyStepFilter, curStep, T: (a, b) => T(a, b), Tt: (a, b) => Tt(a, b), setStatus: (x) => setStatus(x), setOut: (x) => setOut(x), rerender: () => renderCtl(), keepFile: (n, b) => keepFile(n, b) };
   function onCanvasClick(ev) {
     if (st.busy) return;
     const cv = ev.currentTarget, r = cv.getBoundingClientRect(), g = cv._g || G;
@@ -1159,7 +1159,7 @@
   const KEEP = new Map(), LOGO = new Image(); LOGO.src = 'img/logo_museselfie.png';
   const folderOf = (task) => { const t = TASKS.find(x => x[0] === task) || [task, task, task]; const lab = Tt(t[1], t[2]), m = lab.match(/^(\d+)\s*·\s*(.*)$/);
     return (m ? m[1].padStart(2, '0') + '_' + m[2] : lab).replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, '_'); };
-  function keepFile(name, blob) { KEEP.set(`${folderOf(st.task)}/${name}`, blob); }
+  function keepFile(name, blob) { KEEP.set(`${folderOf(st.task)}/${name}`, blob); renderDlAll(); }
   function stamped(cv) { const W = cv.width, H = cv.height, ok = LOGO.complete && LOGO.naturalWidth, lh = ok ? Math.max(14, Math.min(36, Math.round(W * 0.03))) : 0, band = ok ? lh + 8 : 0;
     const out = document.createElement('canvas'); out.width = W; out.height = H + band; const c = out.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, W, H + band); c.drawImage(cv, 0, 0);
     if (ok) { const lw = lh * LOGO.naturalWidth / LOGO.naturalHeight; c.globalAlpha = 0.55; c.drawImage(LOGO, W - lw - 6, H + 4, lw, lh); c.globalAlpha = 1; }      // in a thin band under the figure: it never covers the content
@@ -1187,8 +1187,10 @@
       b.onclick = (e) => { e.stopPropagation(); const c2 = p.querySelector('canvas:not(.ov)'); if (!c2) return; stamped(c2).toBlob(bl => { if (!bl) return; const nm = figName(c2, i); keepFile(nm, bl); const a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = `${folderOf(st.task)}_${nm}`; document.body.appendChild(a); a.click(); a.remove(); }, 'image/png'); };
       p.appendChild(b); }); }
   let figObsT = 0; new MutationObserver(() => { clearTimeout(figObsT); figObsT = setTimeout(addFigButtons, 120); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
-  function renderDlAll() { const el = $('#dlall'); if (!el) return; el.innerHTML = `<button class="btn alt" id="dlallb">⬇ ${T('Toutes les figures et vidéos générées (.zip)', 'All the figures and videos generated (.zip)')}</button>
-      <span class="hint">${T('rangées par numéro d\'exercice ; « toutes » sauf les écrasées : seule la dernière version de chaque figure est gardée.', 'sorted by exercise number; « all » except the overwritten ones: only the last version of each figure is kept.')}</span>`; $('#dlallb').onclick = downloadAll; }
+  function renderDlAll() { const el = $('#dlallh'); if (!el) return; const n = KEEP.size;
+    el.innerHTML = `⬇ ${T('Toutes les figures (.zip)', 'All figures (.zip)')}<span class="n">${n}</span>`;
+    el.title = Tt('Toutes les figures et vidéos générées, rangées par numéro d\'exercice ; « toutes » sauf les écrasées : seule la dernière version de chaque figure est gardée.', 'All the figures and videos generated, sorted by exercise number; « all » except the overwritten ones: only the last version of each figure is kept.');
+    el.onclick = downloadAll; }
   let DL = null; (async () => { try { DL = window.claude && window.claude.use ? await window.claude.use('downloads') : null; } catch (e) { DL = null; } renderDownloads(); })();
   async function save(name, data) {
     keepFile(name, data instanceof Blob ? data : new Blob([data]));

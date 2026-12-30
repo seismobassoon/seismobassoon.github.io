@@ -405,7 +405,7 @@
     const nc = C.NU.cz, ne = C.NU.eb.length - 1; for (const k of ['mu', 'el']) for (let i = 0; i < nc; i++) for (let j = 0; j < ne; j++)
       s += `${k === 'mu' ? 'numu' : 'nue'},${(-1 + i / nc).toFixed(2)},${(-1 + (i + 1) / nc).toFixed(2)},${C.NU.eb[j]},${C.NU.eb[j + 1]},${S.nuObs[k][i * ne + j]},${S.nuTrue[k + '0'][i * ne + j].toFixed(2)}\n`;
     const g = C.massMoI(S.truth); return s + `# mass_kg,${g.M.toExponential(5)},${C.MASS_SIG.toExponential(1)}\n# moment_of_inertia,${g.moi.toFixed(4)},${C.MOI_SIG}\n`; }
-  function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+  function download(name, text, type) { try { U().keepFile(name, new Blob([text], { type })); } catch (e) {} const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
 
   // ---------------------------------------------------------------- lab sheet
   function guide(c) { const T = c.T;
