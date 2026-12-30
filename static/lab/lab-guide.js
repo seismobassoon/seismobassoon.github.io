@@ -233,7 +233,7 @@ window.LabGuide = (() => {
   }
 
   function html(task, c) {
-    const body = task === 'sim' ? sim(c) : task === 'rec' ? rec(c) : task === 'ker' ? ker(c) : task === 'opt' ? opt(c) : task === 'mars' && window.LabMars ? window.LabMars.guide(c) : task === 'selfie' && window.LabSelfie ? window.LabSelfie.guide(c) : inv(c, task === 'val');
+    const body = task === 'sim' ? sim(c) : task === 'rec' ? rec(c) : task === 'ker' ? ker(c) : task === 'opt' ? opt(c) : task === 'bayes' && window.LabBayes ? window.LabBayes.guide(c) : task === 'mars' && window.LabMars ? window.LabMars.guide(c) : task === 'selfie' && window.LabSelfie ? window.LabSelfie.guide(c) : inv(c, task === 'val');
     const { T } = c;
     return body + `<p class="status">${T('Compte rendu : 5 pages au plus, figures comprises (PNG, CSV et films se téléchargent sous la carte). Pour les plus motivés : la même chose avec les vraies recettes OPT de flexOPT.jl dans le notebook Pluto.', 'Report: 5 pages at most, figures included (PNG, CSV and movies download under the map). For the keenest: the same with the real OPT recipes of flexOPT.jl in the Pluto notebook.')}</p>`;
   }
