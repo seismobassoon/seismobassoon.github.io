@@ -84,7 +84,10 @@
     // SKS: mantle legs are S, fluid P: handled by WS for mantle and WP in the fluid
     return { d: A.d + mult * B.d, t: A.t + mult * B.t, A, B, mult }; }
   // table Δ(p), T(p) for a phase; branches are found by crossing the wanted distance
-  function phaseTable(m, ph, rs, sh) { sh = sh || shells(m); const w = ph[0] === 'P' ? WP : WS, vtop = (() => { const k = layerAt(m, rs - 0.01), r = rs - 0.01; return w({ vp: prop(m, r, 'vp'), vs: prop(m, r, 'vs') }); })();
+  // (kept for the last models: the same table serves every distance, and the view asks for it many times)
+  const PT = new Map();
+  function phaseTable(m, ph, rs, sh) { const key = JSON.stringify([m, ph, rs]); let tb = PT.get(key); if (!tb) { tb = phaseTable0(m, ph, rs, sh); if (PT.size > 300) PT.clear(); PT.set(key, tb); } return tb; }
+  function phaseTable0(m, ph, rs, sh) { sh = sh || shells(m); const w = ph[0] === 'P' ? WP : WS, vtop = (() => { const k = layerAt(m, rs - 0.01), r = rs - 0.01; return w({ vp: prop(m, r, 'vp'), vs: prop(m, r, 'vs') }); })();
     const vsurf = w({ vp: prop(m, R - 0.01, 'vp'), vs: prop(m, R - 0.01, 'vs') }), pmax = Math.min(rs / vtop, R / vsurf) * 0.99999, n = 500, out = [];
     for (let q = 1; q <= n; q++) { const p = pmax * (q / n) ** 1.3, x = phaseDT(sh, m, ph, p, rs); if (x) out.push([p, x.d, x.t]); else out.push(null); }
     return out; }

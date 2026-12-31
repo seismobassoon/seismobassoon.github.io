@@ -183,7 +183,7 @@
   function overlayMarks(cv) {
     const ov = cv.parentElement && cv.parentElement.querySelector('canvas.ov'); if (!ov) return;
     const w = cv.clientWidth, h = cv.clientHeight, dpr = window.devicePixelRatio || 1;
-    if (!w || !h) { requestAnimationFrame(() => cv.isConnected && overlayMarks(cv)); return; }
+    if (!w || !h) return;      // folded or hidden: the ResizeObserver below and setFold draw it once it shows again
     ov.width = Math.round(w * dpr); ov.height = Math.round(h * dpr); const ctx = ov.getContext('2d'); ctx.clearRect(0, 0, ov.width, ov.height);
     if (!cv._marks) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); drawMarksOn(ctx, cv._g || G, w, h, cv._srcs || st.srcs, cv._recs || st.recs);
@@ -1161,14 +1161,15 @@
   const KEEP = new Map(), LOGO = new Image(); LOGO.src = 'img/logo_museselfie.png';
   const folderOf = (task) => { const t = TASKS.find(x => x[0] === task) || [task, task, task]; const lab = Tt(t[1], t[2]), m = lab.match(/^(\d+)\s*·\s*(.*)$/);
     return (m ? m[1].padStart(2, '0') + '_' + m[2] : lab).replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, '_'); };
-  function keepFile(name, blob) { KEEP.set(`${folderOf(st.task)}/${name}`, blob); renderDlAll(); }
+  function keepFile(name, blob, task = st.task) { KEEP.set(`${folderOf(task)}/${name}`, blob); renderDlAll(); }
   function stamped(cv) { const W = cv.width, H = cv.height, ok = LOGO.complete && LOGO.naturalWidth, lh = ok ? Math.max(14, Math.min(36, Math.round(W * 0.03))) : 0, band = ok ? lh + 8 : 0;
     const out = document.createElement('canvas'); out.width = W; out.height = H + band; const c = out.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, W, H + band); c.drawImage(cv, 0, 0);
     if (ok) { const lw = lh * LOGO.naturalWidth / LOGO.naturalHeight; c.globalAlpha = 0.55; c.drawImage(LOGO, W - lw - 6, H + 4, lw, lh); c.globalAlpha = 1; }      // in a thin band under the figure: it never covers the content
     return out; }
   const visCanvases = () => [...document.querySelectorAll('#view canvas')].filter(c => !c.classList.contains('ov') && !c.closest('[hidden]') && c.width > 2 && c.height > 2 && c.offsetParent !== null);
   const figName = (cv, i) => `${Tt('etape', 'step')}${String(curStep()).padStart(2, '0')}_${cv.id || 'figure' + (i + 1)}.png`;
-  function captureView() { const jobs = visCanvases().map((cv, i) => new Promise(res => { try { stamped(cv).toBlob(b => { if (b) keepFile(figName(cv, i), b); res(); }, 'image/png'); } catch (e) { res(); } })); return Promise.all(jobs); }
+  // the copies are drawn and named at once, so that a click on a tab or a step need not wait for the PNG encoding
+  function captureView() { const task = st.task, jobs = visCanvases().map((cv, i) => new Promise(res => { try { const nm = figName(cv, i); stamped(cv).toBlob(b => { if (b) keepFile(nm, b, task); res(); }, 'image/png'); } catch (e) { res(); } })); return Promise.all(jobs); }
   const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return (u) => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = t[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }; })();
   async function zip(files) { const enc = new TextEncoder(), parts = [], central = []; let off = 0;      // a plain zip (stored, no compression: PNG and WebM are compressed already), UTF-8 names
     for (const [name, blob] of files) { const data = new Uint8Array(await blob.arrayBuffer()), nm = enc.encode(name), crc = CRC(data), h = new DataView(new ArrayBuffer(30));
@@ -1207,7 +1208,8 @@
     if (f && /^(B|STRONG|H2|H3|H4|SUMMARY)$/.test(f.tagName)) return f; if (f && f.firstElementChild && /^(B|STRONG)$/.test(f.firstElementChild.tagName) && f.textContent.trim().length < 140) return f; return null; }
   function boxKey(b, i) { const h = boxHead(b), c = b.querySelector('canvas:not(.ov)'); return `${st.task}|${b.id || (c && c.id) || (h ? h.textContent.trim().slice(0, 60) : 'box' + i)}`; }
   const genName = (b) => { const c = b.querySelector('canvas:not(.ov)'); return b.dataset.ftitle || (c && (c.dataset.title || (FIGT[c.id] && Tt(...FIGT[c.id])))) || `${Tt('figure', 'figure')} ${b.dataset.bxi || ''}`; };
-  function setFold(b, v) { b.classList.toggle('bx-folded', v); const g = b.querySelector(':scope > .bx-gen'); if (g && v) g.textContent = genName(b); const btn = b.querySelector(':scope > .bxf'); if (btn) { btn.textContent = v ? '▾' : '▴'; btn.title = v ? Tt('Déplier', 'Unfold') : Tt('Replier', 'Fold'); btn.setAttribute('aria-label', btn.title); btn.setAttribute('aria-expanded', String(!v)); } }
+  function setFold(b, v) { b.classList.toggle('bx-folded', v); const g = b.querySelector(':scope > .bx-gen'); if (g && v) g.textContent = genName(b); const btn = b.querySelector(':scope > .bxf'); if (btn) { btn.textContent = v ? '▾' : '▴'; btn.title = v ? Tt('Déplier', 'Unfold') : Tt('Replier', 'Fold'); btn.setAttribute('aria-label', btn.title); btn.setAttribute('aria-expanded', String(!v)); }
+    if (!v) for (const c of b.querySelectorAll('canvas:not(.ov)')) overlayMarks(c); }
   function addFoldButtons() { const boxes = foldBoxes();
     boxes.forEach((b, i) => { if (b.querySelector(':scope > .bxf')) return; if (getComputedStyle(b).position === 'static') b.style.position = 'relative';
       const key = boxKey(b, i); b.dataset.bxk = key; const hd = boxHead(b); if (hd) { hd.classList.add('bx-head'); if (!/^(B|STRONG|H2|H3|H4|SUMMARY)$/.test(hd.tagName) && hd.parentElement === b && !hd.classList.contains('tag') && !hd.classList.contains('stepchips')) hd.classList.add('bx-row'); }
@@ -1220,9 +1222,13 @@
   function renderFoldAll() { let bar = $('#bxall'); const v = $('#view'); if (!v) return;
     if (!bar) { bar = document.createElement('div'); bar.id = 'bxall'; bar.className = 'bxbar'; const steps = $('#steps'); (steps || v).before(bar); }
     const boxes = foldBoxes(), nf = boxes.filter(b => b.classList.contains('bx-folded')).length; bar.hidden = boxes.length < 2;
-    bar.innerHTML = `<button type="button" class="btn alt" id="bxF">▴ ${T('Tout replier', 'Fold all')}</button><button type="button" class="btn alt" id="bxU">▾ ${T('Tout déplier', 'Unfold all')}</button><span class="hint">${nf}/${boxes.length} ${T('boîtes repliées', 'boxes folded')}</span>`;
-    const all = (val) => { for (const b of foldBoxes()) { if (b.id === 'steps' && val) continue; setFold(b, val); const k = b.dataset.bxk; if (k) val ? FOLD.add(k) : FOLD.delete(k); } saveFold(); renderFoldAll(); };
-    $('#bxF').onclick = () => all(true); $('#bxU').onclick = () => all(false); }
+    // the bar is written only when something changes: rewriting it each time woke the MutationObserver below, which called this again
+    // (every 120 ms, for ever) and replaced the buttons under the finger, so that clicks were lost
+    if (bar._lang !== LANG) { bar._lang = LANG;
+      bar.innerHTML = `<button type="button" class="btn alt" id="bxF">▴ ${T('Tout replier', 'Fold all')}</button><button type="button" class="btn alt" id="bxU">▾ ${T('Tout déplier', 'Unfold all')}</button><span class="hint"></span>`;
+      const all = (val) => { for (const b of foldBoxes()) { if (b.id === 'steps' && val) continue; setFold(b, val); const k = b.dataset.bxk; if (k) val ? FOLD.add(k) : FOLD.delete(k); } saveFold(); renderFoldAll(); };
+      $('#bxF').onclick = () => all(true); $('#bxU').onclick = () => all(false); }
+    const txt = `${nf}/${boxes.length} ${T('boîtes repliées', 'boxes folded')}`, hint = bar.lastElementChild; if (hint._txt !== txt) { hint._txt = txt; hint.innerHTML = txt; } }
   // phone: long explanations are cut to three lines, with « read more » (desktop: shown in full)
   function clampHints() { for (const h of document.querySelectorAll('#ctl .hint, #view .hint, #out .hint, #out p, #ctl p, #view p, #ctl .f > span, #ctl .f > div:not(.row2)')) {
       if (h.dataset.cl || h.closest('.guide, #steps')) continue; h.dataset.cl = '1'; if ((h.textContent.trim().length < 230 && !(h.offsetParent && h.getBoundingClientRect().height > 100)) || h.querySelector('input, select, button, canvas, textarea')) continue;
@@ -1327,7 +1333,7 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
     box.innerHTML = `<div class="stepchips" role="tablist">${S.map((x, i) => `${x.section && (i === 0 || S[i - 1].section !== x.section) ? `<span class="stepsec">${x.section.split(' · ')[0]}</span>` : ''}<button role="tab" aria-selected="${i === k}" data-sk="${i}" title="${((x.section ? x.section + ' — ' : '') + x.title).replace(/"/g, '&quot;')}">${x.chip || (i === 0 ? '○' : x.report ? '✎' : i)}</button>`).join('')}</div>
       <div class="stepbody">${S[k].section ? `<div class="stepsectitle">${S[k].section}</div>` : ''}<h3>${k > 0 && !S[k].report && !S[k].title.startsWith(Tt('Étape', 'Step')) ? k + ' · ' : ''}${S[k].title}</h3>${S[k].html}</div>
       <div class="stepbtns"><button class="btn alt" data-sgo="-1" ${k === 0 ? 'disabled' : ''}>◀ ${T('Précédent', 'Previous')}</button><span class="hint">${k < S.length - 1 ? `${T('suivant', 'next')} : ${S[k + 1].title}` : ''}</span><button class="btn" data-sgo="1" ${k === S.length - 1 ? 'disabled' : ''}>${T('Suivant', 'Next')} ▶</button></div>`;
-    const go = async (n) => { await captureView(); stepIdx[st.task] = n; try { localStorage.setItem('lab.steps', JSON.stringify(stepIdx)); } catch (e) {} renderSteps(); const own = OWN()[st.task]; if (own && own.onStep) own.onStep(n); };
+    const go = async (n) => { captureView(); stepIdx[st.task] = n; try { localStorage.setItem('lab.steps', JSON.stringify(stepIdx)); } catch (e) {} renderSteps(); const own = OWN()[st.task]; if (own && own.onStep) own.onStep(n); };
     for (const b of box.querySelectorAll('[data-sk]')) b.onclick = () => go(+b.dataset.sk);
     for (const b of box.querySelectorAll('[data-sgo]')) b.onclick = () => go(k + +b.dataset.sgo);
     applyStepFilter(k); }
@@ -1404,7 +1410,7 @@ src = Tuple(lab["source"]) .+ 1; recs = [Tuple(r) .+ 1 for r in lab["receivers"]
   // ------------------------------------------------------------------ controls
   function renderCtl() {
     $('#tabs').innerHTML = TASKS.map(([k, fr, en]) => `<button role="tab" aria-selected="${st.task === k}" data-t="${k}">${Tt(fr, en)}</button>`).join('');
-    for (const b of document.querySelectorAll('#tabs button')) b.onclick = async () => { await captureView(); const was = st.task; st.task = b.dataset.t;
+    for (const b of document.querySelectorAll('#tabs button')) b.onclick = () => { captureView(); const was = st.task; st.task = b.dataset.t;
       if ((st.task === 'inv' || st.task === 'val') && was !== st.task) st.last = null; renderCtl();
       const own = { mars: window.LabMars, selfie: window.LabSelfie, bayes: window.LabBayes, tomo: window.LabTomo };
       if (own[st.task]) own[st.task].show(); else if (own[was]) { setOut(''); st.last = null; if (st.task !== 'inv' && st.task !== 'val') showModel(); } };

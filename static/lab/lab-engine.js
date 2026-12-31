@@ -217,10 +217,10 @@
       const n = g.n, sp = new Float64Array(n);
       for (let k = 0; k < n; k++) { const d = g.P ? padDist(g, k, bc) : 0; sp[k] = d > 0 ? (d / g.P) ** 2 : 0; }
       S.sponge = sp;
-      const A = new Float64Array(S.N), B = new Float64Array(S.N);
+      const A = new Float64Array(S.N), B = new Float64Array(S.N), amp = P.wave ? opts.spongeAmp || 3 * vmaxOf(S) / (g.P * g.h) : 0;   // once, not once per cell
       for (let f = 0; f < P.fields; f++) for (let k = 0; k < n; k++) {
         const a = P.a ? m[P.a][k] : 0, b = P.b ? m[P.b][k] : (P.kind === 'time' && !P.a ? 1 : 0);
-        A[f * n + k] = a; B[f * n + k] = b + (P.wave ? a * sp[k] * (opts.spongeAmp || 3 * vmaxOf(S) / (g.P * g.h)) : 0);
+        A[f * n + k] = a; B[f * n + k] = b + (P.wave && sp[k] ? a * sp[k] * amp : 0);
       }
       S.A = A; S.B = B;
       S.decay = new Float64Array(S.N);             // first-order: −γ u in the sponge
